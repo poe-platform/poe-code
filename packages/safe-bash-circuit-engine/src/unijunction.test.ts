@@ -6,10 +6,17 @@ import native from "./unijunction-native.json" with { type: "json" };
 const { controls, real, orientations } = native;
 // Measured through Falstad's public import/export and timestep APIs.
 // The 6.5 V switching knee differs by 86.3 pA at startup; bound it to 100 pA.
-test.each(controls)("unijunction startup and load currents: $name", ({ source, frames }) => {
-  const simulation = new CircuitSimulation(parseCircuit(source));
+// Component-law parity uses the captured integration intervals. Adaptive error
+// control may accept shorter intervals; step-count parity would compare different
+// physical times. Only this test control disables adaptation; captures stay intact.
+test.each(controls)("unijunction startup and load currents at recorded intervals: $name", ({ source, frames }) => {
+  const circuit = parseCircuit(source);
+  const simulation = new CircuitSimulation({ ...circuit, flags: (circuit.flags ?? 0) & ~64 });
+  let time = 0;
   for (const frame of frames) {
     const state = simulation.step(frame.dt);
+    time += frame.dt;
+    expect(state.time).toBe(time);
     frame.v.forEach((voltages, i) => voltages.forEach((value, pin) =>
       expect(state.elements[i]!.voltages[pin]).toBeCloseTo(value, 8)));
     frame.i.forEach((value, i) =>
@@ -22,10 +29,14 @@ test.each([0, 1, 2, 3, 4, 1024, 2048, 4096])("unijunction terminal mapping for f
   expect(elementPins(element)).toEqual([[320, 240], [400, flags & 2 ? 208 : 272], [400, 240]]);
 });
 
-test("unchanged public unijunction oscillator startup", () => {
-  const simulation = new CircuitSimulation(parseCircuit(real.source));
+test("public unijunction oscillator startup at recorded integration intervals", () => {
+  const circuit = parseCircuit(real.source);
+  const simulation = new CircuitSimulation({ ...circuit, flags: (circuit.flags ?? 0) & ~64 });
+  let time = 0;
   real.frames.forEach((frame, n) => {
     const state = simulation.step(real.dt[n]);
+    time += real.dt[n]!;
+    expect(state.time).toBe(time);
     frame.forEach((voltages, i) => voltages.forEach((value, pin) =>
       expect(state.elements[i]!.voltages[pin]).toBeCloseTo(value, 8)));
   });
@@ -59,15 +70,21 @@ test.each(orientations)("unijunction symbol connects all three terminals $dx/$dy
 });
 
 test("unijunction integrates emitter and upper-base charge without inventing scalar current", () => {
-  const simulation = new CircuitSimulation(parseCircuit(controls.find(row => row.name === "emitter-7")!.source));
+  const control = controls.find(row => row.name === "emitter-7")!;
+  const circuit = parseCircuit(control.source), simulation = new CircuitSimulation(circuit);
+  // Preserve the original eight captured intervals' physical observation window.
+  // The adaptive solver may now need more accepted steps to cover that duration.
+  const duration = control.frames.slice(0, 8).reduce((sum, frame) => sum + frame.dt, 0);
   let emitter = 0, upper = 0, time = 0;
-  for (let i = 0; i < 8; i++) {
-    const state = simulation.step(), device = state.elements[0]!, dt = state.time - time;
+  while (time < duration) {
+    const state = simulation.step(Math.min(circuit.timeStep, duration - time));
+    const device = state.elements[0]!, dt = state.time - time;
     time = state.time; emitter += device.currents[0]! * dt; upper += device.currents[2]! * dt;
     expect(device.current).toBe(0);
     expect(device.charge).toBeCloseTo(emitter, 18);
     expect(device.secondaryCharge).toBeCloseTo(upper, 18);
   }
+  expect(time).toBe(duration);
   expect(Math.abs(emitter)).toBeGreaterThan(1e-10);
 });
 

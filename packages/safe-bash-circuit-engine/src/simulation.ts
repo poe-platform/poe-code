@@ -964,7 +964,7 @@ export class CircuitSimulation {
       const previous = { expressionGuesses: new Map(this.expressionGuesses), tailCharges: new Map(this.tailCharges),
         memoryWords: new Map([...this.memoryWords].map(([i, words]) => [i, new Map(words)])),
         transmissionLines: new Map([...this.transmissionLines].map(([i, line]) => [i, { ...line }])),
-        delaySamples: this.delaySamples, steps: this.steps };
+        delaySamples: this.delaySamples, steps: this.steps, amplifierRandom: this.amplifierRandom };
       this.work += this.expressionGuesses.size + this.tailCharges.size + this.transmissionLines.size
         + [...this.memoryWords.values()].reduce((sum, words) => sum + words.size, 0);
       const retry = timeStep / 2 >= minimum;
@@ -990,18 +990,7 @@ export class CircuitSimulation {
         this.state = completed;
         throw new Error("circuit did not converge within the iteration limit");
       }
-      // Failed attempts leave trapezoidal capacitor history in the measured
-      // retry state. Inductor history advances from the retained voltage;
-      // backward-Euler capacitors retain their completed voltage.
-      this.state = { ...this.state, elements: this.state.elements.map((state, i) => {
-        const element = this.solverCircuit.elements[i]!;
-        if (element.kind === "inductor")
-          return { ...state, current: state.current + timeStep * state.voltage / element.params[0]! };
-        if (element.kind !== "capacitor" || element.flags & 2) return state;
-        const series = this.capacitorResistance[i]!, voltage = state.voltage - series * state.current;
-        const current = this.steps ? -state.current : -2 * element.params[0]! / timeStep * voltage - state.current;
-        return { ...state, current, voltage: voltage + series * current };
-      }) };
+      this.state = completed;
       timeStep /= 2;
     }
   }
@@ -2395,6 +2384,9 @@ export class CircuitSimulation {
     const nextCrystals = new Map(this.crystals);
     const nextThreePhaseMotors = new Map(this.threePhaseMotors);
     const nextBatteries = new Map(this.batteries);
+    const adaptive = !!((this.circuit.flags ?? 0) & 64);
+    const wattmeters = adaptive ? new Map([...this.wattmeters].map(([i, meter]) => [i, { ...meter }])) : this.wattmeters;
+    if (adaptive) this.work += this.wattmeters.size * 8;
     const elements: ElementState[] = this.solverCircuit.elements.map((e, i) => {
       const voltages = this.nodes[i]!.map(voltageAt);
       let ledBrightness: number[] | undefined;
@@ -2687,7 +2679,7 @@ export class CircuitSimulation {
       }
       if (e.kind === "relay-contact" && !relayContacts.get(i)) amperes = 0;
       if (![amperes, ...currents].every(Number.isFinite)) throw new Error("circuit numerical overflow");
-      const meter = this.wattmeters.get(i);
+      const meter = wattmeters.get(i);
       if (meter) {
         const power = voltage * amperes;
         meter.sum += power; meter.cycleSum += power; meter.cycleSteps++;
@@ -2714,6 +2706,33 @@ export class CircuitSimulation {
         ...(ledBrightness ? { ledBrightness } : {}),
         ...(e.kind === "relay" ? { relayPosition: relays.get(i)!.position } : {}) };
     });
+    if (adaptive) {
+      // Embedded trapezoidal/backward-Euler charge and flux defect. Standard
+      // SPICE defaults: RELTOL=.001, VNTOL=1 uV, ABSTOL=1 pA, CHGTOL=10 fC.
+      let ratio = 0;
+      for (const [i, e] of this.solverCircuit.elements.entries()) {
+        const before = this.state.elements[i]!, after = elements[i]!;
+        if (e.kind === "capacitor") {
+          const series = this.capacitorResistance[i]!;
+          const oldVoltage = before.voltage - series * before.current;
+          const newVoltage = after.voltage - series * after.current;
+          const defect = timeStep * Math.abs(after.current - before.current) / 2;
+          const scale = Math.max(1e-14, e.params[0]! * 1e-6)
+            + .001 * e.params[0]! * Math.max(Math.abs(oldVoltage), Math.abs(newVoltage));
+          ratio = Math.max(ratio, defect / scale);
+          this.work += 18;
+        } else if (e.kind === "inductor") {
+          const defect = timeStep * Math.abs(after.voltage - before.voltage) / (2 * e.params[0]!);
+          ratio = Math.max(ratio, defect / (1e-12 + .001 * Math.max(Math.abs(before.current), Math.abs(after.current))));
+          this.work += 12;
+        }
+      }
+      if (this.work > this.limits.maxWork) throw new Error("circuit work limit exceeded");
+      // Respect the imported minimum. A converged floor step can still exceed
+      // the error target; this is a bounded estimate, not an accuracy guarantee.
+      if (ratio > 1 && timeStep / 2 >= (this.circuit.minimumTimeStep ?? 5e-11)) return 0;
+    }
+    this.wattmeters = wattmeters;
     connectorCurrents(this.solverCircuit, elements, this.terminalKeys, this.forest);
     for (let i = 0; i < elements.length; i++) {
       const unijunction = this.solverCircuit.elements[i]!.type === "Unijunction";

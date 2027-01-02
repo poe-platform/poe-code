@@ -34,6 +34,9 @@ export async function loadSources(source: string, options: SourceOptions): Promi
   const fonts = new Map<string, Uint8Array>();
   const cache = new Map<string, Statement[]>();
   const files = new Map<string, Uint8Array>();
+  const fileVisits = new WeakSet<readonly Statement[]>();
+  const nestedVisits = new WeakSet<readonly Statement[]>();
+  const resolved = new WeakSet<Statement>();
   const filename = options.filename ?? "<input>";
   let totalBytes = new TextEncoder().encode(source).byteLength;
   const maxBytes = options.maxSourceBytes ?? 16 * 1024 * 1024;
@@ -62,11 +65,22 @@ export async function loadSources(source: string, options: SourceOptions): Promi
     return bytes;
   }
 
-  async function visit(statements: readonly Statement[], stack: readonly string[]): Promise<void> {
+  async function visit(statements: readonly Statement[], depth: number, fileScope: boolean): Promise<void> {
+    const visited = fileScope ? fileVisits : nestedVisits;
+    if (visited.has(statements)) return;
+    visited.add(statements);
     for (const statement of statements) {
       options.signal?.throwIfAborted();
+      if (statement.kind === "use" && !fileScope)
+        throw new ScadSyntaxError("use is only allowed at file scope", statement.location);
       if (statement.kind === "include" || statement.kind === "use") {
-        if (stack.length > maxDepth) throw new ScadSyntaxError("include depth limit exceeded", statement.location);
+        if (depth > maxDepth) throw new ScadSyntaxError("include depth limit exceeded", statement.location);
+        if (resolved.has(statement)) {
+          const document = imports.get(statement);
+          if (document) await visit(document, depth + 1, statement.kind === "use" || fileScope);
+          continue;
+        }
+        resolved.add(statement);
         const from = statement.location.file;
         const slash = from.lastIndexOf("/");
         const directory = slash < 0 ? "." : from.slice(0, slash) || "/";
@@ -83,17 +97,22 @@ export async function loadSources(source: string, options: SourceOptions): Promi
             }
             document = parseScad(decodeScadSource(bytes), { ...options, filename: path });
             cache.set(path, document);
-            await visit(document, [...stack, path]);
           }
-          if (document) { imports.set(statement, document); found = true; break; }
+          if (document) {
+            // Includes inherit their insertion scope; used libraries are files of
+            // their own. Check both contexts even when the parsed file is cached.
+            imports.set(statement, document);
+            await visit(document, depth + 1, statement.kind === "use" || fileScope);
+            found = true; break;
+          }
         }
         if (!found) options.onDiagnostic?.({ severity: "warning", message: `Can't open ${statement.kind} file '${statement.path}'`, location: statement.location });
-      } else if (statement.kind === "block") await visit(statement.statements, stack);
-      else if (statement.kind === "module") await visit([statement.body], stack);
-      else if (statement.kind === "call") await visit(statement.children, stack);
-      else if (statement.kind === "if") await visit(statement.otherwise ? [statement.then, statement.otherwise] : [statement.then], stack);
+      } else if (statement.kind === "block") await visit(statement.statements, depth, false);
+      else if (statement.kind === "module") await visit([statement.body], depth, false);
+      else if (statement.kind === "call") await visit(statement.children, depth, false);
+      else if (statement.kind === "if") await visit(statement.otherwise ? [statement.then, statement.otherwise] : [statement.then], depth, false);
     }
   }
-  await visit(statements, [filename]);
+  await visit(statements, 1, true);
   return { statements, imports, fonts, readFile };
 }

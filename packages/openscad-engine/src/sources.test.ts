@@ -49,3 +49,49 @@ test("loads mutually used libraries with functions declared after their use stat
   expect(result.scene[0]?.parameters.size).toBe(10);
   expect(result.diagnostics).toEqual([]);
 });
+
+// Native OpenSCAD expands include files in their caller's syntax scope.
+test.each([
+  '{include <using.scad>}',
+  'module m(){include <using.scad>}m();',
+  'include <using.scad>{include <using.scad>}',
+  '{include <outer.scad>}',
+  'module m(){include <outer.scad>}m();'
+])("rejects a use directive introduced by a nested include: %s", async source => {
+  const files: Record<string,string> = {
+    "/using.scad": "use <lib.scad> part();",
+    "/outer.scad": "include <using.scad>",
+    "/lib.scad": "module part(){cube(2);}"
+  };
+  await expect(evaluateScad(source, {filename:"/main.scad",readFile:async path=>new TextEncoder().encode(files[path])}))
+    .rejects.toThrow("/using.scad:1:1: use is only allowed at file scope");
+});
+
+test("allows file-scope use through include chains and reuses loaded libraries", async () => {
+  const files: Record<string,string> = {
+    "/outer.scad": "include <using.scad>",
+    "/using.scad": "use <lib.scad> part();",
+    "/lib.scad": "module part(){cube(2);}"
+  };
+  const reads: string[] = [];
+  const result = await evaluateScad("include <outer.scad> include <using.scad>", {
+    filename:"/main.scad",readFile:async path=>{reads.push(path);return new TextEncoder().encode(files[path]);}
+  });
+  expect(result.scene.map(node=>node.parameters.size)).toEqual([2,2]);
+  expect(reads).toEqual(["/outer.scad","/using.scad","/lib.scad"]);
+  expect(result.diagnostics).toEqual([]);
+});
+
+test("does not reload missing includes when a cached file is also inserted in a module", async () => {
+  const reads: string[] = [];
+  const result = await evaluateScad("include <shared.scad> module m(){include <shared.scad>}m();", {
+    filename:"/main.scad",readFile:async path=>{
+      reads.push(path);
+      if (path === "/shared.scad") return new TextEncoder().encode("include <missing.scad> cube(2);");
+      throw Object.assign(new Error("missing"),{code:"ENOENT"});
+    }
+  });
+  expect(reads).toEqual(["/shared.scad","/missing.scad"]);
+  expect(result.diagnostics.map(value=>value.message)).toEqual(["Can't open include file 'missing.scad'"]);
+  expect(result.scene.map(node=>node.parameters.size)).toEqual([2,2]);
+});

@@ -223,6 +223,29 @@ mod tests {
     }
 
     #[test]
+    fn projection_precision_uses_squared_tolerance() {
+        let Value::Array(cases) =
+            parse(include_str!("../test/projection-precision-reference.json"))
+        else {
+            panic!()
+        };
+        let mut failures = Vec::new();
+        for case in cases {
+            let projection = Projection::new(get(&case, "projection")).unwrap();
+            let actual = projection
+                .path(
+                    &runtime(get(&case, "geometry")),
+                    &mut Budget::new(1_000_000, 10_000),
+                )
+                .unwrap();
+            if actual != text(get(&case, "path")) {
+                failures.push(text(get(&case, "name")));
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join(", "));
+    }
+
+    #[test]
     fn geopath_empty_output_is_null() {
         let Value::Array(cases) =
             parse(include_str!("../test/projection-line-clip-reference.json"))
@@ -816,11 +839,11 @@ impl Projection {
         Ok(output)
     }
     fn sample_line(&self, line: &[[f64; 2]], budget: &mut Budget) -> Result<Vec<[f64; 2]>> {
-        if self.kind == "identity" || line.len() < 2 || self.precision <= 0. {
+        let tolerance = self.precision * self.precision;
+        if self.kind == "identity" || line.len() < 2 || tolerance == 0. {
             budget.charge(line.len())?;
             return Ok(line.to_vec());
         }
-        let tolerance = self.precision * self.precision;
         let mut result = vec![line[0]];
         for pair in line.windows(2) {
             let mut pending = vec![(pair[0], pair[1], 0)];

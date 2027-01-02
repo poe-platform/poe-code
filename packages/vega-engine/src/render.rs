@@ -7894,6 +7894,23 @@ fn truncate_text(
     fonts: &[Font<'_>],
     budget: &mut Budget,
 ) -> Result<String, String> {
+    budget.charge(text.len())?;
+    let text = text.trim_matches(|ch| {
+        matches!(
+            ch,
+            '\u{0009}'..='\u{000d}'
+                | '\u{0020}'
+                | '\u{00a0}'
+                | '\u{1680}'
+                | '\u{2000}'..='\u{200a}'
+                | '\u{2028}'
+                | '\u{2029}'
+                | '\u{202f}'
+                | '\u{205f}'
+                | '\u{3000}'
+                | '\u{feff}'
+        )
+    });
     let limit = num(p, "limit", 0.);
     if limit <= 0. || text_width(text, p, fonts, budget)? <= limit {
         return Ok(text.into());
@@ -16990,6 +17007,214 @@ mod tests {
             }
         }
         assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn text_whitespace_matches_recorded_lines_and_retained_properties() {
+        use svg_renderer_rust::xml::{Element, Node};
+        fn find_text(element: &Element) -> Option<&Element> {
+            if element.name == "text" {
+                return Some(element);
+            }
+            element.children.iter().find_map(|child| match child {
+                Node::Element(child) => find_text(child),
+                Node::Text(_) => None,
+            })
+        }
+        fn content(element: &Element) -> String {
+            element
+                .children
+                .iter()
+                .map(|child| match child {
+                    Node::Text(value) => value.clone(),
+                    Node::Element(child) => content(child),
+                })
+                .collect()
+        }
+        let fixture = spec(include_str!("../test/text-whitespace-reference.json"));
+        let Value::Array(cases) = fixture.get("cases").unwrap() else {
+            panic!()
+        };
+        let source = spec(
+            r#"{"width":200,"height":100,"padding":0,"autosize":"none","marks":[{"name":"texts","type":"text","from":{"data":"rows"},"encode":{"update":{"text":{"field":"text"},"x":{"value":100},"y":{"value":20},"font":{"value":"Liberation Sans"},"fontSize":{"value":16},"lineHeight":{"value":18},"align":{"field":"properties.align"},"limit":{"field":"properties.limit"},"ellipsis":{"field":"properties.ellipsis"},"lineBreak":{"field":"properties.lineBreak"},"dir":{"field":"properties.direction"}}}}]}"#,
+        );
+        let mut failures = Vec::new();
+        let mut tested = 0;
+        for case in cases {
+            // Array-null line conversion is recorded for its separate atomic correction.
+            if case.get("separateArrayNull") == Some(&Value::Bool(true)) {
+                continue;
+            }
+            tested += 1;
+            let name = text(case.get("id").unwrap());
+            let row = runtime(case.clone());
+            let authored = row.field("text");
+            let mut context = context("native");
+            context.datasets.insert("rows".into(), vec![row.clone()]);
+            let mut first = None;
+            for pass in 0..2 {
+                let mut budget = Budget::new(1_000_000, 10_000);
+                let output = match render(&source, &mut context, &mut budget) {
+                    Ok(output) => output,
+                    Err(error) => {
+                        failures.push(format!("{name}/{pass}: {error}"));
+                        break;
+                    }
+                };
+                let root = svg_renderer_rust::xml::parse(&output).unwrap();
+                let element = find_text(&root).unwrap();
+                let mut lines = element
+                    .children
+                    .iter()
+                    .filter_map(|child| match child {
+                        Node::Element(child) => Some(literal(&content(child))),
+                        Node::Text(_) => None,
+                    })
+                    .collect::<Vec<_>>();
+                if lines.is_empty() {
+                    lines.push(literal(&content(element)));
+                }
+                let expected = case.get("expected").unwrap();
+                if literal(&content(element)) != *expected.get("text").unwrap()
+                    || Value::Array(lines) != *expected.get("lines").unwrap()
+                    || element.attribute("text-anchor")
+                        != Some(text(expected.get("anchor").unwrap()).as_str())
+                {
+                    failures.push(format!("{name}/{pass}: {}", element.serialize()));
+                }
+                let item = context.data("texts").unwrap()[0].clone();
+                assert_eq!(item.field("datum"), row, "{name}: datum identity");
+                assert_eq!(
+                    item.field("text"),
+                    authored,
+                    "{name}: authored text identity/value"
+                );
+                assert_eq!(row.field("text"), authored, "{name}: source text");
+                if let Some(first) = &first {
+                    assert_eq!(&item, first, "{name}: retained item");
+                }
+                first = Some(item);
+            }
+        }
+        assert_eq!(tested, 54);
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn text_whitespace_preserves_recorded_formatter_values() {
+        let fixture = spec(include_str!("../test/text-whitespace-reference.json"));
+        let Value::Array(expected) = fixture.get("formatterText").unwrap() else {
+            panic!()
+        };
+        let formats = spec(include_str!("../test/format-infinity-reference.json"));
+        let Value::Array(cases) = formats.get("cases").unwrap() else {
+            panic!()
+        };
+        let fonts = crate::styles::font_faces().unwrap();
+        let properties = Properties::new();
+        let mut failures = Vec::new();
+        let mut count = 0;
+        for (case, expected) in cases.iter().zip(expected) {
+            let Value::Array(raw) = case.get("expected").unwrap() else {
+                panic!()
+            };
+            let Value::Array(expected) = expected else {
+                panic!()
+            };
+            for (raw, expected) in raw.iter().zip(expected) {
+                let raw = text(raw);
+                let actual =
+                    truncate_text(&raw, &properties, &fonts, &mut Budget::new(10_000, 100))
+                        .unwrap();
+                if literal(&actual) != *expected {
+                    failures.push(format!("{raw:?}: {actual:?}"));
+                }
+                count += 1;
+            }
+        }
+        assert_eq!(count, 112);
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn text_whitespace_charges_original_scan_before_empty_or_unlimited_output() {
+        let fonts = crate::styles::font_faces().unwrap();
+        for input in [
+            "   ",
+            "\u{feff}\u{00a0}",
+            "\u{feff} AB \u{feff}",
+            " A   B ",
+            "\u{85}AB\u{85}",
+        ] {
+            for limit in [0., -1., 60.] {
+                let properties = Properties::from([("limit".into(), Value::Number(limit))]);
+                let mut budget = Budget::new(input.len() - 1, 100);
+                assert!(
+                    truncate_text(input, &properties, &fonts, &mut budget)
+                        .unwrap_err()
+                        .contains("operation limit exceeded"),
+                    "{input:?}/{limit}"
+                );
+            }
+        }
+        for (input, expected) in [
+            ("   ", ""),
+            ("\u{feff}\u{00a0}", ""),
+            ("\u{feff} AB \u{feff}", "AB"),
+            (" A   B ", "A   B"),
+            ("\u{85}AB\u{85}", "\u{85}AB\u{85}"),
+        ] {
+            let mut budget = Budget::new(input.len(), 0);
+            assert_eq!(
+                truncate_text(input, &Properties::new(), &fonts, &mut budget).unwrap(),
+                expected
+            );
+            assert_eq!(budget.remaining, 0);
+        }
+    }
+
+    #[test]
+    fn text_whitespace_whole_render_budget_preserves_retained_authored_text() {
+        let source = spec(
+            r#"{"width":100,"height":30,"padding":0,"autosize":"none","marks":[{"name":"texts","type":"text","from":{"data":"rows"},"encode":{"update":{"text":{"field":"text"},"fontSize":{"value":16},"limit":{"value":60},"y":{"value":20}}}}]}"#,
+        );
+        for raw in ["\u{feff} AB \u{feff}", "  A   B  ", "    "] {
+            let mut measured = 0;
+            for pass in 0..3 {
+                let row = E::object([("text".into(), E::string(raw))]);
+                let mut context = context("native");
+                context.datasets.insert("rows".into(), vec![row.clone()]);
+                let mut budget = Budget::new(100_000, 1000);
+                let expected = render(&source, &mut context, &mut budget).unwrap();
+                let first = context.data("texts").unwrap()[0].clone();
+                let available = if pass == 0 {
+                    100_000
+                } else {
+                    measured - usize::from(pass == 1)
+                };
+                budget.remaining = available;
+                let output = render(&source, &mut context, &mut budget);
+                if pass == 1 {
+                    assert!(output.unwrap_err().contains("operation limit exceeded"));
+                } else {
+                    assert_eq!(output.unwrap(), expected);
+                    if pass == 0 {
+                        measured = available - budget.remaining;
+                    } else {
+                        assert_eq!(budget.remaining, 0);
+                    }
+                }
+                assert_eq!(first.field("text"), E::string(raw));
+                assert_eq!(first.field("datum"), row);
+                budget.remaining = 100_000;
+                assert_eq!(
+                    render(&source, &mut context, &mut budget).unwrap(),
+                    expected
+                );
+                assert_eq!(context.data("texts").unwrap()[0], first);
+                assert_eq!(row.field("text"), E::string(raw));
+            }
+        }
     }
 
     #[test]

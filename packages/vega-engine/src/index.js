@@ -167,9 +167,14 @@ function execute(runtime,request,limits,acceptance){
     const status=wasm.vega_response_status(response),length=wasm.vega_response_length(response);
     if(length>limits.maxOutputBytes-(request.action?0:boundary.diagnosticBytes??0))throw new RangeError("Vega output byte limit exceeded");
     const bytes=new Uint8Array(new Uint8Array(wasm.memory.buffer,wasm.vega_response_data(response),length));
+    let sync;
+    if(status===1){
+      const size=wasm.vega_response_sync_length(response);
+      if(size&&size<=limits.maxOutputBytes-(boundary.diagnosticBytes??0)-length)sync=new Uint8Array(new Uint8Array(wasm.memory.buffer,wasm.vega_response_sync_data(response),size));
+    }
     if(boundary.failed)throw boundary.error;
     boundary.check();
-    return {status,bytes};
+    return {status,bytes,sync};
   }catch(error){
     if(error instanceof WebAssembly.RuntimeError){
       trapped=true;delete runtime.instance;delete runtime.transport;runtime.initialized=false;runtime.needsRecovery=false;runtime.lastSubmitted=undefined;runtime.lastInputGraph=undefined;
@@ -242,7 +247,7 @@ export async function renderVega(spec,options={}) {
   const transport=options.runtime?.transport??{values:new Map(),ids:new WeakMap()};
   if(options.runtime)options.runtime.transport=transport;
   const resourceWork=count=>{
-    check();
+    try{check();}catch(error){boundary.failed=true;boundary.error=error;throw error;}
     if(count>limits.maxOperations)throw new RangeError("Vega resource operation limit exceeded");
     limits.maxOperations-=count;
   };
@@ -277,7 +282,8 @@ export async function renderVega(spec,options={}) {
     }
     if(options.runtime)options.runtime.inputBytes=inputBytes;
   };
-  if(runtime.needsRecovery){
+  const recover=recovered=>{
+    limits.maxOperations=Math.min(limits.maxOperations,recovered.remainingOperations);
     const previous=runtime.lastSubmitted,graph=runtime.lastInputGraph,edits=[];
     let work=0;
     const charge=count=>{work+=count;if(work>limits.maxOperations||work>limits.maxItems)throw new RangeError("Vega recovery graph limit exceeded");};
@@ -334,16 +340,15 @@ export async function renderVega(spec,options={}) {
         }
       }
     }
+    charge(transport.values.size*3);
     limits.maxOperations-=work;
-    const {status,bytes}=execute(runtime,{action:"recover",values:runtime.inputAccepted,options:{limits}},limits);
-    if(status!==0)throw new Error(decoder.decode(bytes));
-    const recovered=JSON.parse(decoder.decode(bytes));
     transport.live=new Set(recovered.liveIds);
     if(recovered.inputAccepted&&previous?.length===recovered.inputIds.length){
       recovered.inputIds.forEach((id,i)=>{transport.ids.set(previous[i],id);transport.values.set(id,new WeakRef(previous[i]));});
     }
     for(const [id,reference] of transport.values)if(!transport.live.has(id)||!reference.deref())transport.values.delete(id);
     if(recovered.liveGraph)decodeGraph(recovered.liveGraph,transport,limits);
+    if(options.state&&recovered.signalsGraph)options.state.signals=decodeGraph(recovered.signalsGraph,transport,limits);
     for(const edit of edits){
       if(Object.hasOwn(edit,"time"))edit.value.setTime(edit.time);
       else if(edit.removeValues){
@@ -361,12 +366,16 @@ export async function renderVega(spec,options={}) {
         if(edit.selection!==undefined){if(edit.selection)Object.defineProperty(edit.value,selectionGetter,{value:true,writable:true,configurable:true,enumerable:true});else delete edit.value[selectionGetter];}
       }
     }
-    limits.maxOperations=recovered.remainingOperations;
     reconcileImages(recovered);
     runtime.initialized=recovered.initialized;
     runtime.lastSubmitted=undefined;
     runtime.lastInputGraph=undefined;
     runtime.needsRecovery=false;
+  };
+  if(runtime.needsRecovery){
+    const {status,bytes}=execute(runtime,{action:"recover",values:runtime.inputAccepted,options:{limits}},limits);
+    if(status!==0)throw new Error(decoder.decode(bytes));
+    recover(JSON.parse(decoder.decode(bytes)));
   }
   if(runtime.present&&options.event?.inView&&["pointermove","mouseout"].includes(options.event.type)){
     const {status,bytes}=execute(runtime,{action:"presentation",item:options.event.item?.id,options:{limits}},limits);
@@ -477,7 +486,17 @@ export async function renderVega(spec,options={}) {
       return html;
     }
     let message=decoder.decode(bytes);
-    if(status!==2){for(const diagnostic of diagnostics){check();options.onDiagnostic(diagnostic);}throw new Error(message);}
+    if(status!==2){
+      if(response.sync){
+        try{recover(JSON.parse(decoder.decode(response.sync)));}
+        catch{
+          if(boundary.failed)throw boundary.error;
+          // A refused snapshot must not replace the pulse error; retain deferred recovery.
+        }
+      }
+      for(const diagnostic of diagnostics){check();options.onDiagnostic(diagnostic);}
+      throw new Error(message);
+    }
     const resource=JSON.parse(message);
     synchronize(resource);message=resource.url;
     if(resource.remainingOperations!==undefined)limits.maxOperations=Math.min(limits.maxOperations,resource.remainingOperations);
@@ -566,6 +585,10 @@ export function createVegaView(spec,options={}){
       }
       return await renderVega(spec,{...options,format:"svg",interactive:true,state,runtime,event,changes:values,forceSignals,acceptance});
       }catch(error){
+        // A native failure snapshot must not hide setters queued during a load.
+        for(const [name,entry] of Object.entries(latest))if(!acceptance.accepted||entry!==entries[name]){
+          state.signals??={};state.signals.$??={};state.signals.$[name]=entry.value;
+        }
         if(!acceptance.accepted)for(const [name,entry] of Object.entries(entries))if(latest[name]===entry&&!Object.hasOwn(changes,name))changes[name]=entry;
         runtime.eventCallbacks.delete(event?.__vegaEventId);
         if(!runtime.instance)for(const [id,entry] of runtime.eventCallbacks)if(!entry.pending)runtime.eventCallbacks.delete(id);

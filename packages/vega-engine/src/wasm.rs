@@ -10,6 +10,7 @@ unsafe extern "C" {
 pub struct Response {
     bytes: Vec<u8>,
     status: u32,
+    sync: Option<Vec<u8>>,
 }
 
 #[unsafe(no_mangle)]
@@ -31,24 +32,39 @@ pub unsafe extern "C" fn vega_free(pointer: *mut u8, length: usize) {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn vega_render(pointer: *const u8, length: usize) -> *mut Response {
     let source = unsafe { slice::from_raw_parts(pointer, length) };
-    let result = match VIEW.with(|view| view.borrow_mut().render_request(source)) {
-        Ok(bytes) => Response { bytes, status: 0 },
+    let (result, sync) = VIEW.with(|view| {
+        let mut view = view.borrow_mut();
+        let result = view.render_request(source);
+        (result, view.failure_sync.take())
+    });
+    let result = match result {
+        Ok(bytes) => Response {
+            bytes,
+            status: 0,
+            sync: None,
+        },
         Err(error) => {
             if let Some(url) = error.strip_prefix("\0load:").or_else(|| {
                 (error.starts_with("\0data:") || error.starts_with("\0image:"))
                     .then_some(error.as_str())
             }) {
                 match VIEW.with(|view| view.borrow_mut().resource_update(url)) {
-                    Ok(bytes) => Response { bytes, status: 2 },
+                    Ok(bytes) => Response {
+                        bytes,
+                        status: 2,
+                        sync: None,
+                    },
                     Err(error) => Response {
                         bytes: error.into_bytes(),
                         status: 1,
+                        sync: None,
                     },
                 }
             } else {
                 Response {
                     bytes: error.into_bytes(),
                     status: 1,
+                    sync,
                 }
             }
         }
@@ -66,6 +82,19 @@ pub unsafe extern "C" fn vega_response_length(pointer: *const Response) -> usize
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn vega_response_status(pointer: *const Response) -> u32 {
     unsafe { (*pointer).status }
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vega_response_sync_data(pointer: *const Response) -> *const u8 {
+    unsafe {
+        (*pointer)
+            .sync
+            .as_ref()
+            .map_or(std::ptr::null(), |bytes| bytes.as_ptr())
+    }
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vega_response_sync_length(pointer: *const Response) -> usize {
+    unsafe { (*pointer).sync.as_ref().map_or(0, Vec::len) }
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn vega_response_free(pointer: *mut Response) {

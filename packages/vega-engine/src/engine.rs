@@ -15,6 +15,7 @@ pub struct View {
     pending: Option<(RenderContext, Budget)>,
     pub(crate) input_accepted: bool,
     input_ids: Vec<u64>,
+    pub(crate) failure_sync: Option<Vec<u8>>,
 }
 
 pub fn render_request(request: &[u8]) -> Result<Vec<u8>, String> {
@@ -129,6 +130,36 @@ fn sync_graph(
     ]))
 }
 
+fn sync_signals(context: &RenderContext, budget: &mut Budget) -> Result<Option<Value>, String> {
+    Ok(if let Some(state) = &context.state {
+        let state = state.borrow();
+        let mut count = state.signals.len();
+        budget.items(count)?;
+        budget.charge(count)?;
+        for values in state.signals.values() {
+            count = count.saturating_add(values.len());
+            budget.items(count)?;
+            budget.charge(values.len())?;
+        }
+        let signals = R::object(state.signals.iter().map(|(scope, values)| {
+            (
+                scope.clone(),
+                R::object(values.iter().map(|(name, saved)| {
+                    let value = if scope == &context.scope {
+                        context.signals.get(name).unwrap_or(saved)
+                    } else {
+                        saved
+                    };
+                    (name.clone(), value.clone())
+                })),
+            )
+        }));
+        Some(context.graph.borrow_mut().encode(&signals, budget)?)
+    } else {
+        None
+    })
+}
+
 impl View {
     #[cfg(any(test, target_arch = "wasm32"))]
     pub(crate) fn resource_update(&mut self, url: &str) -> Result<Vec<u8>, String> {
@@ -155,33 +186,7 @@ impl View {
         } else {
             None
         };
-        let signals_graph = if let Some(state) = &context.state {
-            let state = state.borrow();
-            let mut count = state.signals.len();
-            budget.items(count)?;
-            budget.charge(count)?;
-            for values in state.signals.values() {
-                count = count.saturating_add(values.len());
-                budget.items(count)?;
-                budget.charge(values.len())?;
-            }
-            let signals = R::object(state.signals.iter().map(|(scope, values)| {
-                (
-                    scope.clone(),
-                    R::object(values.iter().map(|(name, saved)| {
-                        let value = if scope == &context.scope {
-                            context.signals.get(name).unwrap_or(saved)
-                        } else {
-                            saved
-                        };
-                        (name.clone(), value.clone())
-                    })),
-                )
-            }));
-            Some(context.graph.borrow_mut().encode(&signals, budget)?)
-        } else {
-            None
-        };
+        let signals_graph = sync_signals(context, budget)?;
         let mut response = sync_graph(context, &self.input_ids, budget)?;
         if let Some(signals) = signals_graph {
             set_field(&mut response, "signalsGraph", signals)?;
@@ -238,6 +243,7 @@ impl View {
     }
 
     pub fn render_request(&mut self, request: &[u8]) -> Result<Vec<u8>, String> {
+        self.failure_sync = None;
         let request = mcp_protocol_rust::json::parse(
             request,
             mcp_protocol_rust::json::Limits {
@@ -667,6 +673,37 @@ impl View {
                     self.pending = Some((context, budget));
                 } else {
                     self.context = Some(context);
+                    if self.input_accepted
+                        && options.get("interactive") == Some(&Value::Bool(true))
+                        && options.get("format").map(text).as_deref() == Some("view")
+                    {
+                        // Publish accepted writes only if the failed pulse can still
+                        // afford the snapshot. The original error remains authoritative.
+                        self.failure_sync = (|| {
+                            let context = self.context.as_ref().unwrap();
+                            let signals = sync_signals(context, &mut budget)?;
+                            let mut response = sync_graph(context, &self.input_ids, &mut budget)?;
+                            if let Some(signals) = signals {
+                                set_field(&mut response, "signalsGraph", signals)?;
+                            }
+                            set_field(&mut response, "inputAccepted", Value::Bool(true))?;
+                            set_field(&mut response, "initialized", Value::Bool(true))?;
+                            set_field(&mut response, "remainingOperations", Value::Number(0.))?;
+                            // Prepay serialization and host decoding before publishing.
+                            crate::value::work(&response, &mut budget, 0)?;
+                            set_field(
+                                &mut response,
+                                "remainingOperations",
+                                Value::Number(budget.remaining as f64),
+                            )?;
+                            let output = mcp_protocol_rust::json::stringify(&response).into_bytes();
+                            if output.len() > max_output.saturating_sub(error.len()) {
+                                return Err("Vega output byte limit exceeded".to_owned());
+                            }
+                            Ok(output)
+                        })()
+                        .ok();
+                    }
                 }
                 return Err(error);
             }
@@ -2173,5 +2210,122 @@ mod presentation_tests {
             read(&mut view).get("0").unwrap().field("tail").text(),
             "{…}"
         );
+    }
+}
+
+#[cfg(test)]
+mod failure_sync_tests {
+    use super::*;
+    use crate::expression::transport::GraphTracker;
+    const ERROR: &str = "Cannot access property of null or undefined";
+    fn initialized() -> View {
+        let mut view = View::default();
+        view.render_request(br#"{"spec":{"signals":[{"name":"tick","value":0,"on":[{"events":"pointermove","update":"tick+1"}]},{"name":"cursor","value":"default","on":[{"events":"pointermove","update":"'crosshair'"}]},{"name":"selected","value":null,"on":[{"events":"pointermove","update":"event.item"}]},{"name":"fail","value":false}],"marks":[{"type":"rect","encode":{"update":{"width":{"value":20},"height":{"value":10},"tooltip":{"signal":"'tip-'+tick"},"fill":{"signal":"fail ? item.missing.value : 'steelblue'"}}}}]},"options":{"format":"view","interactive":true}}"#).unwrap();
+        assert!(view.failure_sync.is_none());
+        view
+    }
+    fn failure(view: &mut View, operations: usize, output: usize) -> String {
+        view.render_request(format!(r#"{{"options":{{"format":"view","interactive":true,"signals":{{"fail":true}},"event":{{"type":"pointermove","inView":true,"item":{{"id":"$/0:0","scope":"$"}}}},"limits":{{"maxOperations":{operations},"maxOutputBytes":{output}}}}}}}"#).as_bytes()).unwrap_err()
+    }
+    fn receipt(view: &View) -> Value {
+        mcp_protocol_rust::json::parse(
+            view.failure_sync
+                .as_ref()
+                .expect("accepted failure snapshot"),
+            Default::default(),
+        )
+        .unwrap()
+    }
+    #[test]
+    fn failure_sync_publishes_partial_values_with_original_error_and_budget() {
+        let mut view = initialized();
+        assert_eq!(failure(&mut view, 1_000_000, 1_000_000), ERROR);
+        let response = receipt(&view);
+        assert_eq!(response.get("inputAccepted"), Some(&Value::Bool(true)));
+        assert_eq!(response.get("initialized"), Some(&Value::Bool(true)));
+        let mut wire = response.get("signalsGraph").unwrap().clone();
+        let Value::Array(mut nodes) = wire.get("nodes").unwrap().clone() else {
+            panic!()
+        };
+        for node in &mut nodes {
+            let Value::Object(fields) = node else {
+                panic!()
+            };
+            fields.retain(|(key, _)| String::from_utf16_lossy(key) != "id");
+        }
+        set_field(&mut wire, "nodes", Value::Array(nodes)).unwrap();
+        let signals = GraphTracker::default()
+            .decode(&wire, &mut Budget::new(1_000_000, 10000))
+            .unwrap();
+        assert_eq!(signals.field("$.cursor").text(), "crosshair");
+        assert_eq!(signals.field("$.tick"), R::Number(1.));
+        assert_eq!(signals.field("$.selected.tooltip").text(), "tip-1");
+        assert!(response.get("liveGraph").is_some());
+        let used = 1_000_000 - number(response.get("remainingOperations").unwrap()) as usize;
+        assert!(used > 0 && used < 1_000_000);
+        let mut exact = initialized();
+        assert_eq!(failure(&mut exact, used, 1_000_000), ERROR);
+        assert_eq!(
+            receipt(&exact).get("remainingOperations"),
+            Some(&Value::Number(0.))
+        );
+        let mut short = initialized();
+        assert_eq!(failure(&mut short, used - 1, 1_000_000), ERROR);
+        assert!(
+            short.failure_sync.is_none(),
+            "snapshot refuses without replacing original error"
+        );
+    }
+    #[test]
+    fn failure_sync_caps_error_plus_metadata_and_clears_before_parsing() {
+        let mut baseline = initialized();
+        assert_eq!(failure(&mut baseline, 1_000_000, 1_000_000), ERROR);
+        let cap = ERROR.len() + baseline.failure_sync.as_ref().unwrap().len();
+        for (limit, present) in [(cap, true), (cap - 1, false), (ERROR.len(), false)] {
+            let mut view = initialized();
+            assert_eq!(failure(&mut view, 1_000_000, limit), ERROR);
+            assert_eq!(view.failure_sync.is_some(), present);
+        }
+        assert!(baseline.render_request(b"{").is_err());
+        assert!(
+            baseline.failure_sync.is_none(),
+            "malformed next input must not expose old metadata"
+        );
+        assert_eq!(failure(&mut baseline, 1_000_000, 1_000_000), ERROR);
+        assert!(baseline.failure_sync.is_some());
+        baseline
+            .render_request(
+                br#"{"options":{"format":"view","interactive":true,"signals":{"fail":false}}}"#,
+            )
+            .unwrap();
+        assert!(baseline.failure_sync.is_none());
+    }
+    #[test]
+    fn failure_sync_does_not_capture_resources_or_rejected_admission() {
+        let mut view = initialized();
+        assert!(failure(&mut view, 0, 1_000_000).contains("operation limit"));
+        assert!(!view.input_accepted);
+        assert!(view.failure_sync.is_none());
+        for options in [
+            r#"{"format":"svg","interactive":true,"signals":{"fail":true}}"#,
+            r#"{"format":"view","interactive":false,"signals":{"fail":true}}"#,
+        ] {
+            let mut excluded = initialized();
+            assert_eq!(
+                excluded
+                    .render_request(format!(r#"{{"options":{options}}}"#).as_bytes())
+                    .unwrap_err(),
+                ERROR
+            );
+            assert!(excluded.failure_sync.is_none());
+        }
+        let mut resource = View::default();
+        let error = resource.render_request(br#"{"spec":{"data":[{"name":"rows","url":"data.json"}]},"options":{"format":"view","interactive":true}}"#).unwrap_err();
+        assert!(error.starts_with("\0data:"));
+        assert!(resource.pending.is_some());
+        assert!(resource.failure_sync.is_none());
+        assert!(resource.resource_update(&error).is_ok());
+        assert!(resource.pending.is_some());
+        assert!(resource.failure_sync.is_none());
     }
 }

@@ -2012,20 +2012,29 @@ impl Renderer<'_> {
             }
             self.output.insert_str(aria_position, &aria);
             let order = mark.get("sort");
-            let fields = order
-                .and_then(|v| v.get("field"))
-                .map(|value| match value {
-                    Value::Array(fields) => fields.iter().map(text).collect::<Vec<_>>(),
-                    _ => vec![text(value)],
-                })
-                .unwrap_or_default();
-            let orders = order
-                .and_then(|v| v.get("order"))
-                .map(|value| match value {
-                    Value::Array(orders) => orders.iter().map(text).collect::<Vec<_>>(),
-                    _ => vec![text(value)],
-                })
-                .unwrap_or_default();
+            let mut fields = Vec::new();
+            let mut orders = Vec::new();
+            for (name, parameters) in [("field", &mut fields), ("order", &mut orders)] {
+                if let Some(value) = order.and_then(|order| order.get(name)) {
+                    let values = match value {
+                        Value::Array(values) => values.as_slice(),
+                        _ => std::slice::from_ref(value),
+                    };
+                    self.budget.items(values.len())?;
+                    self.budget.charge(values.len())?;
+                    for value in values {
+                        let parameter = if let Some(expression) = value.get("signal") {
+                            self.context
+                                .evaluate(&text(expression), &E::Null, self.budget)?
+                                .text()
+                        } else {
+                            text(value)
+                        };
+                        self.budget.charge(parameter.len())?;
+                        parameters.push(parameter);
+                    }
+                }
+            }
             self.budget.charge(
                 items
                     .len()
@@ -11974,6 +11983,85 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn ordinary_comparators_match_recorded_order_and_visits() {
+        let Value::Array(cases) = spec(include_str!("../test/mark-sort-reference.json"))
+        else {
+            panic!()
+        };
+        let mut failures = Vec::new();
+        for case in cases {
+            let source = case.get("spec").unwrap();
+            let kind = text(case.get("kind").unwrap());
+            let Value::Array(states) = case.get("states").unwrap() else {
+                panic!()
+            };
+            let mut budget = Budget::new(20_000_000, 100_000);
+            let mut context =
+                crate::prepare::prepare(source, &Value::Null, &BTreeMap::new(), &mut budget)
+                    .unwrap();
+            let mut first = BTreeMap::new();
+            for (step, state) in states.iter().enumerate() {
+                if let Some(Value::Object(signals)) =
+                    state.get("action").and_then(|a| a.get("signals"))
+                {
+                    for (name, value) in signals {
+                        context
+                            .state
+                            .as_ref()
+                            .unwrap()
+                            .borrow_mut()
+                            .signals
+                            .get_mut("$")
+                            .unwrap()
+                            .insert(String::from_utf16_lossy(name), runtime(value.clone()));
+                    }
+                }
+                crate::prepare::refresh(&mut context, source, &mut budget).unwrap();
+                render(source, &mut context, &mut budget).unwrap();
+                let collection = context.data("tracked").unwrap()[0].field("mark.items");
+                let items = collection.as_array().unwrap();
+                if step == 0 {
+                    first.extend(items.iter().map(|i| (i.field("datum.k").text(), i.clone())));
+                }
+                let expected = state.get("expected").unwrap();
+                let keys = E::array(items.iter().map(|i| i.field("datum.k")).collect())
+                    .into_value(&mut budget, 0)
+                    .unwrap();
+                if &keys != expected.get("scene").unwrap() {
+                    failures.push(format!(
+                        "{kind} step {step} scene: {keys:?} != {:?}",
+                        expected.get("scene").unwrap()
+                    ));
+                }
+                let Value::Array(rows) = expected.get("rows").unwrap() else {
+                    panic!()
+                };
+                for row in rows {
+                    let key = text(row.get("key").unwrap());
+                    let item = items
+                        .iter()
+                        .find(|i| i.field("datum.k").text() == key)
+                        .unwrap();
+                    assert_eq!(item.field("self"), *item);
+                    if let Some(first) = first.get(&key) {
+                        assert_eq!(item, first);
+                    }
+                    for field in ["counter", "rank", "seenKeys", "seenCounts"] {
+                        let actual = item.field(field).into_value(&mut budget, 0).unwrap();
+                        if &actual != row.get(field).unwrap() {
+                            failures.push(format!(
+                                "{kind} step {step} {key}.{field}: {actual:?} != {:?}",
+                                row.get(field).unwrap()
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
 
     #[test]

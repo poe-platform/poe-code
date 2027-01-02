@@ -37,7 +37,7 @@ function integer(value: string | undefined): number {
 }
 
 export function* importMesh(asset: GeometryAsset, budget: GeometryBudget): Generator<void, Mesh> {
-  const extension = asset.filename.slice(asset.filename.lastIndexOf(".") + 1).toLowerCase();
+  const extension = asset.format ?? asset.filename.slice(asset.filename.lastIndexOf(".") + 1).toLowerCase();
   const mesh: Mesh = { dimension: 3, vertices: [], faces: [] };
   const { bytes } = asset;
   if (extension === "stl" && bytes.length >= 84 && new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(80, true) * 50 + 84 === bytes.length) {

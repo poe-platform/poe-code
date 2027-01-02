@@ -10,6 +10,9 @@ export interface SceneNode {
   location: SourceLocation;
 }
 
+export const legacyImportFormats: ReadonlyMap<string, string> = new Map([["import_stl", "stl"], ["import_off", "off"], ["import_dxf", "dxf"]]);
+const importParameters = ["file", "layer", "convexity", "origin", "scale", "width", "height", "filename", "layername", "center", "dpi", "id"];
+
 export const geometryParameters: Readonly<Record<string, readonly string[]>> = {
   cube: ["size", "center"], sphere: ["r", "d", "style"], cylinder: ["h", "r1", "r2", "center", "r", "d", "d1", "d2"],
   polyhedron: ["points", "faces", "convexity", "triangles"], square: ["size", "center"], circle: ["r", "d"],
@@ -18,7 +21,8 @@ export const geometryParameters: Readonly<Record<string, readonly string[]>> = {
   color: ["c", "alpha"], offset: ["r", "delta", "chamfer"], projection: ["cut"], render: ["convexity"],
   linear_extrude: ["height", "v", "scale", "center", "twist", "slices", "segments", "convexity", "h"],
   rotate_extrude: ["angle", "start", "convexity"], surface: ["file", "center", "invert", "convexity"],
-  import: ["file", "layer", "convexity", "origin", "scale", "width", "height", "filename", "layername", "center", "dpi", "id"],
+  import: importParameters,
+  ...Object.fromEntries([...legacyImportFormats.keys()].map(name => [name, importParameters])),
   text: ["text", "size", "font", "direction", "language", "script", "halign", "valign", "spacing"],
   fill: [], roof: ["method", "convexity"]
 };

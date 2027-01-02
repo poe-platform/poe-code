@@ -1,5 +1,5 @@
 import { readFileWithSignal, resolvePath } from "./files.js";
-import type { SceneNode } from "./scene.js";
+import { legacyImportFormats, type SceneNode } from "./scene.js";
 import type { GeometryBudget } from "./geometry-budget.js";
 import { isPng, readHeightImage, type HeightImage } from "./png-read.js";
 import { readZip } from "./zip.js";
@@ -13,7 +13,7 @@ export interface AssetOptions {
   maxAssetFiles?: number;
   signal?: AbortSignal;
 }
-export interface GeometryAsset { filename: string; bytes: Uint8Array; image?: HeightImage; archive?: Map<string, Uint8Array> }
+export interface GeometryAsset { filename: string; bytes: Uint8Array; format?: string; image?: HeightImage; archive?: Map<string, Uint8Array> }
 
 export async function loadAssets(scene: readonly SceneNode[], options: AssetOptions, budget: GeometryBudget, onDiagnostic?: (diagnostic: Diagnostic) => void): Promise<Map<SceneNode, GeometryAsset>> {
   const assets = new Map<SceneNode, GeometryAsset>(), cache = new Map<string, GeometryAsset>();
@@ -33,7 +33,8 @@ export async function loadAssets(scene: readonly SceneNode[], options: AssetOpti
     seen.add(node);
     if (node.modifiers.includes("*") || node.modifiers.includes("%")) continue;
     for (const child of node.children) pending.push(child);
-    if (node.operation !== "import" && node.operation !== "surface") continue;
+    const forcedFormat = legacyImportFormats.get(node.operation);
+    if (node.operation !== "import" && node.operation !== "surface" && forcedFormat === undefined) continue;
     const value = node.parameters.file, filename = value === undefined ? "" : typeof value === "string" ? value : formatValue(value);
     const from = node.location.file, slash = from.lastIndexOf("/"), directory = slash < 0 ? "." : from.slice(0, slash) || "/";
     if (node.operation === "import" && !["stl", "off", "obj", "svg", "dxf", "3mf", "amf"].includes(filename.slice(filename.lastIndexOf(".") + 1).toLowerCase())) {
@@ -60,7 +61,7 @@ export async function loadAssets(scene: readonly SceneNode[], options: AssetOpti
       }
     }
     if (!found) {
-      const extension = filename.toLowerCase();
+      const extension = forcedFormat === undefined ? filename.toLowerCase() : "." + forcedFormat;
       const surface = node.operation === "surface";
       const message = surface ? `The file '${path}' couldn't be opened.`
         : extension.endsWith(".dxf") ? `Can't open DXF file '${path}'.`
@@ -76,7 +77,7 @@ export async function loadAssets(scene: readonly SceneNode[], options: AssetOpti
       for (const bytes of found.archive.values()) total += bytes.length;
     }
     if (node.operation === "surface" && !found.image && isPng(found.bytes)) found.image = await readHeightImage(found.bytes, budget);
-    assets.set(node, found);
+    assets.set(node, forcedFormat === undefined ? found : { ...found, format: forcedFormat });
   }
   return assets;
 }

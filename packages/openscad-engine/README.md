@@ -31,6 +31,7 @@ const geometry = await buildGeometry(scene, { fonts });
   profiles; offsets, planar hole filling, projection, cross sections and concave
   Minkowski sums; straight-skeleton and Voronoi roofs.
 - STL, OFF, OBJ and SVG assets read through your supplied filesystem callback.
+  Legacy `import_stl()`, `import_off()` and `import_dxf()` calls retain their explicit formats.
   SVG supports paths, curves, strokes, transforms, internal references and
   selection by ID or Inkscape layer, with OpenSCAD's closed-path fill rules.
 - ASCII DXF drawings with lines, arcs, circles, ellipses, polylines, layers and

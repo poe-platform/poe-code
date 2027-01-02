@@ -1,6 +1,6 @@
 import { GeometryBudget, type GeometryOptions } from "./geometry-budget.js";
 import { resolvePath } from "./files.js";
-import { geometryParameters, type SceneNode } from "./scene.js";
+import { geometryParameters, legacyImportFormats, type SceneNode } from "./scene.js";
 import { formatValue, type ScadValue } from "./values.js";
 
 export interface CsgOptions extends Pick<GeometryOptions, "signal" | "maxOperations"> {
@@ -67,7 +67,7 @@ function *encode(scene: readonly SceneNode[], options: CsgOptions, budget: Geome
       let parameter = item.parameters[name];
       if (item.operation === "polyhedron" && name === "faces") parameter ??= item.parameters.triangles;
       if (parameter === undefined && !Object.hasOwn(item.parameters, name)) continue;
-      if (name === "file" && (item.operation === "import" || item.operation === "surface") && parameter !== undefined && parameter !== "") {
+      if (name === "file" && (item.operation === "import" || item.operation === "surface" || legacyImportFormats.has(item.operation)) && parameter !== undefined && parameter !== "") {
         const filename = typeof parameter === "string" ? parameter : formatValue(parameter);
         if (!filename.startsWith("/")) {
           const from = item.location.file, slash = from.lastIndexOf("/");

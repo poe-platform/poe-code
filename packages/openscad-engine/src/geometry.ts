@@ -24,7 +24,7 @@ import { minkowski } from "./minkowski.js";
 import { finalizeMesh, triangulateFace, weldMesh } from "./topology.js";
 import { cube, cylinder, sphere } from "./primitives.js";
 import { meshBounds, normalize, type Color, type Geometry, type Matrix, type Mesh, type PreviewGeometry, type Region, type Vec2, type Vec3 } from "./mesh.js";
-import type { SceneNode } from "./scene.js";
+import { legacyImportFormats, type SceneNode } from "./scene.js";
 import { formatValue, valueType, type ScadValue } from "./values.js";
 import type { Diagnostic } from "./ast.js";
 
@@ -243,16 +243,18 @@ function* buildNode(node: SceneNode, context: BuildContext, depth: number, hullI
       }
       return yield* textRegion({ text: typeof p.text === "string" ? p.text : "", size: typeof p.size === "number" ? p.size : 10, spacing: typeof p.spacing === "number" ? p.spacing : 1, halign: typeof p.halign === "string" ? p.halign : "", valign: typeof p.valign === "string" ? p.valign : "baseline", direction: typeof p.direction === "string" ? p.direction : "ltr", font: typeof p.font === "string" ? p.font : "Liberation Sans", language: typeof p.language === "string" ? p.language : "en", script: typeof p.script === "string" ? p.script : "", quality }, context.fonts, budget);
     }
-    case "import": {
+    case "import": case "import_stl": case "import_off": case "import_dxf": {
       const asset = context.assets.get(node);
       if (!asset) {
         const filename = typeof p.file === "string" ? p.file.toLowerCase() : "";
-        return filename.endsWith(".svg") || filename.endsWith(".dxf") ? { dimension: 2, contours: [] } : { dimension: 3, vertices: [], faces: [] };
+        const format = legacyImportFormats.get(node.operation) ?? filename.slice(filename.lastIndexOf(".") + 1);
+        return format === "svg" || format === "dxf" ? { dimension: 2, contours: [] } : { dimension: 3, vertices: [], faces: [] };
       }
-      if (asset.filename.toLowerCase().endsWith(".3mf")) return yield* import3mf(asset, budget);
-      if (asset.filename.toLowerCase().endsWith(".amf")) return yield* importAmf(asset, budget);
-      if (asset.filename.toLowerCase().endsWith(".dxf")) return yield* importDxf(asset, p, budget);
-      return asset.filename.toLowerCase().endsWith(".svg") ? yield* importSvg(asset, p, budget) : yield* importMesh(asset, budget);
+      const format = asset.format ?? asset.filename.slice(asset.filename.lastIndexOf(".") + 1).toLowerCase();
+      if (format === "3mf") return yield* import3mf(asset, budget);
+      if (format === "amf") return yield* importAmf(asset, budget);
+      if (format === "dxf") return yield* importDxf(asset, p, budget);
+      return format === "svg" ? yield* importSvg(asset, p, budget) : yield* importMesh(asset, budget);
     }
     case "surface": {
       const asset = context.assets.get(node);

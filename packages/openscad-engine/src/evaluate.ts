@@ -6,7 +6,7 @@ import { dxfBuiltins } from "./dxf.js";
 import { importBuiltin } from "./data-import.js";
 import { fontBuiltins } from "./font-builtins.js";
 import { OpenTypeFont } from "./opentype.js";
-import { geometryParameters, type SceneNode } from "./scene.js";
+import { geometryParameters, legacyImportFormats, type SceneNode } from "./scene.js";
 import { loadSources, type LoadedSources, type SourceOptions } from "./sources.js";
 import { binary, formatValue, objectMember, rangeValues, truth, valueType, type ScadFunction, type ScadObject, type ScadValue, type Scope } from "./values.js";
 
@@ -605,7 +605,7 @@ class Evaluator {
       if (name === undefined || !name.startsWith("$") && !names.includes(name)) { this.warn(`Unexpected argument to ${statement.name}`); continue; }
       parameters[name] = argument.value;
     }
-    if (statement.name === "import") {
+    if (statement.name === "import" || legacyImportFormats.has(statement.name)) {
       for (const [name, alias] of [["file", "filename"], ["layer", "layername"]] as const) {
         if (parameters[name] === undefined && parameters[alias] !== undefined) parameters[name] = parameters[alias];
         delete parameters[alias];
@@ -622,7 +622,7 @@ class Evaluator {
     for (const [name, value] of Object.entries(parameters)) if (name.startsWith("$")) childScope.values.set(name, value);
     // Normalize the node after copying dynamic values: children still observe
     // the caller's values and perform their own quality checks.
-    const warnQuality = ["sphere", "circle", "cylinder", "linear_extrude", "rotate_extrude", "import"].includes(statement.name);
+    const warnQuality = ["sphere", "circle", "cylinder", "linear_extrude", "rotate_extrude", "import"].includes(statement.name) || legacyImportFormats.has(statement.name);
     if (warnQuality || statement.name === "text" || statement.name === "offset") {
       for (const name of ["$fn", "$fs", "$fa"]) {
         const value = parameters[name], numeric = typeof value === "number" ? value : 0, minimum = name === "$fn" ? 0 : 0.01;

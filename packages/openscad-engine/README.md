@@ -67,6 +67,9 @@ and display modifiers instead of normalizing them away. Set `maxOutputBytes`,
 `maxOperations` and `signal` to bound output or cancel serialization.
 
 `evaluateScad` returns the evaluated scene, echo messages and diagnostics.
+Set `checkParameters: false` to suppress warnings about undeclared named or
+excess positional arguments to user functions and modules. Duplicate arguments
+and builtin validation still produce diagnostics.
 Pass `time` to set the initial animation variable `$t` for a frame (default zero).
 Source assignments, SDK `defines` and command-line `definitions` can override it.
 Scene nodes contain operation names, evaluated parameters and child nodes;

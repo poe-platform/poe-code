@@ -1,0 +1,182 @@
+[
+  {
+    "source": "module m(a=1){echo(a,extra);}m(extra=2);",
+    "checkParameters": true,
+    "echoes": [
+      "ECHO: 1, 2"
+    ],
+    "warnings": [
+      "variable \"extra\" not specified as parameter"
+    ]
+  },
+  {
+    "source": "module m(a=1){echo(a,extra);}m(extra=2);",
+    "checkParameters": false,
+    "echoes": [
+      "ECHO: 1, 2"
+    ],
+    "warnings": []
+  },
+  {
+    "source": "function f(a=1)=a;echo(f(extra=2));",
+    "checkParameters": true,
+    "echoes": [
+      "ECHO: 1"
+    ],
+    "warnings": [
+      "variable \"extra\" not specified as parameter"
+    ]
+  },
+  {
+    "source": "function f(a=1)=a;echo(f(extra=2));",
+    "checkParameters": false,
+    "echoes": [
+      "ECHO: 1"
+    ],
+    "warnings": []
+  },
+  {
+    "source": "module m(a=1){echo(a);}m(1,2);",
+    "checkParameters": true,
+    "echoes": [
+      "ECHO: 1"
+    ],
+    "warnings": [
+      "Too many unnamed arguments supplied"
+    ]
+  },
+  {
+    "source": "module m(a=1){echo(a);}m(1,2);",
+    "checkParameters": false,
+    "echoes": [
+      "ECHO: 1"
+    ],
+    "warnings": []
+  },
+  {
+    "source": "function f(a=1)=a;echo(f(1,2));",
+    "checkParameters": true,
+    "echoes": [
+      "ECHO: 1"
+    ],
+    "warnings": [
+      "Too many unnamed arguments supplied"
+    ]
+  },
+  {
+    "source": "function f(a=1)=a;echo(f(1,2));",
+    "checkParameters": false,
+    "echoes": [
+      "ECHO: 1"
+    ],
+    "warnings": []
+  },
+  {
+    "source": "module m(a=1){echo(a);}m(a=2,a=3);",
+    "checkParameters": true,
+    "echoes": [
+      "ECHO: 3"
+    ],
+    "warnings": [
+      "argument \"a\" supplied more than once"
+    ]
+  },
+  {
+    "source": "module m(a=1){echo(a);}m(a=2,a=3);",
+    "checkParameters": false,
+    "echoes": [
+      "ECHO: 3"
+    ],
+    "warnings": [
+      "argument \"a\" supplied more than once"
+    ]
+  },
+  {
+    "source": "module m(a=1){echo(a);}m(2,a=3);",
+    "checkParameters": true,
+    "echoes": [
+      "ECHO: 3"
+    ],
+    "warnings": [
+      "argument \"a\" overrides positional argument"
+    ]
+  },
+  {
+    "source": "module m(a=1){echo(a);}m(2,a=3);",
+    "checkParameters": false,
+    "echoes": [
+      "ECHO: 3"
+    ],
+    "warnings": [
+      "argument \"a\" overrides positional argument"
+    ]
+  },
+  {
+    "source": "echo(sin(extra=1));",
+    "checkParameters": true,
+    "echoes": [
+      "ECHO: 0.0174524"
+    ],
+    "warnings": []
+  },
+  {
+    "source": "echo(sin(extra=1));",
+    "checkParameters": false,
+    "echoes": [
+      "ECHO: 0.0174524"
+    ],
+    "warnings": []
+  },
+  {
+    "source": "echo(pow(1));",
+    "checkParameters": true,
+    "echoes": [
+      "ECHO: undef"
+    ],
+    "warnings": [
+      "pow() number of parameters does not match: expected 2, found 1"
+    ]
+  },
+  {
+    "source": "echo(pow(1));",
+    "checkParameters": false,
+    "echoes": [
+      "ECHO: undef"
+    ],
+    "warnings": [
+      "pow() number of parameters does not match: expected 2, found 1"
+    ]
+  },
+  {
+    "source": "module m(a){echo(a);}m();",
+    "checkParameters": true,
+    "echoes": [
+      "ECHO: undef"
+    ],
+    "warnings": []
+  },
+  {
+    "source": "module m(a){echo(a);}m();",
+    "checkParameters": false,
+    "echoes": [
+      "ECHO: undef"
+    ],
+    "warnings": []
+  },
+  {
+    "source": "module m(a=1){echo(a);}m($extra=2);",
+    "checkParameters": true,
+    "echoes": [
+      "ECHO: 1"
+    ],
+    "warnings": []
+  },
+  {
+    "source": "module m(a=1){echo(a);}m($extra=2);",
+    "checkParameters": false,
+    "echoes": [
+      "ECHO: 1"
+    ],
+    "warnings": []
+  }
+]

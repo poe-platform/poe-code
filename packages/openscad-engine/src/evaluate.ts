@@ -11,6 +11,8 @@ import { binary, formatValue, objectMember, rangeValues, truth, valueType, type 
 
 export interface EvaluateOptions extends SourceOptions {
   defines?: Readonly<Record<string, ScadValue>>;
+  /** Warn about undeclared named and excess positional user-function/module arguments. */
+  checkParameters?: boolean;
   /** Initial $preview value; model assignments and defines can override it. */
   preview?: boolean;
   /** Initial animation $t value; model assignments and defines can override it. */
@@ -106,6 +108,7 @@ class Evaluator {
   };
 
   constructor(private readonly options: EvaluateOptions) {
+    if (options.checkParameters !== undefined && typeof options.checkParameters !== "boolean") throw new TypeError("checkParameters must be a boolean");
     if (options.time !== undefined && !Number.isFinite(options.time)) throw new RangeError("time must be finite");
     this.location = { file: options.filename ?? "<input>", offset: 0, line: 1, column: 1 };
     for (const name of ["maxSteps", "maxCallDepth", "maxValues", "maxSceneNodes", "maxOutputBytes"] as const) {
@@ -252,11 +255,11 @@ class Evaluator {
     for (const argument of values) {
       while (position < positional.length && named.has(positional[position]!.name)) position++;
       const name = argument.name ?? positional[position++]?.name;
-      if (name === undefined) { this.warn("Too many unnamed arguments supplied"); continue; }
+      if (name === undefined) { if (this.options.checkParameters !== false) this.warn("Too many unnamed arguments supplied"); continue; }
       if (argument.name !== undefined) {
         if (named.has(name)) this.warn(`argument "${name}" supplied more than once`);
         else if (supplied.has(name)) this.warn(`argument "${name}" overrides positional argument`);
-        else if (!name.startsWith("$") && !declared.has(name)) this.warn(`variable "${name}" not specified as parameter`);
+        else if (this.options.checkParameters !== false && !name.startsWith("$") && !declared.has(name)) this.warn(`variable "${name}" not specified as parameter`);
         named.add(name);
       }
       supplied.set(name, argument.value);

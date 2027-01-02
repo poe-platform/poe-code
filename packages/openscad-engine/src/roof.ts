@@ -3,6 +3,7 @@ import { fragments } from "./math.js";
 import { constructionTolerance, type Mesh, type Region, type Vec2, type Vec3 } from "./mesh.js";
 import { booleanRegion, regionArea } from "./regions.js";
 import { triangulateRegion } from "./triangulate.js";
+import { straightRoof } from "./straight-roof.js";
 
 /** Inscribed circles meeting a corner and two other boundary features are
  * the vertices of its Voronoi cell. Work in coordinates relative to the corner. */
@@ -323,6 +324,7 @@ export function* roofRegion(region: Region, method: "straight" | "voronoi", qual
     }
     return result;
   }
+  if (method === "straight") return yield* straightRoof(region, budget);
   const low: Vec2 = [Infinity, Infinity], high: Vec2 = [-Infinity, -Infinity];
   for (const contour of region.contours) for (const point of contour) {
     if (budget.step()) yield;
@@ -347,24 +349,15 @@ export function* roofRegion(region: Region, method: "straight" | "voronoi", qual
     add([a, b, [b[0] + height * normal[0], b[1] + height * normal[1]], [a[0] + height * normal[0], a[1] + height * normal[1]]], normal, a);
     const cross = prior[0] * next[1] - prior[1] * next[0];
     if (cross >= -1e-12) continue;
-    if (method === "voronoi") {
-      const directions = yield* cornerDirections(a, [-prior[1],prior[0]], [-next[1],next[0]], region, height, quality, budget);
-      for (let j = 0; j + 1 < directions.length; j++) {
-        if (budget.step()) yield;
-        const first = directions[j]!, second = directions[j + 1]!, cross = first[0] * second[1] - first[1] * second[0];
-        if (Math.abs(cross) < 1e-12) continue;
-        add([a, [a[0] + height * first[0], a[1] + height * first[1]], [a[0] + height * second[0], a[1] + height * second[1]]],
-          [(first[0] + second[0]) / (1 + first[0] * second[0] + first[1] * second[1]),
-            (first[1] + second[1]) / (1 + first[0] * second[0] + first[1] * second[1])], a);
-      }
-      continue;
+    const directions = yield* cornerDirections(a, [-prior[1],prior[0]], [-next[1],next[0]], region, height, quality, budget);
+    for (let j = 0; j + 1 < directions.length; j++) {
+      if (budget.step()) yield;
+      const first = directions[j]!, second = directions[j + 1]!, cross = first[0] * second[1] - first[1] * second[0];
+      if (Math.abs(cross) < 1e-12) continue;
+      add([a, [a[0] + height * first[0], a[1] + height * first[1]], [a[0] + height * second[0], a[1] + height * second[1]]],
+        [(first[0] + second[0]) / (1 + first[0] * second[0] + first[1] * second[1]),
+          (first[1] + second[1]) / (1 + first[0] * second[0] + first[1] * second[1])], a);
     }
-    const first: Vec2 = [a[0] - prior[1] * height, a[1] + prior[0] * height];
-    const second: Vec2 = [a[0] - next[1] * height, a[1] + next[0] * height];
-    const t = ((second[0] - first[0]) * next[1] - (second[1] - first[1]) * next[0]) / cross;
-    const intersection: Vec2 = [first[0] + t * prior[0], first[1] + t * prior[1]];
-    add([a, first, intersection], [-prior[1], prior[0]], a);
-    add([a, intersection, second], normal, a);
   }
   return yield* meshRoof(region, patches, budget);
 }

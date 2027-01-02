@@ -1758,7 +1758,7 @@ class RealmState {
     nested = false,
     sourceType?: "module",
     reportUnhandledThrows = false,
-    nestedFrame?: {source: string; execution?: SandboxPromise},
+    nestedFrame?: {source: string; execution?: SandboxPromise; compilation?: DynamicCompilationProgress},
     resumingPreparation = false
   ): Promise<InterpreterResult> {
     const withJob = captureJobContext();
@@ -1774,19 +1774,24 @@ class RealmState {
     const preparation = savedOrigin === undefined && this.nestedDepth === 0 ? this.sourcePreparation ??= {
       source, filename, compilation: {index: 0}
     } : undefined;
-    if (preparation !== undefined) dynamicCompilations.add(preparation.compilation);
+    const compilation = savedOrigin !== undefined ? undefined : nestedFrame === undefined
+      ? preparation?.compilation : nestedFrame.compilation ??= {index: 0};
+    if (compilation !== undefined) dynamicCompilations.add(compilation);
     // Completed syntax is reconstructed after input initialization failures;
     // only the saved compiler cursor may consume new preparation steps.
-    const resumeSteps = preparation?.compilation.parsing ? this.budget.suspendStepCounting() : undefined;
+    const resumeSteps = compilation?.parsing ? this.budget.suspendStepCounting() : undefined;
     let script: ReturnType<typeof createEvalSource> | undefined;
     let module: ReturnType<typeof parseExecutableModule> | undefined;
     try {
       script = savedOrigin === undefined && this.options.classicScripts ? createEvalSource(source, {}, this.lease.owner, filename,
-        {compactAst: true, progress: preparation?.compilation, admittedSource: preparation?.compilation.parsing}) : undefined;
+        {compactAst: true, progress: compilation, admittedSource: compilation?.parsing}) : undefined;
       module = savedOrigin === undefined ? script?.node ?? parseExecutableModule(source, filename, this.lease.owner,
-        undefined, preparation?.compilation, preparation?.compilation.parsing) : undefined;
+        undefined, compilation, compilation?.parsing) : undefined;
     } catch (error) {
-      if (!(error instanceof SandboxError) || error.code !== "budgetExceeded") this.sourcePreparation = undefined;
+      if (!(error instanceof SandboxError) || error.code !== "budgetExceeded") {
+        if (nestedFrame !== undefined) delete nestedFrame.compilation;
+        else this.sourcePreparation = undefined;
+      }
       throw error;
     } finally {resumeSteps?.();}
     const sourceRecord = module === undefined ? undefined : script?.source ?? registerModuleSource(module, source);
@@ -1825,7 +1830,7 @@ class RealmState {
           resources: this.resources,
           ...(savedOrigin?.executionRoot?.script ? {script: {strict: savedOrigin.executionRoot.strict ?? false}} : script ? { script: { strict: script.strict } } : {}),
           sourceReference,
-          onExecution: nestedFrame !== undefined ? execution => {nestedFrame.execution = execution;}
+          onExecution: nestedFrame !== undefined ? execution => {delete nestedFrame.compilation; nestedFrame.execution = execution;}
             : this.nestedDepth === 0 ? execution => {this.sourcePreparation = undefined; this.execution = execution;} : undefined,
           ...(nestedFrame?.execution === undefined ? {} : {snapshot: {bindings: {}, execution: nestedFrame.execution}}),
           onYield: this.checkpoint, shouldCheckpoint: () => this.failure !== undefined && this.failureSnapshot === undefined || (this.snapshotScheduler?.checkpointDue ?? false),

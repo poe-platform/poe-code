@@ -2044,6 +2044,11 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
           const args = saved.args.map(entry => deserializeValue(entry, state) as SandboxValue);
           const invocation = {id: saved.id, ...(saved.retainedRecovery ? {retainedRecovery: true as const} : {}), ...(saved.retainedFrom === undefined ? {} : {retainedFrom: saved.retainedFrom}), ...(saved.output === undefined ? {} : {output: deserializeValue(saved.output, state) as unknown as HostInputProgress}), ...(saved.nested === undefined ? {} : {nested: saved.nested.map(frame => {
             if ("queued" in frame) return {source: frame.source, queued: frame.queued};
+            if ("compilation" in frame) {
+              const compilation = deserializeValue(frame.compilation, state) as unknown as DynamicCompilationProgress;
+              if (!dynamicCompilations.has(compilation)) throw new TypeError("Invalid nested compiler cursor.");
+              return {source: frame.source, compilation};
+            }
             if ("status" in frame) return {source: frame.source, status: frame.status, value: deserializeValue(frame.value, state) as SandboxValue};
             const execution = deserializeValue(frame.execution, state);
             if (!isSandboxPromise(execution)) throw new TypeError("Invalid nested execution.");

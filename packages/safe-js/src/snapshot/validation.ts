@@ -337,6 +337,8 @@ function validateDumpReferences(
     for (const raw of Object.values(heap)) {
       const frame = raw as Record<string, unknown>;
       if (frame.kind === "source-module-graph") for (const progress of frame.preparing as unknown[] ?? []) compilations.add(progress);
+      if (frame.kind === "pending-promise") for (const progress of (frame.hostCall as {nested?: Array<{compilation?: unknown}>} | undefined)?.nested ?? [])
+        if (progress.compilation !== undefined) compilations.add(progress);
       if (frame.kind !== "reflection-frame" || !["Function.create", "AsyncFunction.create", "GeneratorFunction.create", "AsyncGeneratorFunction.create"].includes(String(frame.operation))) continue;
       const owner = heap[String((frame.state as {id?: number})?.id)] as {entries?: unknown} | undefined;
       if (owner?.entries !== undefined) compilations.add(owner.entries);

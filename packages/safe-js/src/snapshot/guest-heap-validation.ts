@@ -1223,6 +1223,14 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (invocation.nested !== undefined) for (const raw of array(invocation.nested)) {
         const frame = record(raw);
         if (typeof frame.source !== "string") throw new TypeError("Invalid nested source.");
+        if (frame.compilation !== undefined) {
+          fields(frame, ["source", "compilation"]);
+          const compiler = reference(frame.compilation, ["dynamic-compilation"]);
+          if ((compiler.index as number) > frame.source.length || compiler.syntax !== undefined &&
+              (record(compiler.syntax).body !== frame.source || !["eval", "executable"].includes(String(record(compiler.syntax).kind))))
+            throw new TypeError("Nested compilation does not match its source.");
+          continue;
+        }
         if (frame.queued !== undefined) {
           fields(frame, ["source", "queued"]);
           if (frame.queued !== true) throw new TypeError("Invalid queued nested execution.");

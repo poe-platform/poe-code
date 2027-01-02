@@ -524,7 +524,7 @@ function* buildNode(node: SceneNode, context: BuildContext, depth: number, hullI
       if (!valid) context.onDiagnostic?.({ severity: "warning", message: `Unable to convert cube(size=${formatValue(p.size)}, ...) parameter to a number or a vec3 of numbers`, location: node.location });
       return cube(size, p.center === true, budget);
     }
-    case "sphere": return yield* sphere(primitiveRadius(node, context, "r", "d", 1), quality, budget);
+    case "sphere": return yield* sphere(primitiveRadius(node, context, "r", "d", 1), quality, budget, p.style === "octa" ? "octa" : "orig");
     case "cylinder": {
       const common = primitiveRadius(node, context, "r", "d", 1);
       const bottom = primitiveRadius(node, context, "r1", "d1", common);

@@ -1,0 +1,50 @@
+[
+  {
+    "source": "difference(){sphere(3,style=\"octa\",$fn=12);translate([0,0,-4])cylinder(8,r=1,$fn=12);}",
+    "volume": 79.92195723554674,
+    "bounds": {
+      "min": [
+        -3.0,
+        -3.0,
+        -2.73205
+      ],
+      "max": [
+        3.0,
+        3.0,
+        2.73205
+      ]
+    }
+  },
+  {
+    "source": "intersection(){sphere(3,style=\"octa\",$fn=20);cube([2,8,8],center=true);}",
+    "volume": 52.38142467480228,
+    "bounds": {
+      "min": [
+        -1.0,
+        -3.0,
+        -3.0
+      ],
+      "max": [
+        1.0,
+        3.0,
+        3.0
+      ]
+    }
+  },
+  {
+    "source": "minkowski(){sphere(2,style=\"octa\",$fn=8);sphere(1,style=\"octa\",$fn=8);}",
+    "volume": 79.45581426337053,
+    "bounds": {
+      "min": [
+        -3.0,
+        -3.0,
+        -3.0
+      ],
+      "max": [
+        3.0,
+        3.0,
+        3.0
+      ]
+    }
+  }
+]

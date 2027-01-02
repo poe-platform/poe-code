@@ -623,6 +623,14 @@ class Evaluator {
       }
     }
     if (this.options.checkParameterRanges) checkParameterRanges(statement.name, parameters, message => this.warn(message, statement.location));
+    if (statement.name === "sphere" && Object.hasOwn(parameters, "style")) {
+      const style = parameters.style;
+      if (style !== undefined && typeof style !== "string")
+        this.warn(`sphere(..., style=${formatValue(style)}) Invalid type: expected string, found ${valueType(style)}`, statement.location);
+      else if (typeof style === "string" && style !== "orig" && style !== "octa")
+        this.warn(`sphere(style=${formatValue(style)}) is not "orig" or "octa", using "orig"`, statement.location);
+      parameters.style = style === "octa" ? "octa" : "orig";
+    }
     return [this.scene(statement.name, parameters, yield* this.scope(statement.children, childScope, childScope), statement)];
   }
 

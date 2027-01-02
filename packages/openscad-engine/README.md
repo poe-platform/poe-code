@@ -50,6 +50,12 @@ const geometry = await buildGeometry(scene, { fonts });
 - Evaluated CSG source export without building meshes or opening geometry assets.
 - Parsed AST source export that preserves declarations and unevaluated expressions.
 
+Use `sphere(r=10, style="octa", $fn=32)` for an octahedral sphere with triangular
+facets and vertices on all six axis extrema. The style divides each octahedron
+edge into `ceil($fn/4)` angular segments, or uses `$fa` and `$fs` when `$fn` is
+zero. It works with the same Boolean operations, rendering and exports as the
+default latitude-ring sphere (`style="orig"`).
+
 `parseScad` returns `Statement[]` and preserves include/use declarations for the
 caller. It does not open files, evaluate expressions or create geometry.
 The default limits are 16 MiB of UTF-8 source, one million syntax nodes and 256

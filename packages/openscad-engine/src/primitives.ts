@@ -1,6 +1,6 @@
 import { fragments, cosDegrees, sinDegrees } from "./math.js";
 import type { GeometryBudget } from "./geometry-budget.js";
-import type { Mesh, Vec3, Face } from "./mesh.js";
+import { cross, normalize, type Mesh, type Vec3, type Face } from "./mesh.js";
 import { weldMesh } from "./topology.js";
 
 export function cube(size: Vec3, center: boolean, budget: GeometryBudget): Mesh {
@@ -33,11 +33,47 @@ export function* cylinder(height: number, bottom: number, top: number, center: b
   return bottom === 0 || top === 0 ? yield* weldMesh(mesh, budget) : mesh;
 }
 
-export function* sphere(radius: number, quality: [number, number, number], budget: GeometryBudget): Generator<void, Mesh> {
+export function* sphere(radius: number, quality: [number, number, number], budget: GeometryBudget, style = "orig"): Generator<void, Mesh> {
   const mesh: Mesh = { dimension: 3, convex: true, vertices: [], faces: [] };
   if (!Number.isFinite(radius) || radius <= 0) return mesh;
   const sides = fragments(radius, ...quality);
   if (!sides) return mesh;
+  if (style === "octa") {
+    const divisions = Math.ceil(sides / 4), indices = new Map<string, number>();
+    budget.allocate(4 * divisions * divisions + 2, 8 * divisions * divisions);
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) {
+      function vertex(i: number, j: number): number {
+        const k = divisions - i - j, key = `${sx * i},${sy * j},${sz * k}`, existing = indices.get(key);
+        if (existing !== undefined) return existing;
+        // Each barycentric coordinate defines a great circle through equal
+        // angular subdivisions of two octahedron edges. The three circles
+        // usually bound a small triangle; its normalized centroid is symmetric
+        // in all axes and agrees with the edge subdivisions on the boundary.
+        const a = i * 90 / divisions, b = j * 90 / divisions, c = k * 90 / divisions;
+        const planes: [Vec3, Vec3, Vec3] = [
+          [cosDegrees(a), -sinDegrees(a), -sinDegrees(a)],
+          [-sinDegrees(b), cosDegrees(b), -sinDegrees(b)],
+          [-sinDegrees(c), -sinDegrees(c), cosDegrees(c)]
+        ];
+        const ab = normalize(cross(planes[0], planes[1])), bc = normalize(cross(planes[1], planes[2])), ca = normalize(cross(planes[2], planes[0]));
+        const point = normalize([ab[0] + bc[0] + ca[0], ab[1] + bc[1] + ca[1], ab[2] + bc[2] + ca[2]]);
+        const index = mesh.vertices.length;
+        mesh.vertices.push([i ? sx * radius * point[0] : 0, j ? sy * radius * point[1] : 0, k ? sz * radius * point[2] : 0]);
+        indices.set(key, index);
+        return index;
+      }
+      for (let i = 0; i < divisions; i++) for (let j = 0; j < divisions - i; j++) {
+        if (budget.step()) yield;
+        const a = vertex(i, j), b = vertex(i + 1, j), c = vertex(i, j + 1);
+        mesh.faces.push({ vertices: sx * sy * sz > 0 ? [a, b, c] : [a, c, b] });
+        if (i + j + 2 <= divisions) {
+          const d = vertex(i + 1, j + 1);
+          mesh.faces.push({ vertices: sx * sy * sz > 0 ? [b, d, c] : [b, c, d] });
+        }
+      }
+    }
+    return mesh;
+  }
   const rings = Math.ceil(sides / 2);
   // OpenSCAD samples latitudes at half-ring offsets, leaving flat polar caps.
   budget.allocate(sides * rings, (rings - 1) * sides + 2);

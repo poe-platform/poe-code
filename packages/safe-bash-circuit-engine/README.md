@@ -58,8 +58,7 @@ XML `<cir>` documents also support these basic components, potentiometers (`pt`)
 and logic gates (such as `<Nand>`). Norton amplifiers (`<nor>`) preserve their current-mirroring diode inputs, 0–12 V output, saved internal amplifier bias, and rotated or mirrored terminals. Labeled nodes (`207`, XML `<ln>`) connect distant
 terminals with exactly matching names, including case and whitespace. Names
 starting with `/` display an active-low overbar. Saved states, explicit source phase and
-op-amp gain are preserved. XML ICs and additional electrical models are still
-unsupported; unknown components or electrical attributes produce errors.
+op-amp gain are preserved. Unknown components or electrical attributes produce errors.
 DTD declarations are rejected and XML parsing is bounded by resource limits.
 Controlled voltage/current sources (`212`/`213`, XML `<VCVS>`/`<VCCS>`, `<cv>`/`<ci>`) support bounded arithmetic expressions, `abs`, `sin`, `cos`, `step`, `clamp`, and `pwl`. Chip inputs use `a`, `b`, and subsequent letters; named voltage probes and ammeters use `v(name)`/`i(name)`, with `dvdt(name)`/`didt(name)` for derivatives. `t`, `timestep`, and `lastoutput` support ramps and discrete integration. Expressions never execute JavaScript. Unknown names and unsupported syntax produce errors.
 

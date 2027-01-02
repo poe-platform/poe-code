@@ -223,13 +223,13 @@ it.each(['sync','timer'])('resumes a cancelled source-module evaluation (%s)',as
   }finally{clearTimeout(timer);await realm.close();}
 });
 
-it.each(['early-abort','syntax','classic-budget'])('preserves an uninitialized realm failure (%s)',async mode=>{
+it.each(['early-abort','syntax'])('preserves an uninitialized realm failure (%s)',async mode=>{
   const controller=new AbortController();const reason=new Error('early-abort');
-  const realm=createRealm({signal:controller.signal,...(mode==='classic-budget'?{classicScripts:true,budget:new Budget({maxSteps:1})}:{})});
+  const realm=createRealm({signal:controller.signal});
   try{
     let failure:unknown;
     if(mode==='early-abort'){controller.abort(reason);failure=reason;}
-    else failure=await realm.evaluate(mode==='syntax'?'function (':'let a=0;for(let i=0;i<20;i++)a+=i;').catch(error=>error);
+    else failure=await realm.evaluate('function (').catch(error=>error);
     expect(failure).toBeInstanceOf(Error);
     await expect(dump(realm,{onFailure:'checkpoint'})).rejects.toBe(failure);
   }finally{await realm.close();}

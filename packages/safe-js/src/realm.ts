@@ -91,6 +91,7 @@ import {
 } from "./extensions.js";
 import {SourceModuleGraph, type SourceResolver} from "./modules/source-graph.js";
 import { attachSourceLoader, createImmutableEmptyModuleEnvironment, createModuleEnvironment, resolveModuleImports, type ModuleRegistry } from "./modules/registry.js";
+import {dynamicCompilations, type DynamicCompilationProgress} from "./parse/dynamic-compilation.js";
 import { parseExecutableModule } from "./parse/parser.js";
 import { createEvalSource, registerModuleSource } from "./parse/dynamic-source.js";
 import { createReplayableRandom } from "./random.js";
@@ -165,6 +166,8 @@ export type SafeJSRealm = ExecutionControl & {
   close(): Promise<void>;
 };
 
+type SourcePreparation = {source: string; filename: string; compilation: DynamicCompilationProgress};
+
 type HostPhase = {
   active: boolean;
   extension?: SafeJSExtension;
@@ -230,6 +233,8 @@ class RealmState {
   entryPointArgs?: SandboxValue[];
   inputBindingNames?: string[];
   initialInput?: HostInputProgress;
+  sourcePreparation?: SourcePreparation;
+  preparationRestored = false;
   snapshotScheduler?: SnapshotScheduler<SafeJSSnapshot>;
   pendingCheckpoint?: Promise<void>;
   evaluatingModule = false;
@@ -1059,6 +1064,26 @@ class RealmState {
   initialize(entryInputs?: readonly unknown[]): void {
     if (this.initialized) return;
     this.assertOpen();
+    let snapshot = this.options.snapshot === undefined || this.preparationRestored ? undefined
+      : validateSnapshot(this.options.snapshot, {source: this.source ?? ""}, this.lease.owner);
+    if (snapshot?.sourcePreparation !== undefined && snapshot.rootScope === undefined && snapshot.execution === undefined) {
+      const restored = restoreExecution({sourceHash: snapshot.sourceHash, currentAstNodeId: 0,
+        scopeChain: [{id: "root", bindings: {sourcePreparation: snapshot.sourcePreparation as import("./snapshot/serialize.js").SerializedSnapshotValue}}],
+        heap: snapshot.heap as SerializedSnapshot["heap"], callStack: [], pendingPromises: [], moduleBindings: {}
+      }, {source: this.source ?? "", budget: this.budget}, this.lease.owner);
+      this.restoreSourcePreparation(restored.currentScope);
+      this.hostCalls = new HostCallJournal(hashSource(this.source ?? "", undefined, true, this.sourceType), [],
+        this.options.hostCallResumeProvider, undefined, this.budget, this.lease.owner);
+      this.builtinBindings = restored.builtinBindings ?? createBuiltinBindings({budget: this.budget,
+        compileOwner: this.lease.owner, hostCalls: this.hostCalls, sink: this.options.sink, clock: this.options.clock, random: this.random.next});
+      this.preparationRestored = true;
+      const preparation = this.sourcePreparation!;
+      this.restoration = this.evaluateRaw(preparation.source, preparation.filename, false, undefined,
+        this.options.classicScriptErrors === "report", undefined, true);
+      this.trackWork(this.restoration);
+      void this.restoration.catch(reason => this.poison(reason));
+      return;
+    }
     this.initialized = true;
     this.restoringSnapshot = this.options.snapshot !== undefined;
     for (const extension of this.extensions) {
@@ -1182,7 +1207,6 @@ class RealmState {
       }
       Object.assign(this.globals, globals);
     }
-    let snapshot = this.options.snapshot === undefined ? undefined : validateSnapshot(this.options.snapshot, {source: this.source ?? ""}, this.lease.owner);
     this.hostCalls ??= new HostCallJournal(hashSource(this.source ?? "", undefined, true, this.sourceType), [], this.options.hostCallResumeProvider, snapshot?.replay, this.budget, this.lease.owner);
     this.bridge.hostCalls = this.hostCalls;
     this.hostCalls.resumeExecution();
@@ -1201,9 +1225,11 @@ class RealmState {
       const restored = restoreExecution({sourceHash: snapshot!.sourceHash, currentAstNodeId: 0,
         ...(this.sourceType === undefined ? {} : {sourceType: this.sourceType}),
         scopeChain: [{id: "root", bindings: {execution: snapshot!.execution as import("./snapshot/serialize.js").SerializedSnapshotValue,
+          ...(snapshot!.sourcePreparation === undefined ? {} : {sourcePreparation: snapshot!.sourcePreparation as import("./snapshot/serialize.js").SerializedSnapshotValue}),
           ...(snapshot!.entryPointArgs === undefined ? {} : {entryPointArgs: snapshot!.entryPointArgs as import("./snapshot/serialize.js").SerializedSnapshotValue})}}],
         heap, callStack: [], pendingPromises: [], moduleBindings: {}
       }, {...this.bridgeOptions(), source: this.source ?? "", moduleOptions: {hostInputIdentity: this.options.hostInputIdentity}, globals: {sink: this.options.sink, random: this.random.next, clock: this.options.clock}}, this.lease.owner);
+      this.restoreSourcePreparation(restored.currentScope);
       const args = restored.currentScope.lookup("entryPointArgs");
       if (args.found) {
         if (!Array.isArray(args.value)) throw new TypeError("Invalid saved entry-point arguments.");
@@ -1286,6 +1312,7 @@ class RealmState {
           ...(snapshot.hostObjects === undefined ? {} : {hostObjects: snapshot.hostObjects as import("./snapshot/serialize.js").SerializedSnapshotValue}),
           ...(snapshot.pendingHostCalls === undefined ? {} : {pendingHostCalls: snapshot.pendingHostCalls as import("./snapshot/serialize.js").SerializedSnapshotValue}),
           ...(snapshot.execution === undefined ? {} : {execution: snapshot.execution as import("./snapshot/serialize.js").SerializedSnapshotValue}),
+          ...(snapshot.sourcePreparation === undefined ? {} : {sourcePreparation: snapshot.sourcePreparation as import("./snapshot/serialize.js").SerializedSnapshotValue}),
           ...(snapshot.entryPointArgs === undefined ? {} : {entryPointArgs: snapshot.entryPointArgs as import("./snapshot/serialize.js").SerializedSnapshotValue}),
           ...(snapshot.rejectionOperations === undefined ? {} : {rejectionOperations: snapshot.rejectionOperations as import("./snapshot/serialize.js").SerializedSnapshotValue}),
           ...(snapshot.unobservedPromises === undefined ? {} : {unobservedPromises: snapshot.unobservedPromises as import("./snapshot/serialize.js").SerializedSnapshotValue}),
@@ -1300,6 +1327,7 @@ class RealmState {
         moduleOptions: {hostInputIdentity: this.options.hostInputIdentity, nativePromises: this.bridge.inputPromises},
         modules: this.modules, globals: {sink: this.options.sink, random: this.random.next, clock: this.options.clock}
       }, this.lease.owner);
+      this.restoreSourcePreparation(restored.currentScope);
       const operations = restored.currentScope.lookup("rejectionOperations");
       const savedOperations = operations.found ? operations.value as {source?: object; callbacks: Array<[object, SandboxPromise]>} : undefined;
       const isOwner = (value: unknown): value is object => typeof value === "object" && value !== null && Object.getPrototypeOf(value) === null && Reflect.ownKeys(value).length === 0;
@@ -1385,7 +1413,18 @@ class RealmState {
       }
       if (snapshot.clock !== undefined) this.options.clock?.restore?.(snapshot.clock);
       const savedExecution = restored.currentScope.lookup("execution");
-      if (savedExecution.found) {
+      if (this.sourcePreparation !== undefined) {
+        if (savedExecution.found) throw new TypeError("Conflicting saved realm preparation and execution.");
+        const preparation = this.sourcePreparation;
+        this.restoration = restored.activateAtomicWaits().then(() => this.tracker.withOperation(rejectionOwner, async () => {
+          this.sourceGraph?.resume();
+          const result = await this.evaluateRaw(preparation.source, preparation.filename, false, undefined,
+            this.options.classicScriptErrors === "report", undefined, true);
+          await this.queue.drain();
+          await this.checkUnhandledRejection(rejectionOwner);
+          return result;
+        }));
+      } else if (savedExecution.found) {
         if (!isSandboxPromise(savedExecution.value)) throw new TypeError("Missing saved realm execution frame.");
         const execution = savedExecution.value;
         const driver = asyncFunctionResultOwners.get(execution);
@@ -1435,6 +1474,28 @@ class RealmState {
       reconcileCompiledValues(this.budget, this.scope.retainedDataRoots(), this.compilation);
     }
     this.restoringSnapshot = false;
+    if (snapshot === undefined && this.sourcePreparation !== undefined && this.options.snapshot?.clock !== undefined)
+      this.options.clock?.restore?.(this.options.snapshot.clock);
+    if (snapshot === undefined && !this.preparationRestored && this.options.snapshot !== undefined && this.sourcePreparation !== undefined) {
+      this.preparationRestored = true;
+      const preparation = this.sourcePreparation;
+      this.restoration = this.evaluateRaw(preparation.source, preparation.filename, false, undefined,
+        this.options.classicScriptErrors === "report", undefined, true);
+      this.trackWork(this.restoration);
+      void this.restoration.catch(reason => this.poison(reason));
+    }
+  }
+
+  restoreSourcePreparation(scope: Scope): void {
+    const saved = scope.lookup("sourcePreparation");
+    if (!saved.found) return;
+    const preparation = saved.value as unknown as SourcePreparation;
+    if (preparation === null || typeof preparation !== "object" || typeof preparation.source !== "string" ||
+        typeof preparation.filename !== "string" || preparation.compilation === null ||
+        typeof preparation.compilation !== "object" || !dynamicCompilations.has(preparation.compilation) ||
+        preparation.compilation.index > preparation.source.length)
+      throw new TypeError("Invalid saved realm source preparation.");
+    this.sourcePreparation = preparation;
   }
 
   copyEntryPointArgs(args?: readonly unknown[]): void {
@@ -1532,7 +1593,9 @@ class RealmState {
   };
 
   captureSnapshot = (): SafeJSSnapshot => {
-    const context = {sourceHash: hashSource(this.source ?? "", undefined, true, this.sourceType), executionSemantics: EXECUTION_SEMANTICS,
+    const context = {
+      ...(this.sourcePreparation === undefined ? {} : {sourcePreparation: this.sourcePreparation}),
+      sourceHash: hashSource(this.source ?? "", undefined, true, this.sourceType), executionSemantics: EXECUTION_SEMANTICS,
       ...(this.sourceType === undefined ? {} : {sourceType: this.sourceType}),
       realm: {classicScripts: this.options.classicScripts ?? false,
         classicScriptErrors: this.options.classicScriptErrors ?? "fatal",
@@ -1542,9 +1605,10 @@ class RealmState {
       ...(this.options.clock === undefined ? {} : {clock: this.options.clock.snapshot()})};
     if (this.initialInput !== undefined) return {...context, bindings: {}, execution: this.initialInput,
       ...(this.entryPointArgs === undefined ? {} : {entryPointArgs: this.entryPointArgs}), replay: this.hostCalls!.snapshotReplay()};
+    if (this.sourcePreparation !== undefined && this.scope === undefined) return {...context, bindings: {}};
     if (this.hostCalls === undefined || this.scope === undefined)
       throw new SnapshotNotReadyError("Cannot snapshot a realm before initialization.");
-    if (this.source !== undefined && this.sourceType !== "module" && this.execution === undefined)
+    if (this.source !== undefined && this.sourceType !== "module" && this.execution === undefined && this.sourcePreparation === undefined)
       throw new SnapshotNotReadyError("Cannot snapshot an extension run between execution frames.");
     const capturedPhase = this.execution === undefined ? undefined : asyncFunctionResultOwners.get(this.execution)?.phase;
     if (this.execution !== undefined && capturedPhase !== "waiting" && capturedPhase !== "done")
@@ -1694,10 +1758,11 @@ class RealmState {
     nested = false,
     sourceType?: "module",
     reportUnhandledThrows = false,
-    nestedFrame?: {source: string; execution?: SandboxPromise}
+    nestedFrame?: {source: string; execution?: SandboxPromise},
+    resumingPreparation = false
   ): Promise<InterpreterResult> {
     const withJob = captureJobContext();
-    if (this.options.snapshot !== undefined && nestedFrame === undefined) {this.initialize(); await suspendJob(this.restoration!);}
+    if (this.options.snapshot !== undefined && nestedFrame === undefined && !resumingPreparation) {this.initialize(); await suspendJob(this.restoration!);}
     this.assertOpen();
     if (typeof source !== "string") throw new TypeError("Realm source must be a string.");
     if (nestedFrame === undefined && this.nestedDepth === 0) this.sourceRejectionOwner = withJob(() => getJobAttribution(this.tracker));
@@ -1706,8 +1771,24 @@ class RealmState {
     const savedOrigin = savedDriver?.generator === undefined ? undefined : getGeneratorOrigin(savedDriver.generator);
     if (nestedFrame?.execution !== undefined && savedOrigin?.executionRoot === undefined)
       throw new TypeError("Missing saved nested execution root.");
-    const script = savedOrigin === undefined && this.options.classicScripts ? createEvalSource(source, {}, this.lease.owner, filename, {compactAst: true}) : undefined;
-    const module = savedOrigin === undefined ? script?.node ?? parseExecutableModule(source, filename, this.lease.owner) : undefined;
+    const preparation = savedOrigin === undefined && this.nestedDepth === 0 ? this.sourcePreparation ??= {
+      source, filename, compilation: {index: 0}
+    } : undefined;
+    if (preparation !== undefined) dynamicCompilations.add(preparation.compilation);
+    // Completed syntax is reconstructed after input initialization failures;
+    // only the saved compiler cursor may consume new preparation steps.
+    const resumeSteps = preparation?.compilation.parsing ? this.budget.suspendStepCounting() : undefined;
+    let script: ReturnType<typeof createEvalSource> | undefined;
+    let module: ReturnType<typeof parseExecutableModule> | undefined;
+    try {
+      script = savedOrigin === undefined && this.options.classicScripts ? createEvalSource(source, {}, this.lease.owner, filename,
+        {compactAst: true, progress: preparation?.compilation, admittedSource: preparation?.compilation.parsing}) : undefined;
+      module = savedOrigin === undefined ? script?.node ?? parseExecutableModule(source, filename, this.lease.owner,
+        undefined, preparation?.compilation, preparation?.compilation.parsing) : undefined;
+    } catch (error) {
+      if (!(error instanceof SandboxError) || error.code !== "budgetExceeded") this.sourcePreparation = undefined;
+      throw error;
+    } finally {resumeSteps?.();}
     const sourceRecord = module === undefined ? undefined : script?.source ?? registerModuleSource(module, source);
     // Each Script owns a charged identity that survives through its saved closures.
     const sourceReference = savedOrigin?.sourceReference ?? (this.options.sourceResolver !== undefined
@@ -1745,7 +1826,7 @@ class RealmState {
           ...(savedOrigin?.executionRoot?.script ? {script: {strict: savedOrigin.executionRoot.strict ?? false}} : script ? { script: { strict: script.strict } } : {}),
           sourceReference,
           onExecution: nestedFrame !== undefined ? execution => {nestedFrame.execution = execution;}
-            : this.nestedDepth === 0 ? execution => {this.execution = execution;} : undefined,
+            : this.nestedDepth === 0 ? execution => {this.sourcePreparation = undefined; this.execution = execution;} : undefined,
           ...(nestedFrame?.execution === undefined ? {} : {snapshot: {bindings: {}, execution: nestedFrame.execution}}),
           onYield: this.checkpoint, shouldCheckpoint: () => this.failure !== undefined && this.failureSnapshot === undefined || (this.snapshotScheduler?.checkpointDue ?? false),
           scope: this.scope,

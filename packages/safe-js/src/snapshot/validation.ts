@@ -303,6 +303,37 @@ function validateDumpReferences(
     }
     state.scopeResourceNodes = resources;
     const compilations = new Set<unknown>();
+    const root = value as Record<string, unknown>;
+    const preparation = root.sourcePreparation ?? (root.scopeChain as Array<{bindings: Record<string, unknown>}> | undefined)?.[0]?.bindings.sourcePreparation;
+    if (preparation !== undefined) {
+      const reference = requireRecord(preparation, "$.sourcePreparation");
+      const saved = reference.kind === "ref"
+        ? requireRecord((heap[String(reference.id)] as {entries?: unknown})?.entries, "$.sourcePreparation") : reference;
+      if (Object.keys(saved).some(key => !["source", "filename", "compilation"].includes(key)) ||
+          typeof saved.source !== "string" || typeof saved.filename !== "string")
+        fail("invalidValue", "$.sourcePreparation", "expected saved realm source and filename");
+      const cursor = requireRecord(saved.compilation, "$.sourcePreparation.compilation");
+      const compiler = requireRecord(heap[String(cursor.id)], "$.sourcePreparation.compilation");
+      if (cursor.kind !== "ref" || compiler.kind !== "dynamic-compilation" ||
+          typeof compiler.index !== "number" || compiler.index > saved.source.length)
+        fail("invalidValue", "$.sourcePreparation.compilation", "expected a realm compiler cursor");
+      if (compiler.syntax !== undefined) {
+        const syntax = requireRecord(compiler.syntax, "$.sourcePreparation.compilation.syntax");
+        const classic = root.realm === undefined ? undefined : requireRecord(root.realm, "$.realm").classicScripts;
+        if (syntax.body !== saved.source || !["eval", "executable"].includes(String(syntax.kind)) ||
+            classic !== undefined && syntax.kind !== (classic ? "eval" : "executable") ||
+            syntax.kind === "executable" && syntax.importSpecifiers !== undefined)
+          fail("invalidValue", "$.sourcePreparation.compilation.syntax", "pending compilation does not match realm source and grammar");
+        if (syntax.kind === "eval") {
+          const context = requireRecord(syntax.context, "$.sourcePreparation.compilation.syntax.context");
+          if (syntax.compactAst !== true || context.strict !== false || context.newTarget !== false ||
+              context.superProperty !== false || context.superCall !== false || context.arguments !== true ||
+              !Array.isArray(context.privateNames) || context.privateNames.length !== 0)
+            fail("invalidValue", "$.sourcePreparation.compilation.syntax", "pending compilation does not match realm context");
+        }
+      }
+      compilations.add(saved);
+    }
     for (const raw of Object.values(heap)) {
       const frame = raw as Record<string, unknown>;
       if (frame.kind === "source-module-graph") for (const progress of frame.preparing as unknown[] ?? []) compilations.add(progress);

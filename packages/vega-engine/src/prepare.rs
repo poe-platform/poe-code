@@ -1891,6 +1891,8 @@ fn initialize_pass(
                 }
                 set_field(&mut resolved, "bins", Value::Array(bins))?;
             }
+            let mut continuous_scheme = false;
+            let mut scheme_count = None;
             let mut range_definition = spec.get("range").cloned().unwrap_or(Value::Null);
             if let Value::String(_) = range_definition {
                 let name = text(&range_definition);
@@ -1911,7 +1913,7 @@ fn initialize_pass(
                     }
                 }
             }
-            let range = match (range_definition != Value::Null).then_some(&range_definition) {
+            let mut range = match (range_definition != Value::Null).then_some(&range_definition) {
                 Some(value) if value.get("signal").is_some_and(crate::value::truthy) => {
                     match context
                         .evaluate(&text(value.get("signal").unwrap()), &R::Undefined, budget)?
@@ -1951,11 +1953,12 @@ fn initialize_pass(
                             .encode(definition, &R::Undefined, budget)
                             .and_then(|value| value.into_value(budget, 0))?
                     };
-                    set_field(&mut resolved, "scheme", scheme.clone())?;
                     let (colors, continuous) = match &scheme {
                         Value::Array(colors) => (colors.clone(), true),
                         _ => crate::palette::lookup(&text(&scheme))?,
                     };
+                    set_field(&mut resolved, "scheme", scheme)?;
+                    continuous_scheme = continuous;
                     let extent = if let Some(extent) = value.get("extent") {
                         if let Value::Array(values) = extent {
                             Value::Array(
@@ -1976,7 +1979,7 @@ fn initialize_pass(
                     } else {
                         Value::Array(vec![Value::Number(0.), Value::Number(1.)])
                     };
-                    set_field(&mut resolved, "schemeExtent", extent.clone())?;
+                    set_field(&mut resolved, "schemeExtent", extent)?;
                     if continuous
                         && [
                             "ordinal",
@@ -2017,28 +2020,8 @@ fn initialize_pass(
                                     domain_count as f64
                                 }) as usize
                         };
-                        budget.items(count)?;
-                        budget.charge(count)?;
-                        let mut sampler_spec = crate::value::object([
-                            (
-                                "domain".into(),
-                                Value::Array(vec![Value::Number(0.), Value::Number(1.)]),
-                            ),
-                            ("range".into(), Value::Array(colors)),
-                            ("scheme".into(), scheme),
-                            ("schemeExtent".into(), extent),
-                        ]);
-                        if let Some(interpolate) = resolved.get("interpolate") {
-                            set_field(&mut sampler_spec, "interpolate", interpolate.clone())?;
-                        }
-                        let sampler = Scale::new(&sampler_spec)?;
-                        (0..count)
-                            .map(|i| {
-                                sampler
-                                    .map(&R::Number((i + 1) as f64 / (count + 1) as f64), budget)?
-                                    .into_value(budget, 0)
-                            })
-                            .collect::<Result<Vec<_>, _>>()?
+                        scheme_count = Some(count);
+                        colors
                     } else if kind == "bin-ordinal" {
                         let count = match resolved.get("domain") {
                             Some(Value::Array(values)) => values.len().saturating_sub(1),
@@ -2154,17 +2137,57 @@ fn initialize_pass(
                 },
                 None => vec![Value::Number(0.), Value::Number(1.)],
             };
+            let mut bounds = [R::Undefined, R::Undefined, R::Undefined];
+            if domain.is_some() && !matches!(resolved.get("domainRaw"), Some(Value::Array(_))) {
+                for (name, value) in ["domainMin", "domainMax", "domainMid"]
+                    .into_iter()
+                    .zip(&mut bounds)
+                {
+                    if let Some(definition) = spec.get(name) {
+                        *value = context.encode(definition, &R::Undefined, budget)?;
+                    }
+                }
+            }
+            if matches!(kind.as_str(), "time" | "utc") && resolved.get("scheme").is_some() {
+                scheme_count = domain.as_ref().map(|domain| {
+                    domain
+                        .len()
+                        .saturating_add(usize::from(!matches!(bounds[2], R::Null | R::Undefined)))
+                });
+            }
+            if let Some(count) = scheme_count {
+                if continuous_scheme {
+                    budget.items(count)?;
+                    budget.charge(count)?;
+                    let mut sampler_spec = crate::value::object([
+                        (
+                            "domain".into(),
+                            Value::Array(vec![Value::Number(0.), Value::Number(1.)]),
+                        ),
+                        ("range".into(), Value::Array(range)),
+                        ("scheme".into(), resolved.get("scheme").unwrap().clone()),
+                        (
+                            "schemeExtent".into(),
+                            resolved.get("schemeExtent").unwrap().clone(),
+                        ),
+                    ]);
+                    if let Some(interpolate) = resolved.get("interpolate") {
+                        set_field(&mut sampler_spec, "interpolate", interpolate.clone())?;
+                    }
+                    let sampler = Scale::new(&sampler_spec)?;
+                    range = (0..count)
+                        .map(|i| {
+                            sampler
+                                .map(&R::Number((i + 1) as f64 / (count + 1) as f64), budget)?
+                                .into_value(budget, 0)
+                        })
+                        .collect::<Result<Vec<_>, _>>()?;
+                } else {
+                    range.truncate(count);
+                }
+            }
             if let Some(mut domain) = domain {
                 if !matches!(resolved.get("domainRaw"), Some(Value::Array(_))) {
-                    let mut bounds = [R::Undefined, R::Undefined, R::Undefined];
-                    for (name, value) in ["domainMin", "domainMax", "domainMid"]
-                        .into_iter()
-                        .zip(&mut bounds)
-                    {
-                        if let Some(definition) = spec.get(name) {
-                            *value = context.encode(definition, &R::Undefined, budget)?;
-                        }
-                    }
                     let [min, max, mid] = bounds;
                     let has_mid = !matches!(mid, R::Null | R::Undefined);
                     let domain_len = domain.len().saturating_add(usize::from(has_mid));
@@ -3413,6 +3436,181 @@ mod tests {
             context.scales["s"].domain,
             [Value::Number(0.), Value::Number(1.)]
         );
+    }
+
+    #[test]
+    fn scale_range_expressions_precede_domain_option_expressions() {
+        for kind in ["linear", "time", "utc"] {
+            for scheme in [false, true] {
+                let expected_random = RenderContext::default();
+                let mut budget = Budget::new(1_000_000, 10_000);
+                let mut draw = || {
+                    expected_random
+                        .evaluate("random()", &R::Undefined, &mut budget)
+                        .unwrap()
+                        .number()
+                };
+                let range = if scheme {
+                    draw();
+                    let low = draw();
+                    let high = draw();
+                    format!(r#"{{"scheme":"blues","extent":[{low},{high}]}}"#)
+                } else {
+                    format!("[{},100]", draw())
+                };
+                let min = draw();
+                let max = 8. + draw();
+                let mid = 3. + draw();
+                let expected_spec = parse(&format!(
+                    r#"{{"scales":[{{"name":"s","type":"{kind}","domain":[1,8],"range":{range},"domainMin":{min},"domainMax":{max},"domainMid":{mid},"zero":false}}]}}"#
+                ));
+                let expected = prepare(
+                    &expected_spec,
+                    &Value::Null,
+                    &BTreeMap::new(),
+                    &mut Budget::new(1_000_000, 10_000),
+                )
+                .unwrap();
+                let range = if scheme {
+                    r#"{"scheme":{"signal":"random()<2?'blues':'reds'"},"extent":{"signal":"[random(),random()]"}}"#
+                } else {
+                    r#"{"signal":"[random(),100]"}"#
+                };
+                let spec = parse(&format!(
+                    r#"{{"scales":[{{"name":"s","type":"{kind}","domain":[1,8],"range":{range},"domainMin":{{"signal":"random()"}},"domainMax":{{"signal":"8+random()"}},"domainMid":{{"signal":"3+random()"}},"zero":false}}]}}"#
+                ));
+                let actual = prepare(
+                    &spec,
+                    &Value::Null,
+                    &BTreeMap::new(),
+                    &mut Budget::new(1_000_000, 10_000),
+                )
+                .unwrap();
+                assert_eq!(
+                    actual.scales["s"], expected.scales["s"],
+                    "{kind} scheme={scheme}"
+                );
+                assert_eq!(actual.random.get(), expected_random.random.get());
+            }
+        }
+    }
+
+    #[test]
+    fn temporal_schemes_follow_post_option_domain_cardinality() {
+        let fixture = parse(include_str!("../test/temporal-scheme-reference.json"));
+        let Value::Array(cases) = fixture.get("cases").unwrap() else {
+            panic!()
+        };
+        let Value::Array(inputs) = fixture.get("inputs").unwrap() else {
+            panic!()
+        };
+        let mut failures = Vec::new();
+        for case in cases {
+            let mut budget = Budget::new(1_000_000, 10_000);
+            let context = prepare(
+                case.get("spec").unwrap(),
+                &Value::Null,
+                &BTreeMap::new(),
+                &mut budget,
+            )
+            .unwrap();
+            let scale = &context.scales["s"];
+            let id = text(case.get("id").unwrap());
+            if Value::Array(scale.range.clone()) != *case.get("range").unwrap() {
+                failures.push(format!("{id} range {:?}", scale.range));
+            }
+            if Value::Array(scale.domain.clone()) != *case.get("domain").unwrap() {
+                failures.push(format!("{id} domain {:?}", scale.domain));
+            }
+            let Value::Array(expected) = case.get("mapped").unwrap() else {
+                panic!()
+            };
+            for (input, expected) in inputs.iter().zip(expected) {
+                let actual = scale
+                    .map(&R::Number(number(input)), &mut budget)
+                    .unwrap()
+                    .into_value(&mut budget, 0)
+                    .unwrap();
+                if actual != *expected {
+                    failures.push(format!("{id} map({input:?}) {actual:?} != {expected:?}"));
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn temporal_scheme_sampling_charges_limits_and_recovers_retained_domains() {
+        for kind in ["time", "utc"] {
+            for scheme in ["\"blues\"", "\"category10\"", "[\"red\",\"blue\"]"] {
+                let spec = parse(&format!(
+                    r#"{{"scales":[{{"name":"s","type":"{kind}","domain":{{"signal":"input"}},"range":{{"scheme":{scheme}}},"zero":false}}]}}"#
+                ));
+                let held = R::array(vec![R::Number(2.), R::Number(10.), R::Number(3.)]);
+                let run = |budget: &mut Budget| {
+                    let mut context = RenderContext::default();
+                    context.signals.insert("input".into(), held.clone());
+                    initialize(&mut context, &spec, &BTreeMap::new(), budget)?;
+                    Ok::<_, String>(context)
+                };
+                let mut budget = Budget::new(1_000_000, 1000);
+                let mut context = run(&mut budget).unwrap();
+                let used = 1_000_000 - budget.remaining;
+                assert!(
+                    run(&mut Budget::new(used - 1, 1000))
+                        .unwrap_err()
+                        .contains("operation limit")
+                );
+                assert_eq!(
+                    run(&mut Budget::new(used, 1000)).unwrap().scales["s"],
+                    context.scales["s"]
+                );
+                let mut minimum = 1;
+                while run(&mut Budget::new(1_000_000, minimum)).is_err() {
+                    minimum += 1;
+                    assert!(minimum < 100);
+                }
+                assert!(
+                    run(&mut Budget::new(1_000_000, minimum - 1))
+                        .unwrap_err()
+                        .contains("item limit")
+                );
+                let previous = context.scales["s"].clone();
+                context.signals.insert(
+                    "input".into(),
+                    R::array(vec![R::Number(2.), R::Number(10.)]),
+                );
+                assert!(
+                    initialize(
+                        &mut context,
+                        &spec,
+                        &BTreeMap::new(),
+                        &mut Budget::new(1, 1000)
+                    )
+                    .is_err()
+                );
+                assert_eq!(context.scales["s"], previous);
+                initialize(
+                    &mut context,
+                    &spec,
+                    &BTreeMap::new(),
+                    &mut Budget::new(1_000_000, 1000),
+                )
+                .unwrap();
+                assert_eq!(context.scales["s"].range.len(), 2);
+                context.signals.insert("input".into(), held.clone());
+                initialize(
+                    &mut context,
+                    &spec,
+                    &BTreeMap::new(),
+                    &mut Budget::new(1_000_000, 1000),
+                )
+                .unwrap();
+                assert_eq!(context.scales["s"].range, previous.range);
+                assert_eq!(context.signals["input"], held);
+                eprintln!("{kind}/{scheme} exact operations={used} items={minimum}");
+            }
+        }
     }
 
     #[test]

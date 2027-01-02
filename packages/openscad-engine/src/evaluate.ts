@@ -1,3 +1,4 @@
+import { checkParameterRanges } from "./parameter-ranges.js";
 import { searchBuiltin } from "./search.js";
 import { type Argument, type Diagnostic, type Expression, type Parameter, type SourceLocation, type Statement } from "./ast.js";
 import { builtins, type Builtin } from "./builtins.js";
@@ -13,6 +14,8 @@ export interface EvaluateOptions extends SourceOptions {
   defines?: Readonly<Record<string, ScadValue>>;
   /** Warn about undeclared named and excess positional user-function/module arguments. */
   checkParameters?: boolean;
+  /** Enable optional numeric range warnings for builtin geometry modules. */
+  checkParameterRanges?: boolean;
   /** Initial $preview value; model assignments and defines can override it. */
   preview?: boolean;
   /** Initial animation $t value; model assignments and defines can override it. */
@@ -108,6 +111,7 @@ class Evaluator {
   };
 
   constructor(private readonly options: EvaluateOptions) {
+    if (options.checkParameterRanges !== undefined && typeof options.checkParameterRanges !== "boolean") throw new TypeError("checkParameterRanges must be a boolean");
     if (options.checkParameters !== undefined && typeof options.checkParameters !== "boolean") throw new TypeError("checkParameters must be a boolean");
     if (options.time !== undefined && !Number.isFinite(options.time)) throw new RangeError("time must be finite");
     this.location = { file: options.filename ?? "<input>", offset: 0, line: 1, column: 1 };
@@ -604,6 +608,7 @@ class Evaluator {
     if (statement.name === "linear_extrude" && parameters.height !== undefined && parameters.h !== undefined)
       this.warn('Specified both "height" and "h"', statement.location);
     for (const name of ["$fn", "$fa", "$fs"]) if (!Object.hasOwn(parameters, name)) parameters[name] = lookup(scope, name)?.value;
+    if (this.options.checkParameterRanges) checkParameterRanges(statement.name, parameters, message => this.warn(message, statement.location));
     const childScope = newScope(scope);
     for (const [name, value] of Object.entries(parameters)) if (name.startsWith("$")) childScope.values.set(name, value);
     return [this.scene(statement.name, parameters, yield* this.scope(statement.children, childScope, childScope), statement)];

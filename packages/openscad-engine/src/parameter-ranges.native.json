@@ -1,0 +1,431 @@
+[
+  {
+    "source": "sphere(d=0);",
+    "warnings": [
+      "sphere(..., d=0) argument must be greater than zero"
+    ]
+  },
+  {
+    "source": "sphere(r=1/0);",
+    "warnings": [
+      "sphere(..., r=inf) argument cannot be infinite or nan"
+    ]
+  },
+  {
+    "source": "sphere(r=0/0);",
+    "warnings": [
+      "sphere(..., r=nan) argument cannot be infinite or nan"
+    ]
+  },
+  {
+    "source": "sphere(r=-1,d=2);",
+    "warnings": []
+  },
+  {
+    "source": "sphere(r=2,d=-1);",
+    "warnings": [
+      "sphere(..., d=-1) argument must be greater than zero"
+    ]
+  },
+  {
+    "source": "cylinder(h=0,r=0);",
+    "warnings": [
+      "cylinder(..., r=0) argument must be greater than zero",
+      "cylinder(h=0, ...)"
+    ]
+  },
+  {
+    "source": "cylinder(r1=-1,r2=-2);",
+    "warnings": [
+      "cylinder(..., r1=-1) argument cannot be negative",
+      "cylinder(..., r2=-2) argument cannot be negative"
+    ]
+  },
+  {
+    "source": "cylinder(r1=0,r2=0,d=2);",
+    "warnings": []
+  },
+  {
+    "source": "cylinder(r=0,r1=2);",
+    "warnings": [
+      "cylinder(..., r=0) argument must be greater than zero"
+    ]
+  },
+  {
+    "source": "cylinder(r=0,r2=2);",
+    "warnings": [
+      "cylinder(..., r=0) argument must be greater than zero"
+    ]
+  },
+  {
+    "source": "cylinder(r1=0);",
+    "warnings": []
+  },
+  {
+    "source": "cylinder(r1=0/0,r2=2);",
+    "warnings": [
+      "cylinder(..., r1=nan) argument cannot be infinite or nan"
+    ]
+  },
+  {
+    "source": "cylinder(r1=1/0,r2=2);",
+    "warnings": [
+      "cylinder(..., r1=inf) argument cannot be infinite or nan"
+    ]
+  },
+  {
+    "source": "cylinder(d1=-1,d2=0);",
+    "warnings": [
+      "cylinder(..., d1=-1) argument cannot be negative"
+    ]
+  },
+  {
+    "source": "cube([0,true,2]);",
+    "warnings": []
+  },
+  {
+    "source": "cube([true,0,2]);",
+    "warnings": []
+  },
+  {
+    "source": "cube([1,0]);",
+    "warnings": []
+  },
+  {
+    "source": "square([1,-1,2]);",
+    "warnings": []
+  },
+  {
+    "source": "square([0,true]);",
+    "warnings": []
+  },
+  {
+    "source": "scale([0,true,1])cube();",
+    "warnings": [
+      "scale([0, true, 1])"
+    ]
+  },
+  {
+    "source": "scale([true,0,1])cube();",
+    "warnings": []
+  },
+  {
+    "source": "scale([0])cube();",
+    "warnings": []
+  },
+  {
+    "source": "scale([1,2,0,4])cube();",
+    "warnings": []
+  },
+  {
+    "source": "cube($fn=-1);",
+    "warnings": []
+  },
+  {
+    "source": "square($fa=0);",
+    "warnings": []
+  },
+  {
+    "source": "translate([0,0,0],$fs=0)cube();",
+    "warnings": []
+  },
+  {
+    "source": "text(\"a\",$fs=0);",
+    "warnings": []
+  },
+  {
+    "source": "offset(r=1,$fn=-1)square();",
+    "warnings": []
+  },
+  {
+    "source": "linear_extrude(1,$fa=0)square();",
+    "warnings": []
+  },
+  {
+    "source": "rotate_extrude($fa=0)translate([2,0])square();",
+    "warnings": []
+  },
+  {
+    "source": "sphere($fn=0/0);",
+    "warnings": []
+  },
+  {
+    "source": "sphere($fn=1/0);",
+    "warnings": []
+  },
+  {
+    "source": "sphere($fa=-1,$fs=-1,$fn=-1);",
+    "warnings": []
+  },
+  {
+    "source": "cylinder(r=2,r1=-1,r2=-2);",
+    "warnings": [
+      "cylinder(..., r1=-1) argument cannot be negative",
+      "cylinder(..., r2=-2) argument cannot be negative"
+    ]
+  },
+  {
+    "source": "cylinder(r=-2,r1=2,r2=3);",
+    "warnings": [
+      "cylinder(..., r=-2) argument must be greater than zero"
+    ]
+  },
+  {
+    "source": "cylinder(r1=0,r2=0);",
+    "warnings": [
+      "cylinder(r1=0, r2=0, ...): cannot both be zero"
+    ]
+  },
+  {
+    "source": "cylinder(d1=0,d2=0);",
+    "warnings": [
+      "cylinder(d1=0, d2=0, ...): cannot both be zero"
+    ]
+  },
+  {
+    "source": "cylinder(r1=0,d2=0);",
+    "warnings": [
+      "cylinder(r1=0, d2=0, ...): cannot both be zero"
+    ]
+  },
+  {
+    "source": "cylinder(r1=-1);",
+    "warnings": [
+      "cylinder(..., r1=-1) argument cannot be negative"
+    ]
+  },
+  {
+    "source": "cylinder(h=0/0);",
+    "warnings": [
+      "cylinder(h=nan, ...)"
+    ]
+  },
+  {
+    "source": "sphere(d=true,r=-1);",
+    "warnings": [
+      "sphere(..., r=-1) argument must be greater than zero"
+    ]
+  },
+  {
+    "source": "sphere(r=\"x\");",
+    "warnings": []
+  },
+  {
+    "source": "scale(-1)cube();",
+    "warnings": []
+  },
+  {
+    "source": "scale([1,1/0,1])cube();",
+    "warnings": [
+      "scale([1, inf, 1])"
+    ]
+  },
+  {
+    "source": "scale([1,-1,1])cube();",
+    "warnings": []
+  },
+  {
+    "source": "square([1,0/0]);",
+    "warnings": [
+      "square(size=[1, nan], ...)"
+    ]
+  },
+  {
+    "source": "cylinder(r1=-1,d1=2);",
+    "warnings": []
+  },
+  {
+    "source": "cylinder(r1=2,d1=-1);",
+    "warnings": [
+      "cylinder(..., d1=-1) argument cannot be negative"
+    ]
+  },
+  {
+    "source": "cube(0);",
+    "warnings": [
+      "cube(size=0, ...)"
+    ]
+  },
+  {
+    "source": "cube([1,-2,0]);",
+    "warnings": [
+      "cube(size=[1, -2, 0], ...)"
+    ]
+  },
+  {
+    "source": "cube([1,2,1/0]);",
+    "warnings": [
+      "cube(size=[1, 2, inf], ...)"
+    ]
+  },
+  {
+    "source": "cube([1,2,0/0]);",
+    "warnings": [
+      "cube(size=[1, 2, nan], ...)"
+    ]
+  },
+  {
+    "source": "square(-1);",
+    "warnings": [
+      "square(size=-1, ...)"
+    ]
+  },
+  {
+    "source": "square([0,1]);",
+    "warnings": [
+      "square(size=[0, 1], ...)"
+    ]
+  },
+  {
+    "source": "sphere(0);",
+    "warnings": [
+      "sphere(..., r=0) argument must be greater than zero"
+    ]
+  },
+  {
+    "source": "circle(-1);",
+    "warnings": [
+      "circle(..., r=-1) argument must be greater than zero"
+    ]
+  },
+  {
+    "source": "circle(0);",
+    "warnings": [
+      "circle(..., r=0) argument must be greater than zero"
+    ]
+  },
+  {
+    "source": "cylinder(h=0,r=1);",
+    "warnings": [
+      "cylinder(h=0, ...)"
+    ]
+  },
+  {
+    "source": "cylinder(h=1,r=-1);",
+    "warnings": [
+      "cylinder(..., r=-1) argument must be greater than zero"
+    ]
+  },
+  {
+    "source": "cylinder(h=1,r1=-1,r2=2);",
+    "warnings": [
+      "cylinder(..., r1=-1) argument cannot be negative"
+    ]
+  },
+  {
+    "source": "cylinder(h=1,r1=0,r2=0);",
+    "warnings": [
+      "cylinder(r1=0, r2=0, ...): cannot both be zero"
+    ]
+  },
+  {
+    "source": "cylinder(h=1,r1=0,r2=2);",
+    "warnings": []
+  },
+  {
+    "source": "cylinder(h=1/0,r=1);",
+    "warnings": [
+      "cylinder(h=inf, ...)"
+    ]
+  },
+  {
+    "source": "scale(0)cube();",
+    "warnings": [
+      "scale(0)"
+    ]
+  },
+  {
+    "source": "scale([0,0,0])cube();",
+    "warnings": [
+      "scale([0, 0, 0])"
+    ]
+  },
+  {
+    "source": "scale([1,0/0,2])cube();",
+    "warnings": [
+      "scale([1, nan, 2])"
+    ]
+  },
+  {
+    "source": "resize([0,-1,0])cube();",
+    "warnings": []
+  },
+  {
+    "source": "linear_extrude(height=0)square();",
+    "warnings": []
+  },
+  {
+    "source": "linear_extrude(height=-1)square();",
+    "warnings": []
+  },
+  {
+    "source": "linear_extrude(scale=[-1,0])square();",
+    "warnings": []
+  },
+  {
+    "source": "linear_extrude(slices=0)square();",
+    "warnings": []
+  },
+  {
+    "source": "rotate_extrude(angle=0)translate([2,0])square();",
+    "warnings": []
+  },
+  {
+    "source": "rotate_extrude(angle=400)translate([2,0])square();",
+    "warnings": []
+  },
+  {
+    "source": "text(\"a\",size=-1);",
+    "warnings": []
+  },
+  {
+    "source": "text(\"a\",spacing=-1);",
+    "warnings": []
+  },
+  {
+    "source": "offset(delta=0)square();",
+    "warnings": []
+  },
+  {
+    "source": "offset(r=0)square();",
+    "warnings": []
+  },
+  {
+    "source": "polygon([[0,0],[1,0],[0,1]],convexity=0);",
+    "warnings": []
+  },
+  {
+    "source": "polyhedron([[0,0,0]],[[0,0,0]],convexity=-1);",
+    "warnings": []
+  },
+  {
+    "source": "sphere($fn=-1);",
+    "warnings": []
+  },
+  {
+    "source": "sphere($fa=0);",
+    "warnings": []
+  },
+  {
+    "source": "sphere($fs=0);",
+    "warnings": []
+  },
+  {
+    "source": "scale([0,1])square();",
+    "warnings": [
+      "scale([0, 1])"
+    ]
+  },
+  {
+    "source": "scale([0,1])cube();",
+    "warnings": [
+      "scale([0, 1])"
+    ]
+  },
+  {
+    "source": "scale([1,1,0])square();",
+    "warnings": [
+      "scale([1, 1, 0])"
+    ]
+  }
+]

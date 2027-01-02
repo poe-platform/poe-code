@@ -75,8 +75,9 @@ export async function buildBrowserEngine(options = {}) {
         resolveDir: directory
       }));
       builder.onResolve({ filter: /.*/ }, args => {
-        // The shell's own forwarders already resolve its embedded contracts.
-        if (!args.importer.startsWith(bash + sep) &&
+        // The shell's forwarders and recursive canonical lookups already
+        // resolve its embedded contracts; redirecting those creates a cycle.
+        if (!args.pluginData?.canonicalRuntime && !args.importer.startsWith(bash + sep) &&
             (args.path === "safe-bash-contracts" || args.path.startsWith("safe-bash-contracts/"))) {
           const entry = args.path === "safe-bash-contracts" ? "index" : args.path.slice("safe-bash-contracts/".length);
           return { path: resolve(bash, "contracts", entry + ".js") };

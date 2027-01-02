@@ -1,12 +1,13 @@
 import {expect, it, vi} from "vitest";
 import type {RunSnapshot} from "./index.js";
+import * as initialRuntime from "./index.js";
 
 it("preserves interrupted job order when a checkpoint enters a fresh runtime", async () => {
   const source = `for(let i=0;i<4;i++)await 0;
     let log="";const inner={get then(){log+="get,";return resolve=>{log+="inner,";resolve(7);}}};
     const value=await Promise.resolve({then(resolve){log+="outer,";resolve(inner);log+="after,";}});
     return [value,log];`;
-  let runtime = await import("./index.js");
+  let runtime = initialRuntime;
   let snapshot: RunSnapshot | undefined, result;
   let replaced = false;
   for (let slice = 0; slice < 75; slice++) {

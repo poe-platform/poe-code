@@ -166,6 +166,18 @@ export function* layoutText(parameters: TextParameters, font: OpenTypeFont, step
     for (let i = clusters.length - 1; i >= 0; i--) for (const character of clusters[i]!) { if (step()) yield; characters.push(character); }
   }
   characters = yield* normalizeText(characters.join(""), font, step, allocate);
+  if (script === 0x6f727961) {
+    // Odia AI, O and AU contain separately positioned vowel components.
+    const split: string[] = [];
+    allocate(characters.length);
+    for (const character of characters) {
+      if (step()) yield;
+      if (character === "\u0b48" || character === "\u0b4b" || character === "\u0b4c") {
+        allocate(1); split.push("\u0b47", character === "\u0b48" ? "\u0b56" : character === "\u0b4b" ? "\u0b3e" : "\u0b57");
+      } else split.push(character);
+    }
+    characters = split;
+  }
   if (script === 0x6b6e6461) {
     // Kannada vowel components occupy separate positions around subscripts.
     const split: string[] = [];

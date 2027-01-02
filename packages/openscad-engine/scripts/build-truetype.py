@@ -45,12 +45,22 @@ def build(work):
     needle = "      exc->opcode = exc->code[exc->IP];"
     assert code.count(needle) == 2
     interpreter.write_text('extern void hint_step(void);\n' + code.replace(needle, "      hint_step();\n" + needle))
+    # Charge auto-hint control-flow edges, including loops, to the same budget.
+    instrument = work / "autofit-step.c"
+    instrument.write_text('extern void hint_step(void);\n'
+                          'void __sanitizer_cov_trace_pc(void) { hint_step(); }\n')
+    autofit = work / "autofit.o"
+    subprocess.run([
+        str(sdk / "bin/clang"), "-O2", "-DNDEBUG", "-DFT2_BUILD_LIBRARY",
+        "-mllvm", "-wasm-enable-sjlj", "-fsanitize-coverage=trace-pc", "-I" + str(freetype / "include"),
+        "-c", str(freetype / "src/autofit/autofit.c"), "-o", str(autofit),
+    ], check=True, env={**os.environ, "TMPDIR": str(work)})
     output = work / "truetype.wasm"
     subprocess.run([
         str(sdk / "bin/clang"), "-O2", "-DNDEBUG", "-DFT2_BUILD_LIBRARY",
         "-mllvm", "-wasm-enable-sjlj",
         "-I" + str(freetype / "include"), "-mexec-model=reactor",
-        str(ROOT / "native/truetype.c"),
+        str(ROOT / "native/truetype.c"), str(autofit), str(instrument),
         *[str(freetype / "src" / path) for path in [
             "base/ftbase.c", "base/ftdebug.c", "base/ftmm.c", "truetype/truetype.c", "sfnt/sfnt.c"]],
         "-lsetjmp",

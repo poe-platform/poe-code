@@ -247,6 +247,8 @@ Telugu text places vowels around subscript consonants, splits the AI vowel,
 selects conjuncts and explicit reph, and retains the font's mark advances.
 Kannada text splits multi-part vowels, places subscripts and reph, and handles
 join controls while retaining the font's mark advances.
+Odia text splits multi-part vowels, positions reph above the main consonant,
+and places vowel signs around subscript and post-base consonants.
 Metrics and outlines share these rules in horizontal and vertical text.
 Canonical normalization uses the selected font’s available glyphs, retaining
 separate letters and accents when a precomposed glyph is unavailable.
@@ -269,7 +271,8 @@ under the SIL Open Font License in `OFL.txt`.
 TrueType outlines and ink metrics target released OpenSCAD 2021.01 and
 2026.11-RC1: FreeType 2.13.2, interpreter version 40, `FT_LOAD_DEFAULT`,
 and `FT_Set_Char_Size(0, 100000, 100, 100)`. A small embedded WebAssembly
-module applies font hinting before the existing curve tessellation; CFF
+module applies font hinting, including automatic hinting for fonts without
+TrueType hint programs, before curve tessellation; CFF
 outlines and shaping advances retain their separate implementations.
 Newer upstream OpenSCAD source beginning with `11043c2` disables hinting
 and is outside this outline compatibility target. This does not imply that

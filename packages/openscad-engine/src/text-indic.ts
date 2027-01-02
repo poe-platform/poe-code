@@ -9,16 +9,18 @@ export const indicBlocks: Readonly<Record<number, number>> = {
   0x62656e67: 0x980, // Bengali
   0x67757275: 0xa00, // Gurmukhi
   0x67756a72: 0xa80, // Gujarati
+  0x6f727961: 0xb00, // Odia
   0x74616d6c: 0xb80, // Tamil
   0x74656c75: 0xc00, // Telugu
   0x6b6e6461: 0xc80 // Kannada
 };
 
-// Shaping follows the OpenType dev2, bng2, gur2, gjr2, tml2, tel2 and knd2 models.
+// Shaping follows the OpenType dev2, bng2, gur2, gjr2, tml2, tel2, knd2 and ory2 models.
 // https://learn.microsoft.com/en-us/typography/script-development/devanagari
 // https://learn.microsoft.com/en-us/typography/script-development/bengali
 // https://learn.microsoft.com/en-us/typography/script-development/telugu
 // https://learn.microsoft.com/en-us/typography/script-development/kannada
+// https://learn.microsoft.com/en-us/typography/script-development/oriya
 function category(code: number): string {
   let lower = 0, upper = categories.length;
   while (lower < upper) {
@@ -46,7 +48,7 @@ export function* shapeIndic(glyphs: GlyphPosition[], substitution: GlyphSubstitu
   const block = indicBlocks[script]!;
   const halantCode = block + 0x4d;
   const ra = (code: number | undefined): boolean => script !== 0x67757275 && script !== 0x74616d6c && (code === block + 0x30 || script === 0x62656e67 && code === 0x9f0);
-  const prebase = (code: number): boolean => script === 0x74656c75 || script === 0x6b6e6461 ? false : script === 0x74616d6c ? code >= 0xbc6 && code <= 0xbc8
+  const prebase = (code: number): boolean => script === 0x74656c75 || script === 0x6b6e6461 ? false : script === 0x6f727961 ? code === 0xb47 : script === 0x74616d6c ? code >= 0xbc6 && code <= 0xbc8
     : code === block + 0x3f || script === 0x62656e67 && (code === 0x9c7 || code === 0x9c8);
   allocate(glyphs.length);
   const source = glyphs.slice(); glyphs.length = 0;
@@ -144,6 +146,7 @@ export function* shapeIndic(glyphs: GlyphPosition[], substitution: GlyphSubstitu
       if (step()) yield;
       const code = glyph.indic!.code;
       (prebase(code) ? matras : script === 0x74616d6c && code === 0xbc0
+        || script === 0x6f727961 && (code === 0xb3f || code === 0xb56)
         || script === 0x74656c75 && category(code) === "Vowel_Dependent" && code !== 0xc43 && code !== 0xc44
         || script === 0x6b6e6461 && category(code) === "Vowel_Dependent" && ![0xcc3, 0xcc4, 0xcd5, 0xcd6].includes(code)
         ? above : rest).push(glyph);
@@ -157,9 +160,10 @@ export function* shapeIndic(glyphs: GlyphPosition[], substitution: GlyphSubstitu
     for (let i = 0; i <= rest.length; i++) {
       if (step()) yield;
       if (i === prefix) for (const glyph of matras) { if (step()) yield; syllable.push(glyph); }
-      // These Telugu and Kannada vowels belong immediately after the base,
+      // These Telugu, Kannada and Odia vowels belong after the base and nukta,
       // before subscript consonants and the remaining vowel components.
-      if (!placedAbove && (script === 0x74656c75 || script === 0x6b6e6461 ? i > 0 && rest[i - 1]!.indic!.base
+      if (!placedAbove && (script === 0x74656c75 || script === 0x6b6e6461 || script === 0x6f727961 ? i > 0 && (rest[i - 1]!.indic!.base || script === 0x6f727961 && category(rest[i - 1]!.indic!.code) === "Nukta")
+          && (script !== 0x6f727961 || category(rest[i]?.indic?.code ?? 0) !== "Nukta")
         : i === rest.length || category(rest[i]!.indic!.code) === "Vowel_Dependent"
         || i === rest.length - 1 && rest[i]!.indic!.code === halantCode)) {
         for (const glyph of above) { if (step()) yield; syllable.push(glyph); }
@@ -168,7 +172,7 @@ export function* shapeIndic(glyphs: GlyphPosition[], substitution: GlyphSubstitu
       if (i < rest.length) syllable.push(rest[i]!);
     }
     if (substitution) {
-      for (const feature of [0x6e756b74, 0x616b686e, 0x72706866, 0x726b7266, 0x626c7766, 0x68616c66, ...(script === 0x62656e67 || script === 0x67757275 ? [0x70737466] : []), 0x76617475, 0x636a6374]) {
+      for (const feature of [0x6e756b74, 0x616b686e, 0x72706866, 0x726b7266, 0x626c7766, 0x68616c66, ...(script === 0x62656e67 || script === 0x67757275 || script === 0x6f727961 ? [0x70737466] : []), 0x76617475, 0x636a6374]) {
         const before = reph?.id, components = reph?.ligatureComponents;
         const postbase = new Map<GlyphPosition, number>();
         let afterBase = false;
@@ -186,6 +190,25 @@ export function* shapeIndic(glyphs: GlyphPosition[], substitution: GlyphSubstitu
         if (feature === 0x72706866 && reph && (reph.id !== before || reph.ligatureComponents !== components)) reph.indic!.reph = true;
       }
     }
+    if (script === 0x6f727961) {
+      // Odia below vowels follow subscripts but precede post-base consonants.
+      const below = (glyph: GlyphPosition): boolean => glyph.indic!.code >= 0xb41 && glyph.indic!.code <= 0xb44
+        || glyph.indic!.code === 0xb62 || glyph.indic!.code === 0xb63;
+      let postbase = false;
+      const vowels: GlyphPosition[] = [], reordered: GlyphPosition[] = [];
+      allocate(syllable.length * 2);
+      for (const glyph of syllable) { if (step()) yield; if (below(glyph)) vowels.push(glyph); if (glyph.indic?.postbase) postbase = true; }
+      if (postbase && vowels.length) {
+        let placed = false;
+        for (const glyph of syllable) {
+          if (step()) yield;
+          if (!placed && glyph.indic?.postbase) { reordered.push(...vowels); placed = true; }
+          if (!below(glyph)) reordered.push(glyph);
+        }
+        syllable.length = 0;
+        for (const glyph of reordered) { if (step()) yield; syllable.push(glyph); }
+      }
+    }
     // An unconsumed halant blocks a pre-base matra from crossing that consonant.
     base = -1;
     for (let i = 0; i < syllable.length; i++) { if (step()) yield; if (syllable[i]!.indic?.base) { base = i; break; } }
@@ -197,6 +220,16 @@ export function* shapeIndic(glyphs: GlyphPosition[], substitution: GlyphSubstitu
         matraTarget = i;
         if (syllable[i + 1]?.joinControl) matraTarget++;
         if (rephTarget < 0) rephTarget = matraTarget;
+      }
+    }
+    if (script === 0x6f727961 && rephTarget < 0 && base >= 0) {
+      // Reph belongs after the main consonant and its above marks in Odia.
+      rephTarget = base;
+      while (rephTarget + 1 < syllable.length) {
+        if (step()) yield;
+        const code = syllable[rephTarget + 1]!.indic!.code;
+        if (code !== 0xb3f && code !== 0xb56 && category(code) !== "Nukta") break;
+        rephTarget++;
       }
     }
     const rephTargetGlyph = rephTarget >= 0 ? syllable[rephTarget] : undefined;
@@ -233,5 +266,5 @@ export function* shapeIndic(glyphs: GlyphPosition[], substitution: GlyphSubstitu
     for (const glyph of syllable) { if (step()) yield; allocate(1); glyphs.push(glyph); }
   }
   if (substitution) yield* substitution.apply(glyphs, vertical, step, allocate, script, language,
-    [0x70726573, 0x61627673, 0x626c7773, 0x70737473, 0x68616c6e, 0x63616c74, 0x726c6967, ...(vertical ? [0x76657274, 0x76727432] : [0x72636c74, 0x6c696761, 0x636c6967])]);
+    [0x70726573, 0x61627673, 0x626c7773, 0x70737473, 0x68616c6e, 0x726c6967, ...(vertical ? [0x76657274, 0x76727432] : [0x63616c74, 0x72636c74, 0x6c696761, 0x636c6967])]);
 }

@@ -10,6 +10,7 @@
 __attribute__((import_module("env"), import_name("step"))) void hint_step(void);
 
 extern const FT_Module_Class sfnt_module_class;
+extern const FT_Module_Class autofit_module_class;
 extern const FT_Driver_ClassRec tt_driver_class;
 static FT_Library library;
 static FT_Face face;
@@ -45,6 +46,7 @@ int open_font(unsigned int length, unsigned int instance) {
     if ((error = FT_New_Library(&memory, &library))) return error;
     if ((error = FT_Add_Module(library, &sfnt_module_class))) return error;
     if ((error = FT_Add_Module(library, &tt_driver_class.root))) return error;
+    if ((error = FT_Add_Module(library, &autofit_module_class))) return error;
     unsigned int version = 40;
     if ((error = FT_Property_Set(library, "truetype", "interpreter-version", &version))) return error;
   }

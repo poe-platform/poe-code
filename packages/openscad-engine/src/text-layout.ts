@@ -20,6 +20,17 @@ const fontAliases: Readonly<Record<string, readonly string[]>> = {
 const spacingMarkCharacter = /^\p{Spacing_Mark}$/u;
 const markCharacter = /^\p{Mark}$/u;
 const graphemes = new Intl.Segmenter("und", { granularity: "grapheme" });
+const fontWeights: Readonly<Record<string, number>> = {
+  thin: 0, extralight: 40, ultralight: 40, light: 50, demilight: 55, semilight: 55,
+  book: 75, regular: 80, normal: 80, medium: 100, demibold: 180, semibold: 180,
+  bold: 200, extrabold: 205, ultrabold: 205, black: 210, heavy: 210
+};
+const fontWidths: Readonly<Record<string, number>> = {
+  ultracondensed: 50, extracondensed: 63, condensed: 75, semicondensed: 87,
+  normal: 100, semiexpanded: 113, expanded: 125, extraexpanded: 150, ultraexpanded: 200
+};
+// OpenType weight coordinates and Fontconfig pattern weights use different scales.
+const weightClasses = [[100, 0], [200, 40], [300, 50], [350, 55], [380, 75], [400, 80], [500, 100], [600, 180], [700, 200], [800, 205], [900, 210], [1000, 215]] as const;
 
 export interface TextParameters {
   text: string;
@@ -33,20 +44,22 @@ export interface TextParameters {
   language: string;
 }
 
-export function selectTextFont(name: string, fonts: readonly OpenTypeFont[]): OpenTypeFont {
+export function* selectTextFont(name: string, fonts: readonly OpenTypeFont[], step: () => boolean): Generator<void, OpenTypeFont> {
   const [familyName = "", ...attributes] = name.toLowerCase().split(":").map(part => part.trim());
   const available = new Set([...fonts.flatMap(font => font.families), ...fontData.map(font => font.family)]
     .map(family => family.toLowerCase().replaceAll(" ", "")));
   const family = familyName.replaceAll(" ", "").split(",")
     .flatMap(candidate => [candidate, ...(fontAliases[candidate] ?? [])]).find(candidate => available.has(candidate)) ?? "liberationsans";
-  let styles: string[] | undefined, weight: string | undefined, slant: string | undefined;
+  let styles: string[] | undefined, weight: string | undefined, slant: string | undefined, width: string | undefined;
   for (const attribute of attributes) {
     const [key = "", value] = attribute.split("=").map(part => part.trim());
     if (key === "style") styles ??= value?.split(",").map(style => style.trim());
     else if (key === "weight") weight ??= value;
     else if (key === "slant") slant ??= value;
-    else if (["thin", "extralight", "ultralight", "light", "book", "regular", "normal", "medium", "demibold", "semibold", "bold", "extrabold", "ultrabold", "black", "heavy"].includes(key)) weight ??= key;
+    else if (key === "width") width ??= value;
+    else if (Object.hasOwn(fontWeights, key)) weight ??= key;
     else if (["roman", "italic", "oblique"].includes(key)) slant ??= key;
+    else if (Object.hasOwn(fontWidths, key)) width ??= key;
   }
   const bold = ["demibold", "semibold", "bold", "extrabold", "ultrabold", "black", "heavy"].includes(weight ?? "") || Number(weight) >= 140;
   const italic = slant === "italic" || slant === "oblique" || Number(slant) >= 50;
@@ -64,7 +77,26 @@ export function selectTextFont(name: string, fonts: readonly OpenTypeFont[]): Op
     ?? candidates.find(font => font.style.toLowerCase() === alternateStyle || font instanceof OpenTypeFont && font.namedInstances.has(alternateStyle))
     ?? candidates.find(font => fallbackStyle === "regular" && font.style.toLowerCase() === "roman") ?? candidates[0]!;
   if (selected instanceof OpenTypeFont) {
-    const instance = selected.namedInstances.get(style ?? fallbackStyle) ?? selected.namedInstances.get(alternateStyle);
+    let instance = style === undefined ? undefined : selected.namedInstances.get(style)?.index;
+    if (style === undefined) {
+      const targetWeight = fontWeights[weight ?? "regular"] ?? (Number.isFinite(Number(weight)) ? Number(weight) : 80);
+      const targetWidth = fontWidths[width ?? "normal"] ?? (Number.isFinite(Number(width)) ? Number(width) : 100);
+      const targetSlant = slant === "italic" ? 100 : slant === "oblique" ? 110 : Number.isFinite(Number(slant)) ? Number(slant) : 0;
+      let bestSlant = Infinity, bestWeight = Infinity, bestWidth = Infinity;
+      for (const face of selected.namedInstances.values()) {
+        if (step()) yield;
+        let weight = face.weight < 100 ? 0 : 215;
+        for (let i = 1; i < weightClasses.length; i++) {
+          const [upper, mapped] = weightClasses[i]!, [lower, previous] = weightClasses[i - 1]!;
+          if (face.weight < lower || face.weight > upper) continue;
+          weight = previous + (mapped - previous) * (face.weight - lower) / (upper - lower); break;
+        }
+        const slantDistance = Math.abs(face.slant - targetSlant), weightDistance = Math.abs(weight - targetWeight), widthDistance = Math.abs(face.width - targetWidth);
+        if (slantDistance < bestSlant || slantDistance === bestSlant && (weightDistance < bestWeight || weightDistance === bestWeight && widthDistance < bestWidth)) {
+          instance = face.index; bestSlant = slantDistance; bestWeight = weightDistance; bestWidth = widthDistance;
+        }
+      }
+    }
     return instance && instance !== selected.instance ? new OpenTypeFont(selected.bytes, instance) : selected;
   }
   let font = bundledFonts.get(selected);

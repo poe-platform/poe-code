@@ -7,7 +7,7 @@ import { fragments } from "./math.js";
 import { layoutText, selectTextFont, type TextParameters } from "./text-layout.js";
 
 export function* textRegion(parameters: TextParameters & { quality: [number, number, number] }, fonts: readonly OpenTypeFont[], budget: GeometryBudget): Generator<void, Region> {
-  const font = selectTextFont(parameters.font, fonts), scale = parameters.size;
+  const font = yield* selectTextFont(parameters.font, fonts, () => budget.step()), scale = parameters.size;
   const layout = yield* layoutText(parameters, font, () => budget.step(), count => budget.allocate(count, 0));
   const outlineUnit = font.outlineUnit;
   const quantize = (value: number): number => Math.round(value * 100000) / 100000;

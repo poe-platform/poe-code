@@ -1,0 +1,118 @@
+{
+  "description": "Original rectangular glyphs with named weight, italic and slant axes, generated using FontTools 4.61.1.",
+  "base64": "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",
+  "native": [
+    {
+      "font": "SCAD Variable Position:italic",
+      "echoes": [
+        "ECHO: \"Italic\"",
+        "ECHO: { position : [0.5921, 0], size : [13.5338, 9.8252], ascent : 9.728, descent : 0, offset : [0, 0], advance : [16.3472, 0] }"
+      ]
+    },
+    {
+      "font": "SCAD Variable Position:oblique",
+      "echoes": [
+        "ECHO: \"Oblique\"",
+        "ECHO: { position : [0.5921, 0], size : [13.5338, 9.8252], ascent : 9.728, descent : 0, offset : [0, 0], advance : [16.3472, 0] }"
+      ]
+    },
+    {
+      "font": "SCAD Variable Position:roman",
+      "echoes": [
+        "ECHO: \"Regular\"",
+        "ECHO: { position : [0.5921, 0], size : [13.5338, 9.8252], ascent : 9.728, descent : 0, offset : [0, 0], advance : [16.3472, 0] }"
+      ]
+    },
+    {
+      "font": "SCAD Variable Position:slant=italic",
+      "echoes": [
+        "ECHO: \"Italic\"",
+        "ECHO: { position : [0.5921, 0], size : [13.5338, 9.8252], ascent : 9.728, descent : 0, offset : [0, 0], advance : [16.3472, 0] }"
+      ]
+    },
+    {
+      "font": "SCAD Variable Position:slant=oblique",
+      "echoes": [
+        "ECHO: \"Oblique\"",
+        "ECHO: { position : [0.5921, 0], size : [13.5338, 9.8252], ascent : 9.728, descent : 0, offset : [0, 0], advance : [16.3472, 0] }"
+      ]
+    },
+    {
+      "font": "SCAD Variable Position:slant=roman",
+      "echoes": [
+        "ECHO: \"Regular\"",
+        "ECHO: { position : [0.5921, 0], size : [13.5338, 9.8252], ascent : 9.728, descent : 0, offset : [0, 0], advance : [16.3472, 0] }"
+      ]
+    },
+    {
+      "font": "SCAD Variable Position:slant=50",
+      "echoes": [
+        "ECHO: \"Regular\"",
+        "ECHO: { position : [0.5921, 0], size : [13.5338, 9.8252], ascent : 9.728, descent : 0, offset : [0, 0], advance : [16.3472, 0] }"
+      ]
+    },
+    {
+      "font": "SCAD Variable Position:slant=100",
+      "echoes": [
+        "ECHO: \"Italic\"",
+        "ECHO: { position : [0.5921, 0], size : [13.5338, 9.8252], ascent : 9.728, descent : 0, offset : [0, 0], advance : [16.3472, 0] }"
+      ]
+    },
+    {
+      "font": "SCAD Variable Position:slant=110",
+      "echoes": [
+        "ECHO: \"Oblique\"",
+        "ECHO: { position : [0.5921, 0], size : [13.5338, 9.8252], ascent : 9.728, descent : 0, offset : [0, 0], advance : [16.3472, 0] }"
+      ]
+    },
+    {
+      "font": "SCAD Variable Position:slant=200",
+      "echoes": [
+        "ECHO: \"Oblique\"",
+        "ECHO: { position : [0.5921, 0], size : [13.5338, 9.8252], ascent : 9.728, descent : 0, offset : [0, 0], advance : [16.3472, 0] }"
+      ]
+    },
+    {
+      "font": "SCAD Variable Position:weight=thin:italic",
+      "echoes": [
+        "ECHO: \"Thin Italic\"",
+        "ECHO: { position : [0.5227, 0], size : [13.7004, 10.0891], ascent : 9.728, descent : 0, offset : [0, 0], advance : [16.4444, 0] }"
+      ]
+    },
+    {
+      "font": "SCAD Variable Position:weight=bold:italic",
+      "echoes": [
+        "ECHO: \"Bold Italic\"",
+        "ECHO: { position : [1.6171, -0.2945], size : [12.7671, 10.0225], ascent : 9.728, descent : 0, offset : [0, 0], advance : [16.6055, 0] }"
+      ]
+    },
+    {
+      "font": "SCAD Variable Position:weight=bold:oblique",
+      "echoes": [
+        "ECHO: \"Bold Oblique\"",
+        "ECHO: { position : [1.6171, -0.2945], size : [12.7671, 10.0225], ascent : 9.728, descent : 0, offset : [0, 0], advance : [16.6055, 0] }"
+      ]
+    },
+    {
+      "font": "SCAD Variable Position:weight=thin:oblique",
+      "echoes": [
+        "ECHO: \"Oblique\"",
+        "ECHO: { position : [0.5921, 0], size : [13.5338, 9.8252], ascent : 9.728, descent : 0, offset : [0, 0], advance : [16.3472, 0] }"
+      ]
+    },
+    {
+      "font": "SCAD Variable Position:style=Bold:italic",
+      "echoes": [
+        "ECHO: \"Bold\"",
+        "ECHO: { position : [1.6171, -0.2945], size : [12.7671, 10.0225], ascent : 9.728, descent : 0, offset : [0, 0], advance : [16.6055, 0] }"
+      ]
+    },
+    {
+      "font": "SCAD Variable Position:style=Thin Italic:weight=bold",
+      "echoes": [
+        "ECHO: \"Thin Italic\"",
+        "ECHO: { position : [0.5227, 0], size : [13.7004, 10.0891], ascent : 9.728, descent : 0, offset : [0, 0], advance : [16.4444, 0] }"
+      ]
+    }
+  ]
+}

@@ -16,7 +16,7 @@ export class OpenTypeFont {
   readonly family: string;
   readonly families: readonly string[];
   readonly style: string;
-  readonly namedInstances = new Map<string, number>();
+  readonly namedInstances = new Map<string, { index: number; weight: number; width: number; slant: number }>();
   private readonly longLocations: boolean;
   private readonly metricsCount: number;
   private readonly verticalMetricsCount: number;
@@ -123,9 +123,25 @@ export class OpenTypeFont {
       const count = this.view.getUint16(base + 12), size = this.view.getUint16(base + 14), start = offset + axes * axisSize;
       if (offset < 16 || axisSize < 20 || size < 4 + axes * 4 || start + count * size > length || count > 0x7fff)
         throw new TypeError("invalid named font instance table");
+      let weightAxis = -1, widthAxis = -1, italicAxis = -1, slantAxis = -1;
+      for (let i = 0; i < axes; i++) {
+        const tag = this.view.getUint32(base + offset + i * axisSize);
+        if (tag === 0x77676874) weightAxis = i; // wght
+        else if (tag === 0x77647468) widthAxis = i; // wdth
+        else if (tag === 0x6974616c) italicAxis = i; // ital
+        else if (tag === 0x736c6e74) slantAxis = i; // slnt
+      }
+      const weight = os2 && os2.length >= 8 ? this.view.getUint16(os2.offset + 4) : 400;
+      const width = os2 && os2.length >= 8 ? [50, 62.5, 75, 87.5, 100, 112.5, 125, 150, 200][this.view.getUint16(os2.offset + 6) - 1] ?? 100 : 100;
+      const flags = os2 && os2.length >= 64 ? this.view.getUint16(os2.offset + 62) : this.view.getUint16(head + 44) >> 1 & 1;
       for (let i = 0; i < count; i++) {
-        const name = names.get(this.view.getUint16(base + start + i * size));
-        if (name && !cff) this.namedInstances.set(name.toLowerCase(), i + 1);
+        const record = base + start + i * size, name = names.get(this.view.getUint16(record));
+        const italic = italicAxis >= 0 ? this.view.getInt32(record + 4 + italicAxis * 4) > 0 : !!(flags & 1);
+        const oblique = slantAxis >= 0 ? this.view.getInt32(record + 4 + slantAxis * 4) !== 0 : !!(flags & 512);
+        if (name && !cff) this.namedInstances.set(name.toLowerCase(), { index: i + 1,
+          weight: weightAxis < 0 ? weight : this.view.getInt32(record + 4 + weightAxis * 4) / 65536,
+          width: widthAxis < 0 ? width : this.view.getInt32(record + 4 + widthAxis * 4) / 65536,
+          slant: italic ? 100 : oblique ? 110 : 0 });
         if (instance === i + 1 && name) this.style = name;
       }
       if (instance > count) throw new TypeError("invalid named font instance");
@@ -162,7 +178,7 @@ export class OpenTypeFont {
       // The FT shaping backend truncates its normalized 16.16 coordinates to F2DOT14.
       for (let i = 0; i < coordinates.length; i++) coordinates[i] = Math.floor(coordinates[i]! / 4) / 16384;
     }
-    if (instance && ![...this.namedInstances.values()].includes(instance))
+    if (instance && ![...this.namedInstances.values()].some(face => face.index === instance))
       throw new TypeError("invalid named font instance");
     if (gpos) this.positioning = new GlyphPositioning(bytes.subarray(gpos.offset, gpos.offset + gpos.length), gdef && bytes.subarray(gdef.offset, gdef.offset + gdef.length), 138889 / this.unitsPerEm, coordinates);
   }

@@ -238,7 +238,9 @@ and geometry. When `script` is omitted, a single script shared by the text
 determines the selection; mixed scripts use the font’s default layout tables.
 Language subtags fall back to their base language.
 TrueType variable fonts support named instances such as `Roboto:style=Condensed Bold`,
-including varied outlines, advances, kerning and mark anchors. Legacy CFF composite
+including varied outlines, advances, kerning and mark anchors. Weight, width and
+slant patterns also select named instances, for example `Roboto:weight=light:width=condensed`.
+An available explicit `:style=...` takes precedence over these attributes. Legacy CFF composite
 outlines and CFF2 default-instance outlines are supported, including variation
 blends at the default axis coordinates. Arbitrary axis settings, CFF2 named
 instances and other complex-script shaping are not supported yet. OpenType

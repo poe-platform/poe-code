@@ -1,0 +1,401 @@
+[
+  {
+    "font": "Roboto:weight=thin",
+    "echoes": [
+      "ECHO: \"Thin\"",
+      "ECHO: { position : [0.2176, -0.1408], size : [30.4434, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [31.2704, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:weight=extralight",
+    "echoes": [
+      "ECHO: \"ExtraLight\"",
+      "ECHO: { position : [0.2176, -0.1408], size : [30.7587, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [31.5823, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:weight=ultralight",
+    "echoes": [
+      "ECHO: \"ExtraLight\"",
+      "ECHO: { position : [0.2176, -0.1408], size : [30.7587, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [31.5823, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:weight=light",
+    "echoes": [
+      "ECHO: \"Light\"",
+      "ECHO: { position : [0.2048, -0.1408], size : [31.2349, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [32.0503, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:weight=book",
+    "echoes": [
+      "ECHO: \"Regular\"",
+      "ECHO: { position : [0.192, -0.1408], size : [32.0462, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [32.8504, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:weight=regular",
+    "echoes": [
+      "ECHO: \"Regular\"",
+      "ECHO: { position : [0.192, -0.1408], size : [32.0462, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [32.8504, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:weight=normal",
+    "echoes": [
+      "ECHO: \"Regular\"",
+      "ECHO: { position : [0.192, -0.1408], size : [32.0462, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [32.8504, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:weight=medium",
+    "echoes": [
+      "ECHO: \"Medium\"",
+      "ECHO: { position : [0.1088, -0.1408], size : [32.3752, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [33.0107, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:weight=demibold",
+    "echoes": [
+      "ECHO: \"SemiBold\"",
+      "ECHO: { position : [0.0768, -0.1408], size : [32.5185, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [33.0761, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:weight=semibold",
+    "echoes": [
+      "ECHO: \"SemiBold\"",
+      "ECHO: { position : [0.0768, -0.1408], size : [32.5185, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [33.0761, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:weight=bold",
+    "echoes": [
+      "ECHO: \"Bold\"",
+      "ECHO: { position : [0.0448, -0.1408], size : [32.6488, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [33.1348, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:weight=extrabold",
+    "echoes": [
+      "ECHO: \"ExtraBold\"",
+      "ECHO: { position : [0.0064, -0.1408], size : [32.7948, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [33.2097, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:weight=ultrabold",
+    "echoes": [
+      "ECHO: \"ExtraBold\"",
+      "ECHO: { position : [0.0064, -0.1408], size : [32.7948, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [33.2097, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:weight=black",
+    "echoes": [
+      "ECHO: \"Black\"",
+      "ECHO: { position : [-0.032, -0.1408], size : [32.9472, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [33.2777, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:weight=heavy",
+    "echoes": [
+      "ECHO: \"Black\"",
+      "ECHO: { position : [-0.032, -0.1408], size : [32.9472, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [33.2777, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:weight=0",
+    "echoes": [
+      "ECHO: \"Thin\"",
+      "ECHO: { position : [0.2176, -0.1408], size : [30.4434, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [31.2704, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:weight=20",
+    "echoes": [
+      "ECHO: \"Thin\"",
+      "ECHO: { position : [0.2176, -0.1408], size : [30.4434, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [31.2704, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:weight=40",
+    "echoes": [
+      "ECHO: \"ExtraLight\"",
+      "ECHO: { position : [0.2176, -0.1408], size : [30.7587, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [31.5823, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:weight=50",
+    "echoes": [
+      "ECHO: \"Light\"",
+      "ECHO: { position : [0.2048, -0.1408], size : [31.2349, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [32.0503, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:weight=55",
+    "echoes": [
+      "ECHO: \"Light\"",
+      "ECHO: { position : [0.2048, -0.1408], size : [31.2349, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [32.0503, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:weight=75",
+    "echoes": [
+      "ECHO: \"Regular\"",
+      "ECHO: { position : [0.192, -0.1408], size : [32.0462, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [32.8504, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:weight=80",
+    "echoes": [
+      "ECHO: \"Regular\"",
+      "ECHO: { position : [0.192, -0.1408], size : [32.0462, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [32.8504, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:weight=90",
+    "echoes": [
+      "ECHO: \"Regular\"",
+      "ECHO: { position : [0.192, -0.1408], size : [32.0462, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [32.8504, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:weight=100",
+    "echoes": [
+      "ECHO: \"Medium\"",
+      "ECHO: { position : [0.1088, -0.1408], size : [32.3752, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [33.0107, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:weight=140",
+    "echoes": [
+      "ECHO: \"Medium\"",
+      "ECHO: { position : [0.1088, -0.1408], size : [32.3752, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [33.0107, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:weight=180",
+    "echoes": [
+      "ECHO: \"SemiBold\"",
+      "ECHO: { position : [0.0768, -0.1408], size : [32.5185, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [33.0761, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:weight=200",
+    "echoes": [
+      "ECHO: \"Bold\"",
+      "ECHO: { position : [0.0448, -0.1408], size : [32.6488, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [33.1348, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:weight=205",
+    "echoes": [
+      "ECHO: \"ExtraBold\"",
+      "ECHO: { position : [0.0064, -0.1408], size : [32.7948, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [33.2097, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:weight=210",
+    "echoes": [
+      "ECHO: \"Black\"",
+      "ECHO: { position : [-0.032, -0.1408], size : [32.9472, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [33.2777, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:weight=220",
+    "echoes": [
+      "ECHO: \"Black\"",
+      "ECHO: { position : [-0.032, -0.1408], size : [32.9472, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [33.2777, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:width=ultracondensed",
+    "echoes": [
+      "ECHO: \"Condensed Regular\"",
+      "ECHO: { position : [0.288, -0.1408], size : [27.8041, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [28.7341, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:width=extracondensed",
+    "echoes": [
+      "ECHO: \"Condensed Regular\"",
+      "ECHO: { position : [0.288, -0.1408], size : [27.8041, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [28.7341, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:width=condensed",
+    "echoes": [
+      "ECHO: \"Condensed Regular\"",
+      "ECHO: { position : [0.288, -0.1408], size : [27.8041, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [28.7341, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:width=semicondensed",
+    "echoes": [
+      "ECHO: \"Condensed Regular\"",
+      "ECHO: { position : [0.288, -0.1408], size : [27.8041, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [28.7341, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:width=normal",
+    "echoes": [
+      "ECHO: \"Regular\"",
+      "ECHO: { position : [0.192, -0.1408], size : [32.0462, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [32.8504, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:width=semiexpanded",
+    "echoes": [
+      "ECHO: \"Regular\"",
+      "ECHO: { position : [0.192, -0.1408], size : [32.0462, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [32.8504, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:width=expanded",
+    "echoes": [
+      "ECHO: \"Regular\"",
+      "ECHO: { position : [0.192, -0.1408], size : [32.0462, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [32.8504, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:width=extraexpanded",
+    "echoes": [
+      "ECHO: \"Regular\"",
+      "ECHO: { position : [0.192, -0.1408], size : [32.0462, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [32.8504, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:width=ultraexpanded",
+    "echoes": [
+      "ECHO: \"Regular\"",
+      "ECHO: { position : [0.192, -0.1408], size : [32.0462, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [32.8504, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:width=50",
+    "echoes": [
+      "ECHO: \"Condensed Regular\"",
+      "ECHO: { position : [0.288, -0.1408], size : [27.8041, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [28.7341, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:width=62.5",
+    "echoes": [
+      "ECHO: \"Condensed Regular\"",
+      "ECHO: { position : [0.288, -0.1408], size : [27.8041, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [28.7341, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:width=75",
+    "echoes": [
+      "ECHO: \"Condensed Regular\"",
+      "ECHO: { position : [0.288, -0.1408], size : [27.8041, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [28.7341, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:width=87.5",
+    "echoes": [
+      "ECHO: \"Regular\"",
+      "ECHO: { position : [0.192, -0.1408], size : [32.0462, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [32.8504, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:width=100",
+    "echoes": [
+      "ECHO: \"Regular\"",
+      "ECHO: { position : [0.192, -0.1408], size : [32.0462, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [32.8504, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:width=112.5",
+    "echoes": [
+      "ECHO: \"Regular\"",
+      "ECHO: { position : [0.192, -0.1408], size : [32.0462, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [32.8504, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:width=200",
+    "echoes": [
+      "ECHO: \"Regular\"",
+      "ECHO: { position : [0.192, -0.1408], size : [32.0462, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [32.8504, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:weight=light:width=condensed",
+    "echoes": [
+      "ECHO: \"Condensed Light\"",
+      "ECHO: { position : [0.3072, -0.1472], size : [26.9034, 10.0224], ascent : 9.8752, descent : -0.1472, offset : [0, 0], advance : [27.927, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:weight=semibold:width=condensed",
+    "echoes": [
+      "ECHO: \"Condensed SemiBold\"",
+      "ECHO: { position : [0.1792, -0.1408], size : [28.1167, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [28.82, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:weight=black:width=condensed",
+    "echoes": [
+      "ECHO: \"Condensed Black\"",
+      "ECHO: { position : [0.064, -0.1408], size : [28.705, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [29.1613, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:style=Bold:width=condensed",
+    "echoes": [
+      "ECHO: \"Bold\"",
+      "ECHO: { position : [0.0448, -0.1408], size : [32.6488, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [33.1348, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:style=Condensed Light:weight=black",
+    "echoes": [
+      "ECHO: \"Condensed Light\"",
+      "ECHO: { position : [0.3072, -0.1472], size : [26.9034, 10.0224], ascent : 9.8752, descent : -0.1472, offset : [0, 0], advance : [27.927, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:style=Missing:weight=thin",
+    "echoes": [
+      "ECHO: \"Thin\"",
+      "ECHO: { position : [0.2176, -0.1408], size : [30.4434, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [31.2704, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:light",
+    "echoes": [
+      "ECHO: \"Light\"",
+      "ECHO: { position : [0.2048, -0.1408], size : [31.2349, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [32.0503, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:bold:condensed",
+    "echoes": [
+      "ECHO: \"Condensed Bold\"",
+      "ECHO: { position : [0.1472, -0.1408], size : [28.2082, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [28.8467, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:condensed",
+    "echoes": [
+      "ECHO: \"Condensed Regular\"",
+      "ECHO: { position : [0.288, -0.1408], size : [27.8041, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [28.7341, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:style=Thin,Black:weight=bold",
+    "echoes": [
+      "ECHO: \"Thin\"",
+      "ECHO: { position : [0.2176, -0.1408], size : [30.4434, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [31.2704, 0] }"
+    ]
+  },
+  {
+    "font": "Roboto:weight=light:slant=italic",
+    "echoes": [
+      "ECHO: \"Light\"",
+      "ECHO: { position : [0.2048, -0.1408], size : [31.2349, 10.016], ascent : 9.8752, descent : -0.1408, offset : [0, 0], advance : [32.0503, 0] }"
+    ]
+  }
+]

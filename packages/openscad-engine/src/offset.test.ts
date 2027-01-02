@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { buildGeometry, evaluateScad } from "./index.js";
+import { buildGeometry, evaluateScad, meshVolume } from "./index.js";
 import { regionArea } from "./regions.js";
 import reference from "./offset.native.json" with { type: "json" };
 
@@ -24,4 +24,18 @@ test("unites expanded convex islands when their offsets overlap", async () => {
   if (region?.dimension !== 2) throw new Error("Expected an offset region");
   expect(region.contours).toHaveLength(1);
   expect(regionArea(region.contours[0]!)).toBe(15);
+});
+
+test("bounds rounded offset work along a concave curved boundary", async () => {
+  const { scene } = await evaluateScad(`
+    $fn=100;
+    linear_extrude(1) offset(r=2) difference() {
+      circle(10);
+      translate([8,0]) circle(6);
+    }
+  `);
+  const mesh = await buildGeometry(scene, { maxOperations: 350_000 });
+  if (mesh?.dimension !== 3) throw new Error("Expected an extruded crescent");
+  // Recorded native OpenSCAD 2027.01.01 OFF volume.
+  expect(meshVolume(mesh)).toBeCloseTo(391.2568175310181, 6);
 });

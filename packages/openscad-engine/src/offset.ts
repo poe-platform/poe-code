@@ -43,9 +43,14 @@ export function* offsetRegion(region: Region, distance: number, round: boolean, 
       if (!length || !priorLength) continue;
       const next: Vec2 = [(b[0] - a[0]) / length, (b[1] - a[1]) / length], prior: Vec2 = [(a[0] - previous[0]) / priorLength, (a[1] - previous[1]) / priorLength];
       const normal: Vec2 = [next[1] * radius, -next[0] * radius];
-      if (!convex) yield* append([[a[0] + normal[0], a[1] + normal[1]], [b[0] + normal[0], b[1] + normal[1]], [b[0] - normal[0], b[1] - normal[1]], [a[0] - normal[0], a[1] - normal[1]]]);
+      // The original region already supplies the other half of the band.
+      // Keeping just the affected side avoids arranging overlapping interiors.
+      if (!convex) yield* append(distance > 0
+        ? [[a[0] + normal[0], a[1] + normal[1]], [b[0] + normal[0], b[1] + normal[1]], b, a]
+        : [a, b, [b[0] - normal[0], b[1] - normal[1]], [a[0] - normal[0], a[1] - normal[1]]]);
       if (round) {
         const angle = Math.atan2(prior[0] * next[1] - prior[1] * next[0], prior[0] * next[0] + prior[1] * next[1]) * 180 / Math.PI;
+        if (angle * distance < 0) continue;
         const first: Vec2 = [prior[1] * distance, -prior[0] * distance];
         budget.allocate(Math.ceil(Math.abs(angle) * count / 360) + 2, 0);
         const arc: Vec2[] = [a];

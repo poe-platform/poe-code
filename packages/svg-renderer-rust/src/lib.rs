@@ -15,7 +15,7 @@ pub mod color;
 /// Conservative path bounds. Curves include a 0.02-unit flattening margin;
 /// straight paths retain exact bounds. No image or font storage is allocated.
 pub fn path_bounds(source: &str, remaining: &mut usize) -> Result<[f64; 4], &'static str> {
-    let paths = path::parse(source, 0.01, remaining)?;
+    let paths = path::parse(source, 0.01, remaining, false)?;
     let mut bounds = [
         f64::INFINITY,
         f64::INFINITY,

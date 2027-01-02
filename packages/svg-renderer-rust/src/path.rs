@@ -7,9 +7,17 @@ pub(super) struct Subpath {
     // Exact endpoint directions for open caps; zero uses the flattened chord.
     pub tangents: [(f64, f64); 2],
 }
+#[derive(Default)]
 struct Reader<'a> {
     source: &'a [u8],
     at: usize,
+    render_precision: bool,
+    open: bool,
+    current: (f64, f64),
+    start: (f64, f64),
+    control: (f64, f64),
+    previous: u8,
+    command: u8,
 }
 impl Reader<'_> {
     fn space(&mut self) {
@@ -31,34 +39,97 @@ impl Reader<'_> {
         if matches!(self.source.get(self.at), Some(b'+' | b'-')) {
             self.at += 1;
         }
+        let integer_start = self.at;
         while self.source.get(self.at).is_some_and(u8::is_ascii_digit) {
             self.at += 1;
         }
+        let integer_end = self.at;
+        let mut fraction = self.at..self.at;
         if self.source.get(self.at) == Some(&b'.') {
             self.at += 1;
+            fraction.start = self.at;
             while self.source.get(self.at).is_some_and(u8::is_ascii_digit) {
                 self.at += 1;
             }
+            fraction.end = self.at;
         }
+        let mut exponent = self.at..self.at;
+        let mut negative_exponent = false;
         if matches!(self.source.get(self.at), Some(b'e' | b'E')) {
             self.at += 1;
+            negative_exponent = self.source.get(self.at) == Some(&b'-');
             if matches!(self.source.get(self.at), Some(b'+' | b'-')) {
                 self.at += 1;
             }
+            exponent.start = self.at;
             while self.source.get(self.at).is_some_and(u8::is_ascii_digit) {
                 self.at += 1;
             }
+            exponent.end = self.at;
         }
-        std::str::from_utf8(&self.source[start..self.at])
+        let value = std::str::from_utf8(&self.source[start..self.at])
             .ok()
             .and_then(|s| s.parse::<f64>().ok())
-            .filter(|n| n.is_finite() && n.abs() < 1e12)
-            .ok_or("invalid SVG path number")
+            .ok_or("invalid SVG path number")?;
+        if !value.is_finite() || value.abs() >= 1e12 {
+            return Err(if self.render_precision {
+                "SVG path numeric range exceeded"
+            } else {
+                "invalid SVG path number"
+            });
+        }
+        if !self.render_precision {
+            return Ok(value);
+        }
+        // SVG literal numbers use float digit accumulation before path arithmetic.
+        // Keep the existing f64 numeric admission above: a range failure must not
+        // become a recoverable malformed-path prefix.
+        if fraction.start > integer_end && fraction.is_empty() {
+            return Err("invalid SVG path number");
+        }
+        let mut integer = 0_f32;
+        let mut multiplier = 1_f32;
+        for digit in self.source[integer_start..integer_end].iter().rev() {
+            integer += multiplier * f32::from(digit - b'0');
+            multiplier *= 10.;
+        }
+        let mut decimal = 0_f32;
+        let mut weight = 1_f32;
+        for digit in &self.source[fraction] {
+            weight *= 0.1;
+            decimal += f32::from(digit - b'0') * weight;
+        }
+        let mut value = (integer + decimal) * if self.source[start] == b'-' { -1. } else { 1. };
+        let mut power = 0_f32;
+        for digit in &self.source[exponent] {
+            power = power * 10. + f32::from(digit - b'0');
+        }
+        if negative_exponent {
+            power = -power;
+        }
+        if power > f32::MAX_10_EXP as f32 {
+            return Err("invalid SVG path number");
+        }
+        if power != 0. {
+            value *= 10_f64.powf(f64::from(power)) as f32;
+        }
+        if !value.is_finite() {
+            return Err("invalid SVG path number");
+        }
+        if f64::from(value).abs() >= 1e12 {
+            return Err("SVG path numeric range exceeded");
+        }
+        Ok(f64::from(value))
     }
     fn point(&mut self, relative: bool, current: (f64, f64)) -> Result<(f64, f64), &'static str> {
         let x = self.number()?;
         let y = self.number()?;
-        Ok(if relative {
+        Ok(if relative && self.render_precision {
+            (
+                f64::from(x as f32 + current.0 as f32),
+                f64::from(y as f32 + current.1 as f32),
+            )
+        } else if relative {
             (x + current.0, y + current.1)
         } else {
             (x, y)
@@ -72,6 +143,117 @@ impl Reader<'_> {
         };
         self.at += 1;
         Ok(flag)
+    }
+    fn next_segment(&mut self) -> Result<Option<Segment>, &'static str> {
+        let Some(next) = self.peek() else {
+            return Ok(None);
+        };
+        if next.is_ascii_alphabetic() {
+            self.command = next;
+            self.at += 1;
+        }
+        let kind = self.command.to_ascii_uppercase();
+        let relative = self.command.is_ascii_lowercase();
+        if !self.open && kind != b'M' {
+            return Err("SVG path must begin with moveto");
+        }
+        let from = self.current;
+        let segment = match kind {
+            b'M' => {
+                self.current = self.point(relative, self.current)?;
+                self.start = self.current;
+                self.open = true;
+                self.command = if relative { b'l' } else { b'L' };
+                Segment::Move(self.current)
+            }
+            b'L' => {
+                self.current = self.point(relative, self.current)?;
+                Segment::Line([from, self.current])
+            }
+            b'H' => {
+                let x = self.number()?;
+                self.current.0 = if relative && self.render_precision {
+                    f64::from(self.current.0 as f32 + x as f32)
+                } else if relative {
+                    self.current.0 + x
+                } else {
+                    x
+                };
+                Segment::Line([from, self.current])
+            }
+            b'V' => {
+                let y = self.number()?;
+                self.current.1 = if relative && self.render_precision {
+                    f64::from(self.current.1 as f32 + y as f32)
+                } else if relative {
+                    self.current.1 + y
+                } else {
+                    y
+                };
+                Segment::Line([from, self.current])
+            }
+            b'C' | b'S' => {
+                let a = if kind == b'C' {
+                    self.point(relative, self.current)?
+                } else if self.previous == b'C' || self.previous == b'S' {
+                    if self.render_precision {
+                        (
+                            f64::from(2. * self.current.0 as f32 - self.control.0 as f32),
+                            f64::from(2. * self.current.1 as f32 - self.control.1 as f32),
+                        )
+                    } else {
+                        (
+                            2. * self.current.0 - self.control.0,
+                            2. * self.current.1 - self.control.1,
+                        )
+                    }
+                } else {
+                    self.current
+                };
+                let b = self.point(relative, self.current)?;
+                self.current = self.point(relative, self.current)?;
+                self.control = b;
+                Segment::Cubic([from, a, b, self.current])
+            }
+            b'Q' | b'T' => {
+                let q = if kind == b'Q' {
+                    self.point(relative, self.current)?
+                } else if self.previous == b'Q' || self.previous == b'T' {
+                    if self.render_precision {
+                        (
+                            f64::from(2. * self.current.0 as f32 - self.control.0 as f32),
+                            f64::from(2. * self.current.1 as f32 - self.control.1 as f32),
+                        )
+                    } else {
+                        (
+                            2. * self.current.0 - self.control.0,
+                            2. * self.current.1 - self.control.1,
+                        )
+                    }
+                } else {
+                    self.current
+                };
+                self.current = self.point(relative, self.current)?;
+                self.control = q;
+                Segment::Quadratic([from, q, self.current])
+            }
+            b'A' => {
+                let radii = (self.number()?, self.number()?);
+                let rotation = self.number()?;
+                let flags = [self.flag()?, self.flag()?];
+                self.current = self.point(relative, self.current)?;
+                Segment::Arc([from, self.current], radii, rotation, flags)
+            }
+            b'Z' => {
+                self.current = self.start;
+                self.open = false;
+                self.command = b' ';
+                Segment::Close
+            }
+            _ => return Err("invalid SVG path command"),
+        };
+        self.previous = kind;
+        Ok(Some(segment))
     }
 }
 fn push(
@@ -242,89 +424,10 @@ pub fn visit(
         .ok_or("SVG path operation limit exceeded")?;
     let mut reader = Reader {
         source: source.as_bytes(),
-        at: 0,
+        ..Reader::default()
     };
-    let mut open = false;
-    let mut current = (0., 0.);
-    let mut start = current;
-    let mut control = current;
-    let mut previous = b' ';
-    let mut command = b' ';
-    while let Some(next) = reader.peek() {
-        if next.is_ascii_alphabetic() {
-            command = next;
-            reader.at += 1;
-        }
-        let kind = command.to_ascii_uppercase();
-        let relative = command.is_ascii_lowercase();
-        if !open && kind != b'M' {
-            return Err("SVG path must begin with moveto");
-        }
-        let from = current;
-        let segment = match kind {
-            b'M' => {
-                current = reader.point(relative, current)?;
-                start = current;
-                open = true;
-                command = if relative { b'l' } else { b'L' };
-                Segment::Move(current)
-            }
-            b'L' => {
-                current = reader.point(relative, current)?;
-                Segment::Line([from, current])
-            }
-            b'H' => {
-                let x = reader.number()?;
-                current.0 = if relative { current.0 + x } else { x };
-                Segment::Line([from, current])
-            }
-            b'V' => {
-                let y = reader.number()?;
-                current.1 = if relative { current.1 + y } else { y };
-                Segment::Line([from, current])
-            }
-            b'C' | b'S' => {
-                let a = if kind == b'C' {
-                    reader.point(relative, current)?
-                } else if previous == b'C' || previous == b'S' {
-                    (2. * current.0 - control.0, 2. * current.1 - control.1)
-                } else {
-                    current
-                };
-                let b = reader.point(relative, current)?;
-                current = reader.point(relative, current)?;
-                control = b;
-                Segment::Cubic([from, a, b, current])
-            }
-            b'Q' | b'T' => {
-                let q = if kind == b'Q' {
-                    reader.point(relative, current)?
-                } else if previous == b'Q' || previous == b'T' {
-                    (2. * current.0 - control.0, 2. * current.1 - control.1)
-                } else {
-                    current
-                };
-                current = reader.point(relative, current)?;
-                control = q;
-                Segment::Quadratic([from, q, current])
-            }
-            b'A' => {
-                let radii = (reader.number()?, reader.number()?);
-                let rotation = reader.number()?;
-                let flags = [reader.flag()?, reader.flag()?];
-                current = reader.point(relative, current)?;
-                Segment::Arc([from, current], radii, rotation, flags)
-            }
-            b'Z' => {
-                current = start;
-                open = false;
-                command = b' ';
-                Segment::Close
-            }
-            _ => return Err("invalid SVG path command"),
-        };
+    while let Some(segment) = reader.next_segment()? {
         emit(segment, work)?;
-        previous = kind;
     }
     Ok(())
 }
@@ -333,10 +436,33 @@ pub(super) fn parse(
     source: &str,
     tolerance: f64,
     work: &mut usize,
+    render_precision: bool,
 ) -> Result<Vec<Subpath>, &'static str> {
+    // The extra literal-render pass accumulates float values from the same
+    // token spans. Pay for it before scanning or allocating path points.
+    let scans = source
+        .len()
+        .checked_mul(if render_precision { 2 } else { 1 })
+        .ok_or("SVG path operation limit exceeded")?;
+    *work = work
+        .checked_sub(scans)
+        .ok_or("SVG path operation limit exceeded")?;
+    let mut reader = Reader {
+        source: source.as_bytes(),
+        render_precision,
+        ..Reader::default()
+    };
     let mut paths = Vec::new();
     let mut path = Subpath::default();
-    visit(source, work, |segment, work| {
+    loop {
+        let segment = match reader.next_segment() {
+            Ok(Some(segment)) => segment,
+            Ok(None) => break,
+            // SVG paints the completed prefix before a malformed literal number.
+            // Numeric-range and operation-limit errors are never swallowed.
+            Err("invalid SVG path number") if render_precision => break,
+            Err(error) => return Err(error),
+        };
         let directions = match segment {
             Segment::Move(point) => {
                 if !path.points.is_empty() {
@@ -406,8 +532,7 @@ pub(super) fn parse(
             }
             path.tangents[1] = directions[1];
         }
-        Ok(())
-    })?;
+    }
     if !path.points.is_empty() {
         paths.push(path);
     }
@@ -610,7 +735,7 @@ mod tests {
             ("M0 0C0 5 5 5 5 0L10 0", [(0., 1.), (1., 0.)]),
             ("M0 0A0 5 0 0 1 10 0", [(1., 0.), (1., 0.)]),
         ] {
-            let paths = parse(source, 0.02, &mut 10_000).unwrap();
+            let paths = parse(source, 0.02, &mut 10_000, false).unwrap();
             assert!(!paths[0].closed);
             for (actual, expected) in paths[0].tangents.into_iter().zip(expected) {
                 let expected: (f64, f64) = expected;
@@ -628,6 +753,7 @@ mod tests {
             "M0 0L0 0M1 1Q1 1 1 1M5 0A5 5 0 0 1 -5 0Z",
             0.02,
             &mut 10_000,
+            false,
         )
         .unwrap();
         assert_eq!(paths.len(), 3);
@@ -644,17 +770,17 @@ mod tests {
         // retaining tangents. No extra subdivision is needed to orient caps.
         let required = circle.len() + 37;
         for budget in [0, circle.len(), required - 1] {
-            assert!(parse(circle, 0.02, &mut { budget }).is_err());
+            assert!(parse(circle, 0.02, &mut { budget }, false).is_err());
         }
         let mut remaining = required;
-        let paths = parse(circle, 0.02, &mut remaining).unwrap();
+        let paths = parse(circle, 0.02, &mut remaining, false).unwrap();
         assert_eq!(remaining, 0);
         assert_eq!(paths[0].points.len(), 37);
         let cubic = "M5 0C5 7 -5 7 -5 0C-5 -7 5 -7 5 0";
         let mut remaining = 10_000;
-        parse(cubic, 0.02, &mut remaining).unwrap();
+        parse(cubic, 0.02, &mut remaining, false).unwrap();
         let required = 10_000 - remaining;
-        assert!(parse(cubic, 0.02, &mut { required - 1 }).is_err());
-        assert!(parse(cubic, 0.02, &mut { required }).is_ok());
+        assert!(parse(cubic, 0.02, &mut { required - 1 }, false).is_err());
+        assert!(parse(cubic, 0.02, &mut { required }, false).is_ok());
     }
 }

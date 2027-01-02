@@ -2275,7 +2275,7 @@ fn shape(e: &Element, work: &mut usize) -> Result<Vec<crate::path::Subpath>, &'s
     let n = |name, default| attribute(e, name, default);
     let name = e.name.rsplit(':').next().unwrap_or(&e.name);
     let (points, closed) = match name {
-        "path" => return crate::path::parse(e.attribute("d").unwrap_or(""), 0.02, work),
+        "path" => return crate::path::parse(e.attribute("d").unwrap_or(""), 0.02, work, true),
         "rect" => {
             let (x, y, w, h) = (n("x", 0.), n("y", 0.), n("width", 0.), n("height", 0.));
             if w <= 0. || h <= 0. {
@@ -2297,7 +2297,7 @@ fn shape(e: &Element, work: &mut usize) -> Result<Vec<crate::path::Subpath>, &'s
                     y + ry,
                     x + rx
                 );
-                return crate::path::parse(&d, 0.02, work);
+                return crate::path::parse(&d, 0.02, work, false);
             }
             (vec![(x, y), (x + w, y), (x + w, y + h), (x, y + h)], true)
         }

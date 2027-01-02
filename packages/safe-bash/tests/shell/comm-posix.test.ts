@@ -31,7 +31,8 @@ IFS= read -ru3 next; printf '%s|%s|<%s>\\n' "$rc" "$?" "$next"`);
 
 for (const [operands, output, status] of [
   ["- empty", "one\ntwo\n", 0],
-  ["- -", "one\n\ttwo\n", 1],
+  // GNU coreutils 9.12 closes shared stdin once; older releases returned EBADF.
+  ["- -", "one\n\ttwo\n", 0],
 ] as const) {
   test(`comm ${operands} consumes stdin normally`, async context => {
     const fs = createMemoryFuseFileSystem();

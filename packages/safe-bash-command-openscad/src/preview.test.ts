@@ -186,3 +186,12 @@ test("accepts a separated native preview value after the source filename", async
   expect(result.exitCode, result.stderr).toBe(0);
   expect(new TextDecoder().decode(await readFuseFile(result.fs, "/out.html"))).toContain('"thrownTogether":false');
 });
+
+
+test.each([{ views: [] }, { views: ["axes"] }])("accepts native crosshairs without changing exported images: $views", async ({ views }) => {
+  const source = "translate([10,0,0])cube(2);", args = ["model.scad", "-o", "out.png", "-o", "out.html", "--imgsize=32,24"];
+  const regular = await run([...args, `--view=${views.length ? views.join(",") : "none"}`], source);
+  const crosshairs = await run([...args, `--view=${[...views, "crosshairs"].join(",")}`], source);
+  expect(crosshairs.exitCode, crosshairs.stderr).toBe(0);
+  for (const format of ["png", "html"]) expect(await readFuseFile(crosshairs.fs, `/out.${format}`)).toEqual(await readFuseFile(regular.fs, `/out.${format}`));
+});

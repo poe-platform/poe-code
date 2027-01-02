@@ -60,6 +60,7 @@ exports retain their model colors. Omitting a scheme selects Cornfield for both 
 `--render` draws planar outer boundaries and holes using the selected color
 scheme in both PNG and HTML. Preview images retain their shaded faces.
 Use `--view=edges`, or the SDK's `edges: true`, to show visible mesh edges.
+`--view=crosshairs` is accepted but leaves exported images unchanged, as in native OpenSCAD.
 Preview mode shows facet boundaries; `--render` also shows the independent
 engine's triangulation, which can differ from native OpenSCAD's triangle layout.
 Use `--view=axes`, or the SDK's `axes: true`, to show world coordinate axes and

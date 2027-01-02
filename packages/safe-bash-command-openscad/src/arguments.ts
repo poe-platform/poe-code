@@ -193,7 +193,8 @@ export function parseArguments(args: readonly string[]): Arguments {
       result.projection = projection === "o" || projection === "orthographic" ? "orthographic" : "perspective";
     } else if (!end && name === "--view") {
       const views = value().split(",").filter(Boolean);
-      for (const view of views) if (!["edges", "axes", "scales", "none"].includes(view)) throw new Error(`unsupported view '${view}'`);
+      // Native accepts crosshairs here, but does not draw them in image exports.
+      for (const view of views) if (!["edges", "axes", "scales", "crosshairs", "none"].includes(view)) throw new Error(`unsupported view '${view}'`);
       result.edges = views.includes("edges");
       result.axes = views.includes("axes");
       result.scales = views.includes("scales");

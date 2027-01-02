@@ -798,8 +798,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       throw new TypeError("Invalid module evaluation stack.");
     for (const entry of records) {
       fields(entry, ["id", "source", "scope", "dependencies", "waitingOn", "started", "linked", "async", "completed"],
-        ["namespace", "execution", "failure", "cycleRoot", "dfsIndex", "dfsAncestor", "dependencyIndex", "group", "type", "json", "registration", "loaded"]);
+        ["rejectionOwner", "namespace", "execution", "failure", "cycleRoot", "dfsIndex", "dfsAncestor", "dependencyIndex", "group", "type", "json", "registration", "loaded"]);
       if (entry.loaded !== undefined && entry.loaded !== true) throw new TypeError("Invalid module loading state.");
+      if (entry.rejectionOwner !== undefined) reference(entry.rejectionOwner, ["object", "guest-object"]);
       if (entry.registration !== undefined) {
         integer(entry.registration);
         if (entry.loaded || entry.started || entry.linked || entry.completed || entry.namespace !== undefined || entry.execution !== undefined ||
@@ -1008,7 +1009,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if (node.proxy !== null) reference(node.proxy, ["guest-proxy"]);
     state(node.state);
   } else if (node.kind === "thenable-state") {
-    fields(node, ["kind", "source", "owner", "completed"], ["settlement", "queued", "call", "order", "importGroup", "resolutionTarget", "resolution"]);
+    fields(node, ["kind", "source", "owner", "completed"], ["rejectionOwner", "settlement", "queued", "call", "order", "importGroup", "resolutionTarget", "resolution"]);
+    if (node.rejectionOwner !== undefined) reference(node.rejectionOwner, ["object", "guest-object"]);
     if (node.resolutionTarget !== undefined) reference(node.resolutionTarget, ["pending-promise", "guest-promise", "promise-reaction"]);
     if (node.call !== undefined) {
       if (node.queued!==undefined) throw new TypeError("Invalid active thenable invocation.");
@@ -1165,8 +1167,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       throw new TypeError("Invalid promise resolver action.");
     state(node.state);
   } else if (node.kind === "pending-promise" || node.kind === "promise-reaction") {
-    fields(node, node.kind === "pending-promise" ? ["kind", "reactions", "state"] : ["kind", "source", "onFulfilled", "onRejected", "reactions", "state"], node.kind === "pending-promise" ? ["handled", "imported", "hostCall", "atomicWait", "adoption", "thenable", "resolution", "producers", "generatorOwner", "cancellationOwned", "asyncOwner", "importGroup"] : ["handled", "capability", "aggregate", "producers", "iterator", "cancellationOwned", "queuedOrder", "importGroup", "call", "settlement"]);
+    fields(node, node.kind === "pending-promise" ? ["kind", "reactions", "state"] : ["kind", "source", "onFulfilled", "onRejected", "reactions", "state"], node.kind === "pending-promise" ? ["rejectionOwner", "handled", "imported", "hostCall", "atomicWait", "adoption", "thenable", "resolution", "producers", "generatorOwner", "cancellationOwned", "asyncOwner", "importGroup"] : ["rejectionOwner", "handled", "capability", "aggregate", "producers", "iterator", "cancellationOwned", "queuedOrder", "importGroup", "call", "settlement"]);
     if (node.importGroup !== undefined) reference(node.importGroup, ["object", "guest-object"]);
+    if (node.rejectionOwner !== undefined) reference(node.rejectionOwner, ["object", "guest-object"]);
     if (node.handled !== undefined && node.handled !== true) throw new TypeError("Invalid promise observation state.");
     if (Object.hasOwn(node, "cancellationOwned") && node.cancellationOwned !== true)
       throw new TypeError("Invalid Promise cancellation ownership.");
@@ -1473,8 +1476,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     state(node.state);
   } else if (node.kind === "guest-promise") {
-    fields(node, ["kind", "status", "value", "state"], ["reactions", "producers", "generatorOwner", "asyncOwner", "hostCallId", "handled", "cancellationOwned", "importGroup"]);
+    fields(node, ["kind", "status", "value", "state"], ["rejectionOwner", "reactions", "producers", "generatorOwner", "asyncOwner", "hostCallId", "handled", "cancellationOwned", "importGroup"]);
     if (node.importGroup !== undefined) reference(node.importGroup, ["object", "guest-object"]);
+    if (node.rejectionOwner !== undefined) reference(node.rejectionOwner, ["object", "guest-object"]);
     if (Object.hasOwn(node, "cancellationOwned") && node.cancellationOwned !== true)
       throw new TypeError("Invalid Promise cancellation ownership.");
     if (Object.hasOwn(node, "reactions")) {

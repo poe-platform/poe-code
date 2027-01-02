@@ -22,7 +22,7 @@ import { promiseCancellationOwners } from "../interp/cancel.js";
 import { activeFunctionRealmPrototypes, intrinsicRealmContexts } from "../interp/function-realm.js";
 import { prepareLegacyBlockFunctions, prepareLegacyEvalFunctions } from "../interp/legacy-block-functions.js";
 import { createExecutionRoot, createEntryPointAwait } from "../parse/execution-root.js";
-import { observeSandboxPromise } from "../interp/promise-tracker.js";
+import { observeSandboxPromise, promiseRejectionOwners } from "../interp/promise-tracker.js";
 import { hostCallInvocations } from "../interp/host-call-state.js";
 import { isFatalHostError, HostCallResumabilityError, UnresolvedReplayCapabilityError, type HostCallJournal } from "../interp/host-call.js";
 import { createWeakReferenceState, weakReferenceStates } from "../interp/weak-reference.js";
@@ -658,14 +658,20 @@ export function restore(
           if (pending===undefined) return [];
           const then=bridge.state.invocation?.call.callee ?? bridge.state.queued!.then;
           if (!isSandboxClosure(then)) throw new TypeError("Invalid thenable invocation.");
-          return [{order:pending.order,run:()=>queueMicrotask(()=>withJob(()=>importGroupContext.run(pending.importGroup,
-            ()=>enqueueThenableInvocation(then,bridge,{budget,signal:state.signal,context:{stack:[],thisValue:undefined,compilation:state.compilation}}))))}];
+          return [{order:pending.order,run:()=>queueMicrotask(()=>withJob(()=>{
+            const enqueue = () => importGroupContext.run(pending.importGroup,
+              ()=>enqueueThenableInvocation(then,bridge,{budget,signal:state.signal,context:{stack:[],thisValue:undefined,compilation:state.compilation}}));
+            if (state.resources?.promiseTracker === undefined) enqueue();
+            else state.resources.promiseTracker.withOperation(bridge.state.rejectionOwner, enqueue);
+          }))}];
         });
         for (const record of reactions) jobs.push({order: record.queuedOrder ?? Infinity, run: () => {
           const handler = isSandboxClosure(record.onRejected) ? asyncFunctionHandlers.get(record.onRejected) : undefined;
           if (handler !== undefined && handler.generation === handler.driver.generation) bindAsyncFunctionSignal(handler.driver, state.signal, budget, undefined, record.source);
-          attachPendingPromiseReaction(record.source, record.capability, record.onFulfilled, record.onRejected, budget,
+          const attach = () => attachPendingPromiseReaction(record.source, record.capability, record.onFulfilled, record.onRejected, budget,
             {stack: [], thisValue: undefined, compilation: state.compilation}, record.reactionCapability, record.iterator, record.call, record.settlement);
+          if (state.resources?.promiseTracker === undefined) attach();
+          else state.resources.promiseTracker.withOperation(promiseRejectionOwners.get(record.capability.promise), attach);
           if (record.aggregate !== undefined) linkPromiseAggregateProducer(record.capability.promise, record.aggregate);
         }});
         jobs.sort((left, right) => left.order - right.order);
@@ -963,6 +969,7 @@ function restoreThenableBridge(value: SerializedSnapshotValue, state: RestoreSta
       if (!isSandboxPromise(target)) throw new TypeError("Invalid thenable resolution target.");
       bridge.state.resolutionTarget = target;
     }
+    bridge.state.rejectionOwner = serialized.rejectionOwner === undefined ? undefined : deserializeValue(serialized.rejectionOwner, state) as object;
     Object.assign(bridge.state, {source, owner, settlement: serialized.settlement === undefined ? undefined : {
       state: serialized.settlement.state, value: deserializeValue(serialized.settlement.value, state)
     }});
@@ -1357,6 +1364,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
       ...(record.type === "json" ? {json: deserializeValue(record.json!, state)} : {}), scope: state.guestScopes.get((record.scope as SerializedReferenceValue).id)!,
       ...(record.namespace === undefined ? {} : {namespace: deserializeValue(record.namespace, state)}),
       ...(record.execution === undefined ? {} : {execution: deserializeValue(record.execution, state)}),
+      ...(record.rejectionOwner === undefined ? {} : {rejectionOwner: deserializeValue(record.rejectionOwner, state)}),
       ...(record.failure === undefined ? {} : {failure: {reason: deserializeValue(record.failure.reason, state)}}),
       dependencies: record.dependencies.map(([request, dependency]) => [request,
         "id" in dependency ? dependency : {namespace: deserializeValue(dependency.namespace, state)}])}));
@@ -2417,6 +2425,8 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
     } else value = serialized.kind === "guest-array" ? []
       : Object.create(serialized.kind === "guest-object" && serialized.nullPrototype === false ? Object.prototype : null) as Record<string, RuntimeSnapshotValue>;
     state.heapValueById.set(id, value);
+    if ((serialized.kind === "pending-promise" || serialized.kind === "promise-reaction" || serialized.kind === "guest-promise") && serialized.rejectionOwner !== undefined)
+      promiseRejectionOwners.set(value as SandboxPromise, deserializeValue(serialized.rejectionOwner, state) as object);
     if ((serialized.kind === "pending-promise" || serialized.kind === "promise-reaction" || serialized.kind === "guest-promise") && serialized.importGroup !== undefined)
       promiseImportGroups.set(value as SandboxPromise, deserializeValue(serialized.importGroup, state) as SandboxObject);
     if (serialized.kind === "iterator-helper") {

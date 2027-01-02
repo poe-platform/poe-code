@@ -4,6 +4,7 @@ import {pendingPromiseRejectors} from "./promise.js";
 import type { SandboxClosure, SandboxObject, SandboxPromise, SandboxValue } from "./values.js";
 
 export type ThenableContinuation = {
+  rejectionOwner?: object;
   source: SandboxValue;
   owner: SandboxPromise | undefined;
   resolutionTarget?: SandboxPromise;

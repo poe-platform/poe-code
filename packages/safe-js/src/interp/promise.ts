@@ -22,8 +22,8 @@ import { createIntrinsicObject, getSandboxDataProperty, getSandboxPropertyDescri
 import { coerceThrownValue, createSubsetErrorValue, createThrowCompletion, isCapturedException, isSourceReferenceError } from "./exceptions.js";
 import { acquireSandboxIterator, closeIterator, getSandboxIterator, readIteratorResult, type IteratorAcquisition, type IteratorSnapshot, type SandboxIterator } from "./iteration.js";
 import { retainValues, runResources } from "./resources.js";
-import { captureJobAttribution, captureJobContext, runPromiseJob, SandboxJobQueue } from "./jobs.js";
-import { assertPromiseExecutionAllowed, observeSandboxPromise, trackSandboxPromise, unrepresentedPromiseContinuations, withFatalPromiseCleanup } from "./promise-tracker.js";
+import { getJobAttribution, captureJobAttribution, captureJobContext, runPromiseJob, SandboxJobQueue } from "./jobs.js";
+import { activePromiseTracker, assertPromiseExecutionAllowed, observeSandboxPromise, trackSandboxPromise, unrepresentedPromiseContinuations, withFatalPromiseCleanup } from "./promise-tracker.js";
 import { promiseResolvingFunctions, promiseResolverActions } from "./promise-resolvers.js";
 import { promiseContinuations, promiseReactionResults, linkPromiseAggregateProducer } from "./promise-continuations.js";
 import { promiseFinallyHandlers, type PromiseFinallyHandler, promiseCapabilityExecutors, type PromiseCapabilityExecutorState } from "./promise-continuations.js";
@@ -1227,6 +1227,12 @@ export function enqueueThenableInvocation(
   bridge: ReturnType<typeof createThenableBridge>,
   options: {budget?: Budget; context?: SandboxCallContext; signal?:AbortSignal}
 ): void {
+  const resources = runResources.getStore() ?? options.context?.execution?.resources;
+  if (bridge.state.invocation === undefined && bridge.state.queued === undefined) {
+    const tracker = resources?.promiseTracker ?? activePromiseTracker.getStore();
+    const owner = () => tracker === undefined ? undefined : getJobAttribution(tracker);
+    bridge.state.rejectionOwner = options.context?.execution?.withJob === undefined ? owner() : options.context.execution.withJob(owner);
+  }
   bridge.state.invocationPending = true;
   if (bridge.state.invocation === undefined)
     bridge.state.queued = {then, order: nextReactionOrder++, importGroup: importGroupContext.getStore()};
@@ -1245,11 +1251,11 @@ export function enqueueThenableInvocation(
       if(isFatalSandboxError(reason) || isFatalHostError(reason))throw reason;
       bridge.invocation.rejected(createThrowCompletion(error,budget,options.context?.stack ?? []).value);
       return {value:undefined};
-    } finally {delete bridge.state.invocation;}
+    } finally {delete bridge.state.invocation;delete bridge.state.rejectionOwner;}
   };
-  const resources = runResources.getStore() ?? options.context?.execution?.resources;
   const enqueue = () => options.context?.execution?.jobs?.run(invoke) ?? runPromiseJob(invoke);
-  const job = resources === undefined ? enqueue() : runResources.run(resources, enqueue);
+  const schedule = () => resources === undefined ? enqueue() : runResources.run(resources, enqueue);
+  const job = options.context?.execution?.withJob === undefined ? schedule() : options.context.execution.withJob(schedule);
   // Resolving a thenable does not end its job. A fatal failure in the rest of
   // that job must still interrupt the run even after its promise has settled.
   if (bridge.state.owner !== undefined) {

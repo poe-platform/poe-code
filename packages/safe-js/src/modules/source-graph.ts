@@ -11,13 +11,13 @@ import {createModuleNamespace, moduleNamespaceBindings, moduleNamespaceScopes} f
 import {setSandboxPrototype} from "../interp/object-model.js";
 import type {SandboxObject, SandboxValue, SandboxPromise} from "../interp/values.js";
 import {awaitWithSignal} from "../interp/cancel.js";
-import {SandboxJobQueue, captureJobContext, suspendJob} from "../interp/jobs.js";
+import {SandboxJobQueue, captureJobContext, getJobAttribution, suspendJob} from "../interp/jobs.js";
 import {runResources} from "../interp/resources.js";
 import {SnapshotNotReadyError} from "../snapshot/not-ready.js";
 import {invokeBuiltinClosure} from "../interp/builtin-call.js";
 import {coerceThrownValue} from "../interp/exceptions.js";
 import {pendingPromiseRejectors} from "../interp/promise.js";
-import {activePromiseTracker, assertPromiseExecutionAllowed} from "../interp/promise-tracker.js";
+import {promiseRejectionOwners, activePromiseTracker, assertPromiseExecutionAllowed} from "../interp/promise-tracker.js";
 import {isFatalHostError} from "../interp/host-call.js";
 import {Budget, isFatalSandboxError, SandboxError} from "../interp/budget.js";
 import {attachSourceLoader, resolveModuleNamespace, type SourceImportCapability, type ModuleEnvironment} from "./registry.js";
@@ -44,6 +44,7 @@ type RecordEntry = {
   linked?: Promise<void>;
   evaluation?: Promise<void>;
   execution?: SandboxPromise;
+  rejectionOwner?: object;
   group?: SandboxObject;
   waitingOn?: RecordEntry[];
   traversal?: Promise<void>;
@@ -105,7 +106,7 @@ export type SourceModuleGraphSnapshot<T = unknown> = {
   records: Array<{
     id: string; source: string; scope: T; namespace?: T; type?: SourceModule["type"]; json?: T;
     dependencies: Array<[string | SourceRequest, {id: string} | {namespace: T}]>;
-    execution?: T; waitingOn: string[]; started: boolean; linked: boolean;
+    execution?: T; rejectionOwner?: T; waitingOn: string[]; started: boolean; linked: boolean;
     async: boolean; completed: boolean; failure?: {reason: T}; cycleRoot?: string; dfsIndex?: number;
     dependencyIndex?: number; dfsAncestor?: number; group?: number; registration?: number; loaded?: true;
   }>;
@@ -245,6 +246,7 @@ export class SourceModuleGraph {
             isRecord(dependency) ? {id: dependency.id} : {namespace: dependency}];
         }),
         ...(record.execution === undefined ? {} : {execution: record.execution}),
+        ...(record.rejectionOwner === undefined || record.completed ? {} : {rejectionOwner: record.rejectionOwner}),
         waitingOn: (record.waitingOn ?? []).map(dependency => dependency.id),
         started: record.dfsIndex !== undefined, linked: record.linked !== undefined, async: record.async === true, completed: record.completed === true,
         ...(record.failure === undefined ? {} : {failure: record.failure}),
@@ -277,6 +279,7 @@ export class SourceModuleGraph {
         record.loaded = saved.loaded ?? (saved.linked ? true : undefined);
         record.namespace = saved.namespace as SandboxObject | undefined;
         record.execution = saved.execution as SandboxPromise | undefined;
+        record.rejectionOwner = saved.rejectionOwner as object | undefined;
         record.group = saved.group === undefined ? undefined : groups[saved.group];
         record.async = saved.async;
         record.completed = saved.completed;
@@ -346,6 +349,7 @@ export class SourceModuleGraph {
   resume(): void {
     if (!this.restored) return;
     this.restored = false;
+    const tracker = this.options.resources?.promiseTracker ?? activePromiseTracker.getStore();
     const settlements = new Map<RecordEntry, {resolve(): void; reject(reason: unknown): void}>();
     const ordered = [...this.records.values()].filter(record => record.traversal !== undefined)
       .sort((left, right) => left.dfsIndex! - right.dfsIndex!);
@@ -358,9 +362,10 @@ export class SourceModuleGraph {
         if (record.failure === undefined) settlement.resolve();
         else settlement.reject(record.failure.reason);
       } else {
-        importGroupContext.run(record.group, () => {
+        const resume = () => importGroupContext.run(record.group, () => {
+          const withJob = captureJobContext();
           void Promise.all((record.waitingOn ?? []).map(dependency => dependency.evaluation)).then(() =>
-            this.jobs.run(() => this.execute(record, "evaluate"))).then(() => {
+            withJob(() => this.jobs.run(() => this.execute(record, "evaluate")))).then(() => {
             record.completed = true;
             record.execution = undefined;
             settlement.resolve();
@@ -373,17 +378,25 @@ export class SourceModuleGraph {
             settlement.reject(reason);
           });
         });
+        if (tracker === undefined) resume();
+        else tracker.withOperation(record.rejectionOwner, resume);
       }
     }
     // The saved traversal owns the cycle stack, even when it belongs to a lazy
     // module. Queue it before imports can schedule another depth-first walk.
     const active = this.evaluationStack[0];
-    if (active !== undefined) importGroupContext.run(active.group, () => {void this.evaluate(active).catch(() => undefined);});
+    if (active !== undefined) {
+      const resume = () => importGroupContext.run(active.group, () => {void this.evaluate(active).catch(() => undefined);});
+      if (tracker === undefined) resume();
+      else tracker.withOperation(active.rejectionOwner, resume);
+    }
     const imports = [...this.importContinuations];
     this.importContinuations.clear();
     for (const entry of imports) {
       const {capability} = entry;
-      void importGroupContext.run(entry.group, () => this.import(entry.specifier, entry.referrer, capability, entry.attributes)).then(
+      const resume = () => importGroupContext.run(entry.group, () => this.import(entry.specifier, entry.referrer, capability, entry.attributes));
+      const pending = tracker === undefined ? resume() : tracker.withOperation(promiseRejectionOwners.get(capability.promise), resume);
+      void pending.then(
         namespace => this.jobs.run(() => invokeBuiltinClosure(capability.resolve, [namespace], this.options.budget!, undefined, undefined)),
         reason => {
           if (isFatalSandboxError(reason) || isFatalHostError(reason)) throw reason;
@@ -1028,6 +1041,8 @@ export class SourceModuleGraph {
     if (record.traversal !== undefined) return record.traversal;
     const withJob = captureJobContext();
     record.group = importGroupContext.getStore();
+    const tracker = this.options.resources?.promiseTracker ?? activePromiseTracker.getStore();
+    record.rejectionOwner ??= tracker === undefined ? undefined : getJobAttribution(tracker);
     let fulfilled!: () => void;
     let rejected!: (reason: unknown) => void;
     record.evaluation = new Promise<void>((resolve,reject) => {fulfilled=resolve;rejected=reject;});

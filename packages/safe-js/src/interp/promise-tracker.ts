@@ -11,12 +11,14 @@ import { runResources } from "./resources.js";
 import type { SandboxCallContext, SandboxPromise, SandboxValue } from "./values.js";
 
 type TrackedPromise = {
-  owner?: object;
   observed: boolean;
   promise: SandboxPromise;
   rejectionReason?: SandboxValue;
   rejected: boolean;
 };
+
+// Saved promises and queued jobs share the token whose lifetime the realm owns.
+export const promiseRejectionOwners = new WeakMap<SandboxPromise, object>();
 
 export const unrepresentedPromiseContinuations = new WeakSet<SandboxPromise>();
 
@@ -31,8 +33,7 @@ export class SandboxPromiseRejectionTracker {
     return this.fatalRejection;
   }
 
-  startOperation(): object {
-    const owner = {};
+  startOperation(owner: object = Object.create(null)): object {
     this.activeOperations.add(owner);
     return owner;
   }
@@ -88,11 +89,12 @@ export class SandboxPromiseRejectionTracker {
     }
 
     const record: TrackedPromise = existing ?? {
-      owner: getJobAttribution(this),
       observed: false,
       promise,
       rejected: false
     };
+    const owner = getJobAttribution(this);
+    if (existing === undefined && owner !== undefined) promiseRejectionOwners.set(promise, owner);
     this.records.add(record);
     this.recordsByPromise.set(promise, record);
 
@@ -144,10 +146,11 @@ export class SandboxPromiseRejectionTracker {
     if (this.fatalRejection !== undefined) throw this.fatalRejection;
 
     for (const record of this.records) {
+      const recordOwner = promiseRejectionOwners.get(record.promise);
       if (
         record.rejected && !record.observed && !observedSandboxPromises.has(record.promise) &&
-        (owner === undefined || record.owner === undefined || record.owner === owner ||
-          !this.activeOperations.has(record.owner))
+        (owner === undefined || recordOwner === undefined || recordOwner === owner ||
+          !this.activeOperations.has(recordOwner))
       ) {
         return {
           reason: record.rejectionReason,

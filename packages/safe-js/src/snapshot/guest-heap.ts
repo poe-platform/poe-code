@@ -71,7 +71,7 @@ import { isSandboxClosure, isSandboxRegex, getSandboxRegexPattern, isSandboxMap,
 import { importedPromiseOrigins, promiseStates } from "../interp/promise-state.js";
 import { promiseResolvingFunctions, promiseResolverActions } from "../interp/promise-resolvers.js";
 import { promiseContinuations, promiseReactionResults, promiseProducers, promiseAdoptions, promiseAdoptionBridges, promiseAdoptionResolvers } from "../interp/promise-continuations.js";
-import { observedSandboxPromises, unrepresentedPromiseContinuations } from "../interp/promise-tracker.js";
+import { promiseRejectionOwners, observedSandboxPromises, unrepresentedPromiseContinuations } from "../interp/promise-tracker.js";
 import { thenableStates, thenableResolvers, thenableContinuations } from "../interp/promise-continuations.js";
 import { SnapshotNotReadyError } from "./not-ready.js";
 import { promiseFinallyHandlers, promiseCapabilityExecutors } from "../interp/promise-continuations.js";
@@ -138,7 +138,7 @@ export type GuestHeapNode<T> =
   | {kind: "async-cleanup"; resources: T | AsyncResourceData<T>[]; capability: {promise: T; resolve: T; reject: T}; phase: "running" | "waiting" | "done"; failed: boolean; failure: T; needsAwait: boolean; hasAwaited: boolean; generation: number; current?: T; preparation?: T; frame?: T; checkpoint?: true}
   | {kind: "async-cleanup-handler"; cleanup: T; action: "fulfilled" | "rejected"; generation: number; state: GuestObjectState<T>}
   | { kind: "disposable-stack"; disposed: boolean; cleanup?: T; resources: T | Array<{method: T; receiver: T; args: T[]}>; state: GuestObjectState<T> }
-  | {kind: "thenable-state"; resolution?: T; call?:SavedCall<T>; order?:number; importGroup?:T; queued?: {then: T; order: number; importGroup?: T}; source: T; owner: T; resolutionTarget?: T; completed: boolean; settlement?: {state: "fulfilled" | "rejected"; value: T}}
+  | {kind: "thenable-state"; rejectionOwner?: T; resolution?: T; call?:SavedCall<T>; order?:number; importGroup?:T; queued?: {then: T; order: number; importGroup?: T}; source: T; owner: T; resolutionTarget?: T; completed: boolean; settlement?: {state: "fulfilled" | "rejected"; value: T}}
   | {kind: "thenable-resolver"; continuation: T; action: "fulfilled" | "rejected"; state: GuestObjectState<T>}
   | { kind: "construction-environment"; constructor: T; newTarget: T; prototype: T; thisValue: T; thisScope: T; initialized: boolean; fields?: {index: number; scope: T} }
   | { kind: "capability-executor"; resolve: T; reject: T; state: GuestObjectState<T> }
@@ -148,12 +148,12 @@ export type GuestHeapNode<T> =
   | { kind: "finally-handler"; action: "fulfilled" | "rejected"; handler:
       {kind: "callback"; callback: T; constructor: T; prototype: T} | {kind: "value"; value: T}; state: GuestObjectState<T> }
   | { kind: "guest-regex"; source: string; flags: string; pattern?: T; state: GuestObjectState<T> }
-  | { kind: "guest-promise"; importGroup?: T; cancellationOwned?: true; handled?: true; asyncOwner?: T; hostCallId?: string; status: "fulfilled" | "rejected"; value: T; reactions?: T[]; producers?: T[]; generatorOwner?: T; state: GuestObjectState<T> }
+  | { kind: "guest-promise"; rejectionOwner?: T; importGroup?: T; cancellationOwned?: true; handled?: true; asyncOwner?: T; hostCallId?: string; status: "fulfilled" | "rejected"; value: T; reactions?: T[]; producers?: T[]; generatorOwner?: T; state: GuestObjectState<T> }
   | { kind: "promise-resolver"; promise: T; action?: "fulfilled" | "rejected"; state: GuestObjectState<T> }
-  | { kind: "pending-promise"; importGroup?: T; handled?: true; asyncOwner?: T; cancellationOwned?: true; imported?: {callId: string; node: number}; hostCall?: {id: string; retainedFrom?: number; retainedRecovery?: true; output?: T; capability: T; args: T[]; nested?: Array<{source: string} & ({execution: T} | {queued: true} | {status: "rejected"; value: T})>; callbacks: Array<({status: "fulfilled" | "rejected"; value: T} | {pending: T}) & {callbackIds?: number[]}>}; atomicWait?: {view: T; index: number; remaining: number | null; order: number}; adoption?: T; thenable?: T; resolution?: T; reactions: T[]; producers?: T[]; generatorOwner?: T; state: GuestObjectState<T> }
+  | { kind: "pending-promise"; rejectionOwner?: T; importGroup?: T; handled?: true; asyncOwner?: T; cancellationOwned?: true; imported?: {callId: string; node: number}; hostCall?: {id: string; retainedFrom?: number; retainedRecovery?: true; output?: T; capability: T; args: T[]; nested?: Array<{source: string} & ({execution: T} | {queued: true} | {status: "rejected"; value: T})>; callbacks: Array<({status: "fulfilled" | "rejected"; value: T} | {pending: T}) & {callbackIds?: number[]}>}; atomicWait?: {view: T; index: number; remaining: number | null; order: number}; adoption?: T; thenable?: T; resolution?: T; reactions: T[]; producers?: T[]; generatorOwner?: T; state: GuestObjectState<T> }
   | { kind: "promise-adoption"; owner: T; source: T }
   | { kind: "adoption-resolver"; bridge: T; action: "fulfilled" | "rejected" }
-  | { kind: "promise-reaction"; importGroup?: T; handled?: true; queuedOrder?: number; cancellationOwned?: true; source: T; onFulfilled: T; onRejected: T; reactions: T[]; producers?: T[];
+  | { kind: "promise-reaction"; rejectionOwner?: T; importGroup?: T; handled?: true; queuedOrder?: number; cancellationOwned?: true; source: T; onFulfilled: T; onRejected: T; reactions: T[]; producers?: T[];
       iterator?: {done: boolean; close?: IteratorSnapshot<T>; lookup?: T}; call?: SavedCall<T>;
       settlement?: {status: "fulfilled" | "rejected"; value: T};
       aggregate?: T;
@@ -329,10 +329,11 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
       ...(graph.namespaces === undefined ? {} : {namespaces: graph.namespaces.map(([id, progress]) => [id, {...progress,
         bindings: progress.bindings.map(([name, binding]) => [name, "namespace" in binding ? {...binding, namespace: encode(binding.namespace)} : binding])
       }])}),
-      records: graph.records.map(({scope, namespace, execution, failure, dependencies, json, ...record}) => ({...record, scope: encode(scope),
+      records: graph.records.map(({scope, namespace, execution, rejectionOwner, failure, dependencies, json, ...record}) => ({...record, scope: encode(scope),
         ...(record.type === "json" ? {json: encode(json)} : {}),
         ...(namespace === undefined ? {} : {namespace: encode(namespace)}),
         ...(execution === undefined ? {} : {execution: encode(execution)}),
+        ...(rejectionOwner === undefined ? {} : {rejectionOwner: encode(rejectionOwner)}),
         ...(failure === undefined ? {} : {failure: {reason: encode(failure.reason)}}),
         dependencies: dependencies.map(([request, dependency]) => [request,
           "id" in dependency ? dependency : {namespace: encode(dependency.namespace)}])})),
@@ -502,7 +503,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
   if (thenable !== undefined) {
     if (thenable.resolution === undefined && thenable.invocation?.phase !== "checkpoint" && ((thenable.invocationPending && thenable.queued === undefined) || (!thenable.completed && thenable.settlement !== undefined)))
       throw new SnapshotNotReadyError("Cannot serialize an active thenable invocation or settlement.");
-    return {kind: "thenable-state", ...(thenable.resolution === undefined ? {} : {resolution: encode(thenable.resolution)}), ...(thenable.invocation === undefined ? {} : {call:mapSavedCall(thenable.invocation.call,encode),order:thenable.invocation.order,
+    return {kind: "thenable-state", ...(thenable.rejectionOwner === undefined ? {} : {rejectionOwner: encode(thenable.rejectionOwner)}), ...(thenable.resolution === undefined ? {} : {resolution: encode(thenable.resolution)}), ...(thenable.invocation === undefined ? {} : {call:mapSavedCall(thenable.invocation.call,encode),order:thenable.invocation.order,
       ...(thenable.invocation.importGroup === undefined ? {}:{importGroup:encode(thenable.invocation.importGroup)})}), ...(thenable.queued === undefined ? {} : {queued: {then: encode(thenable.queued.then), order: thenable.queued.order,
       ...(thenable.queued.importGroup === undefined ? {} : {importGroup: encode(thenable.queued.importGroup)})}}), source: encode(thenable.source), owner: encode(thenable.owner), completed: thenable.completed,
       ...(thenable.resolutionTarget === undefined ? {} : {resolutionTarget: encode(thenable.resolutionTarget)}),
@@ -540,7 +541,8 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
   if (isSandboxPromise(value)) {
     const generatorOwner = asyncGeneratorRequestOwners.get(value);
     const importGroup = promiseImportGroups.get(value);
-    const ownerState = {...(generatorOwner === undefined ? {} : {generatorOwner: encode(generatorOwner)}),
+    const rejectionOwner = promiseRejectionOwners.get(value);
+    const ownerState = {...(rejectionOwner === undefined ? {} : {rejectionOwner: encode(rejectionOwner)}), ...(generatorOwner === undefined ? {} : {generatorOwner: encode(generatorOwner)}),
       ...(importGroup === undefined ? {} : {importGroup: encode(importGroup)})};
     const observationState = observedSandboxPromises.has(value) ? {handled: true as const} : {};
     const cancellationState = hasPromiseCancellation(value) ? {cancellationOwned: true as const} : {};
@@ -619,6 +621,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
     }
     if (continuation?.kind === "reaction" && (continuation.phase === "waiting" || continuation.phase === "checkpoint"))
       return {kind: "promise-reaction", source: encode(continuation.source),
+        ...(rejectionOwner === undefined ? {} : {rejectionOwner: encode(rejectionOwner)}),
         ...(importGroup === undefined ? {} : {importGroup: encode(importGroup)}),
         ...(continuation.call === undefined ? {} : {call: mapSavedCall(continuation.call, encode)}),
         ...(continuation.settlement === undefined ? {} : {settlement: {status: continuation.settlement.status, value: encode(continuation.settlement.value)}}),

@@ -25,7 +25,7 @@ import { createBuiltinBindings } from "./interp/globals.js";
 import { getRealmGlobalObject } from "./interp/intrinsics.js";
 import { releaseObjectPrototype } from "./interp/object-model.js";
 import { interpret, Scope, type InterpreterResult } from "./interp/interpreter.js";
-import { attachExecutionControl, captureJobContext, SandboxJobQueue, runAsyncPrefix, suspendJob, type ExecutionControl } from "./interp/jobs.js";
+import { attachExecutionControl, captureJobContext, getJobAttribution, SandboxJobQueue, runAsyncPrefix, suspendJob, type ExecutionControl } from "./interp/jobs.js";
 import { withCancellationSignal, awaitSandboxValue, awaitWithSignal } from "./interp/cancel.js";
 import { enterRunningState } from "./interp/running-state.js";
 import { retainValues, runResources, type RunResources } from "./interp/resources.js";
@@ -224,6 +224,8 @@ class RealmState {
   sourceModuleHash?: string;
   restoration?: Promise<InterpreterResult | void>;
   active?: Promise<unknown>;
+  sourceRejectionOwner?: object;
+  readonly callbackRejectionOwners = new Map<object, {completion: SandboxPromise; work?: Promise<unknown>}>();
   execution?: SandboxPromise;
   entryPointArgs?: SandboxValue[];
   inputBindingNames?: string[];
@@ -422,6 +424,7 @@ class RealmState {
     if (this.entryPointArgs !== undefined) nativeRetainedArrayAppend(roots, this.entryPointArgs);
     if (this.inputBindingNames !== undefined) nativeRetainedArrayAppend(roots, this.inputBindingNames);
     for (const promise of this.tracker.snapshot()) nativeRetainedArrayAppend(roots, promise);
+    for (const {completion} of this.callbackRejectionOwners.values()) nativeRetainedArrayAppend(roots, completion);
     for (const closure of this.callbacks.values()) nativeRetainedArrayAppend(roots, closure);
     for (const pending of this.pendingCallbacks) nativeRetainedArrayAppend(roots, pending.closure);
     for (const reference of this.guestReferences.values()) nativeRetainedArrayAppend(roots, reference);
@@ -966,6 +969,7 @@ class RealmState {
             if (journal !== undefined && index !== undefined && isSandboxPromise(value)) {
               journal.callbacks.outcomes[index] = {pending: value};
               record.continuation = value;
+              if (rejectionOwner !== undefined) this.callbackRejectionOwners.set(rejectionOwner, {completion: value});
             }
             const settlement = awaitSandboxValue(value, this.controller.signal, this.budget, undefined, record.continuation !== undefined);
             void settlement.catch(() => undefined);
@@ -997,7 +1001,10 @@ class RealmState {
           hasReceiver ? [values[0], ...args] : args, hasReceiver, invokeGuest);
         if (restored !== undefined) {
           const outcome = journal.callbacks.outcomes[next!];
-          if (outcome !== undefined && "pending" in outcome) record.continuation = outcome.pending;
+          if (outcome !== undefined && "pending" in outcome) {
+            record.continuation = outcome.pending;
+            if (rejectionOwner !== undefined) this.callbackRejectionOwners.set(rejectionOwner, {completion: outcome.pending});
+          }
           record.prefixComplete = true;
           completeSynchronous?.();
         }
@@ -1036,6 +1043,7 @@ class RealmState {
       throw error;
     } finally {
       this.tracker.finishOperation(rejectionOwner);
+      if (rejectionOwner !== undefined) this.callbackRejectionOwners.delete(rejectionOwner);
       this.pendingCallbacks.delete(record);
       this.checkpoint();
       if (scheduled) this.reconcileWhenIdle();
@@ -1279,6 +1287,7 @@ class RealmState {
           ...(snapshot.pendingHostCalls === undefined ? {} : {pendingHostCalls: snapshot.pendingHostCalls as import("./snapshot/serialize.js").SerializedSnapshotValue}),
           ...(snapshot.execution === undefined ? {} : {execution: snapshot.execution as import("./snapshot/serialize.js").SerializedSnapshotValue}),
           ...(snapshot.entryPointArgs === undefined ? {} : {entryPointArgs: snapshot.entryPointArgs as import("./snapshot/serialize.js").SerializedSnapshotValue}),
+          ...(snapshot.rejectionOperations === undefined ? {} : {rejectionOperations: snapshot.rejectionOperations as import("./snapshot/serialize.js").SerializedSnapshotValue}),
           ...(snapshot.unobservedPromises === undefined ? {} : {unobservedPromises: snapshot.unobservedPromises as import("./snapshot/serialize.js").SerializedSnapshotValue}),
           ...(snapshot.queuedPromiseJobs === undefined ? {} : {queuedPromiseJobs: snapshot.queuedPromiseJobs as import("./snapshot/serialize.js").SerializedSnapshotValue}),
           ...(snapshot.moduleGraph === undefined ? {} : {moduleGraph: snapshot.moduleGraph as import("./snapshot/serialize.js").SerializedSnapshotValue})
@@ -1291,6 +1300,28 @@ class RealmState {
         moduleOptions: {hostInputIdentity: this.options.hostInputIdentity, nativePromises: this.bridge.inputPromises},
         modules: this.modules, globals: {sink: this.options.sink, random: this.random.next, clock: this.options.clock}
       }, this.lease.owner);
+      const operations = restored.currentScope.lookup("rejectionOperations");
+      const savedOperations = operations.found ? operations.value as {source?: object; callbacks: Array<[object, SandboxPromise]>} : undefined;
+      const isOwner = (value: unknown): value is object => typeof value === "object" && value !== null && Object.getPrototypeOf(value) === null && Reflect.ownKeys(value).length === 0;
+      if (savedOperations !== undefined && (savedOperations === null || typeof savedOperations !== "object" ||
+          savedOperations.source !== undefined && !isOwner(savedOperations.source) || !Array.isArray(savedOperations.callbacks) ||
+          !savedOperations.callbacks.every(entry => Array.isArray(entry) && entry.length === 2 && isOwner(entry[0]) && isSandboxPromise(entry[1]))))
+        throw new TypeError("Invalid saved Promise rejection operations.");
+      const rejectionOwner = this.tracker.startOperation(savedOperations?.source);
+      if (savedOperations?.source !== undefined) this.sourceRejectionOwner = rejectionOwner;
+      // A saved callback remains active even when its original host caller is gone.
+      for (const [owner, completion] of savedOperations?.callbacks ?? []) {
+        if (this.callbackRejectionOwners.has(owner) || owner === rejectionOwner) throw new TypeError("Duplicate saved Promise rejection operation.");
+        this.tracker.startOperation(owner);
+        const pending = completion.promise.then(() => this.checkUnhandledRejection(owner)).finally(() => {
+          this.tracker.finishOperation(owner);
+          this.callbackRejectionOwners.delete(owner);
+          this.checkpoint();
+        });
+        this.callbackRejectionOwners.set(owner, {completion, work: pending});
+        this.trackWork(pending);
+        void pending.catch(reason => this.poison(reason));
+      }
       const args = restored.currentScope.lookup("entryPointArgs");
       if (args.found) {
         if (!Array.isArray(args.value)) throw new TypeError("Invalid saved entry-point arguments.");
@@ -1362,7 +1393,7 @@ class RealmState {
         if (origin?.executionRoot === undefined) throw new TypeError("Missing saved realm execution root.");
         const reportUnhandledThrows = origin.executionRoot.script === true && this.options.classicScriptErrors === "report";
         this.execution = execution;
-        this.restoration = restored.activateAtomicWaits().then(async () => {
+        this.restoration = restored.activateAtomicWaits().then(() => this.tracker.withOperation(rejectionOwner, async () => {
           this.sourceGraph?.resume();
           const result = await interpret(origin.node, {
             scope: origin.scope, useScopeDirectly: true, budget: this.budget, compilation: this.compilation,
@@ -1375,25 +1406,28 @@ class RealmState {
           if (this.source === undefined && !result.ok && !(reportUnhandledThrows && result.error.code === "UNCAUGHT_EXCEPTION"))
             throw new Error(result.error.message);
           await this.queue.drain();
-          await this.checkUnhandledRejection();
+          await this.checkUnhandledRejection(rejectionOwner);
           if (this.source === undefined && this.execution === execution) this.execution = undefined;
           return result;
-        });
+        }));
       } else if (moduleEntry !== undefined) {
         this.evaluatingModule = true;
-        this.restoration = restored.activateAtomicWaits().then(async () => {
+        this.restoration = restored.activateAtomicWaits().then(() => this.tracker.withOperation(rejectionOwner, async () => {
           const result = await this.evaluateModule(moduleEntry.source, moduleEntry.id);
-          await this.checkUnhandledRejection();
+          await this.checkUnhandledRejection(rejectionOwner);
           return result;
-        }).finally(() => {this.evaluatingModule = false;});
+        })).finally(() => {this.evaluatingModule = false;});
       } else {
-        this.restoration = restored.activateAtomicWaits().then(async () => {
+        this.restoration = restored.activateAtomicWaits().then(() => this.tracker.withOperation(rejectionOwner, async () => {
           this.sourceGraph?.resume();
           await this.queue.drain();
-          await this.checkUnhandledRejection();
-        });
+          await this.checkUnhandledRejection(rejectionOwner);
+        }));
       }
-      this.restoration = this.restoration.catch(reason => {
+      this.restoration = this.restoration.finally(() => {
+        this.tracker.finishOperation(rejectionOwner);
+        if (this.sourceRejectionOwner === rejectionOwner) this.sourceRejectionOwner = undefined;
+      }).catch(reason => {
         throw this.controller.signal.aborted ? this.controller.signal.reason : reason;
       });
       this.trackWork(this.restoration);
@@ -1438,6 +1472,7 @@ class RealmState {
 
   private hasActiveCallbackWork(): boolean {
     const represented = new Set<Promise<unknown>>();
+    for (const {work} of this.callbackRejectionOwners.values()) if (work !== undefined) represented.add(work);
     for (const record of this.pendingCallbacks) {
       if (!record.prefixComplete || record.continuation === undefined) return true;
       if (record.promise !== undefined) represented.add(record.promise);
@@ -1560,6 +1595,9 @@ class RealmState {
       ...(this.inputBindingNames === undefined ? {} : {inputBindingNames: this.inputBindingNames}),
       ...(queuedPromiseJobs.length === 0 ? {} : {queuedPromiseJobs}),
       ...(unobservedPromises.length === 0 ? {} : {unobservedPromises}),
+      ...(this.sourceRejectionOwner === undefined && this.callbackRejectionOwners.size === 0 ? {} : {rejectionOperations: {
+        ...(this.sourceRejectionOwner === undefined ? {} : {source: this.sourceRejectionOwner}), callbacks: [...this.callbackRejectionOwners].map(([owner, {completion}]) => [owner, completion])
+      }}),
       ...(this.sourceGraph === undefined ? {} : {moduleGraph: this.sourceGraph.snapshot()}),
     };
   };
@@ -1662,6 +1700,7 @@ class RealmState {
     if (this.options.snapshot !== undefined && nestedFrame === undefined) {this.initialize(); await suspendJob(this.restoration!);}
     this.assertOpen();
     if (typeof source !== "string") throw new TypeError("Realm source must be a string.");
+    if (nestedFrame === undefined && this.nestedDepth === 0) this.sourceRejectionOwner = withJob(() => getJobAttribution(this.tracker));
     if (sourceType === "module") return await withJob(() => this.evaluateModule(source, filename));
     const savedDriver = nestedFrame?.execution === undefined ? undefined : asyncFunctionResultOwners.get(nestedFrame.execution);
     const savedOrigin = savedDriver?.generator === undefined ? undefined : getGeneratorOrigin(savedDriver.generator);
@@ -1821,6 +1860,7 @@ class RealmState {
     if (scheduled && (this.phase.getStore()?.active || [...this.pendingCallbacks].some(record => !record.prefixComplete)))
       throw new SandboxError("reentry");
     const rejectionOwner = scheduled ? this.tracker.startOperation() : undefined;
+    this.sourceRejectionOwner = rejectionOwner;
     const pending = Promise.resolve().then(() =>
       this.tracker.withOperation(rejectionOwner, () =>
         withSandboxPromiseRejectionTracker(this.tracker, () =>
@@ -1868,6 +1908,7 @@ class RealmState {
     } finally {
       this.tracker.finishOperation(rejectionOwner);
       if (this.active === pending) this.active = undefined;
+      if (this.sourceRejectionOwner === rejectionOwner) this.sourceRejectionOwner = undefined;
       if (scheduled || this.releaseReconciliation !== undefined) this.reconcileWhenIdle();
     }
   }

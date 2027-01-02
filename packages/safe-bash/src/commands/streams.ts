@@ -379,10 +379,11 @@ async function suffix(context: CommandContext, source: ByteSource, count: number
   const records: ByteSource = bytes ? source : (async function* () {
     for await (const line of lines(source, delimiter)) yield line.terminated ? concatenate([line.bytes, Uint8Array.of(delimiter)]) : line.bytes;
   })();
-  for await (const chunk of records) {
+  for await (let chunk of records) {
     if (++chunks % 64 === 0) await yieldTurn(context.signal);
     context.signal.throwIfAborted();
     if (bytes && !chunk.length) continue;
+    if (bytes && !omit && count > 0 && chunk.length > count) chunk = chunk.subarray(chunk.length - count);
     pending.push(new Uint8Array(chunk));
     size += chunk.length;
     if (bytes) {
@@ -1336,7 +1337,7 @@ async function executeWcSlow(context: Parameters<CommandDefinition["execute"]>[0
                 counts.m! += asciiEnd;
               }
               if (asciiEnd < chunk.length) {
-                for (let i = asciiEnd; i < chunk.length; i++) if (chunk[i] === 10) counts.l!++;
+                if (needsLines) for (let i = asciiEnd; i < chunk.length; i++) if (chunk[i] === 10) counts.l!++;
                 utf8!.write(asciiEnd === 0 ? chunk : chunk.subarray(asciiEnd));
               }
             }

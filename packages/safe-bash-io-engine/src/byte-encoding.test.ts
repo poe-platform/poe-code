@@ -151,3 +151,9 @@ test("hex output preserves leading zeros and byte ranges", () => {
   const bytes = Uint8Array.from({ length: 65538 }, (_, i) => i - 1);
   assert.equal(decodeBytes(bytes, "hex", 1, 65537), Buffer.from(bytes).toString("hex", 1, 65537));
 });
+
+test("hex input stops at incomplete pairs and reads each code unit's low byte", () => {
+  for (const text of ["aBcd0", "00ff!a", "1x23", "\u0141\u0131", "a".repeat(8192) + "zz"]) {
+    assert.deepEqual(encodeBytes(text, "hex"), new Uint8Array(Buffer.from(text, "hex")));
+  }
+});

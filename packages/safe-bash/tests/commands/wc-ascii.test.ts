@@ -16,3 +16,12 @@ for (const [text, words] of [["alpha\tbeta\né \u2003猫\nx", 5], ["éclair", 1]
     }
   });
 }
+
+test("wc -m counts split characters and newlines without requesting line totals", async () => {
+  const result = await run("wc", ["-m"], {
+    commands: streamCommands(),
+    stdin: (async function* () { yield Uint8Array.of(0xc3); yield Uint8Array.of(0xa9, 10, 10); })(),
+  });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout.trim(), "3");
+});

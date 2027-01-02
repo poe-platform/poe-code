@@ -98,6 +98,7 @@ export function getEnvironmentValue(env: Readonly<Record<string, string | undefi
 
 export function shellValueByteLength(value: ShellValue): number {
   if (typeof value !== "string") return record(value).bytes.byteLength;
+  if (!/[\u0080-\uffff]/.test(value)) return value.length;
   let bytes = 0;
   for (let i = 0; i < value.length; i++) {
     const code = value.charCodeAt(i);

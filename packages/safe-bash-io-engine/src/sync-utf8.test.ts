@@ -47,3 +47,11 @@ test("line ranges preserve empty lines, final delimiters and unterminated record
     }
   }
 });
+
+test("wc counts raw bytes independently of UTF-8 and enforces the sync limit", () => {
+  const input = new Uint8Array(65536).fill(255);
+  assert.equal(evalSyncWc(input, ["-c"], false), "65536\n");
+  assert.equal(evalSyncWc(input, ["-cm"], false), undefined);
+  assert.equal(evalSyncWc(new Uint8Array(65537), ["-c"], false), undefined);
+  assert.equal(evalSyncWc(new TextEncoder().encode("🌍雪\n"), ["-m"], false), "3\n");
+});

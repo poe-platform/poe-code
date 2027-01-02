@@ -51,3 +51,16 @@ for (const args of [["-n0", "--invalid"], ["-n0", "-c"], ["-c0", "-n"], ["-n0", 
     assert.notEqual(result.exitCode, 0);
   });
 }
+
+test("tail -c owns the suffix of a reused oversized input chunk", async () => {
+  const bytes = new Uint8Array(65536).fill(65);
+  async function* input() {
+    yield Uint8Array.of(66);
+    yield bytes;
+    bytes.fill(67);
+    yield Uint8Array.of(68);
+  }
+  const result = await run("tail", ["-c", "4"], { commands: streamCommands(), stdin: input() });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, "AAAD");
+});

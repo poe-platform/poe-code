@@ -31,6 +31,7 @@ export function equalBytes(left: Uint8Array, right: Uint8Array): boolean {
 }
 
 export function compareUtf8(left: string, right: string): number {
+  if (left === right) return 0;
   const a = encoder.encode(left);
   const b = encoder.encode(right);
   for (let index = 0; index < Math.min(a.length, b.length); index++) {
@@ -43,6 +44,13 @@ const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
 
 export function isByteEncoding(value: string): boolean {
   return ["utf8", "utf-8", "latin1", "binary", "ascii", "utf16le", "utf-16le", "ucs2", "ucs-2", "hex", "base64", "base64url"].includes(value.toLowerCase());
+}
+
+function hexDigit(code: number): number {
+  code &= 255;
+  if (code >= 48 && code <= 57) return code - 48;
+  code |= 32;
+  return code >= 97 && code <= 102 ? code - 87 : -1;
 }
 
 export function encodeBytes(value: string | ArrayLike<number> | ArrayBufferLike, encodingOrOffset?: string | number, length?: number): Uint8Array {
@@ -60,10 +68,9 @@ export function encodeBytes(value: string | ArrayLike<number> | ArrayBufferLike,
     return bytes;
   }
   if (encoding === "hex") {
-    const digits = "0123456789abcdef";
     const bytes: number[] = [];
     for (let i = 0; i + 1 < value.length; i += 2) {
-      const high = digits.indexOf(String.fromCharCode(value.charCodeAt(i) & 255).toLowerCase()), low = digits.indexOf(String.fromCharCode(value.charCodeAt(i + 1) & 255).toLowerCase());
+      const high = hexDigit(value.charCodeAt(i)), low = hexDigit(value.charCodeAt(i + 1));
       if (high < 0 || low < 0) break;
       bytes.push(high * 16 + low);
     }
@@ -110,7 +117,12 @@ export function byteLength(value: string | ArrayBufferLike | ArrayBufferView, en
 export function concatBytes(chunks: readonly Uint8Array[], length = chunks.reduce((size, chunk) => size + chunk.length, 0)): Uint8Array {
   const result = new Uint8Array(length);
   let offset = 0;
-  for (const chunk of chunks) { const count = Math.min(chunk.length, length - offset); if (count <= 0) continue; result.set(chunk.subarray(0, count), offset); offset += count; }
+  for (const chunk of chunks) {
+    const count = Math.min(chunk.length, length - offset);
+    if (count <= 0) continue;
+    result.set(count === chunk.length ? chunk : chunk.subarray(0, count), offset);
+    offset += count;
+  }
   return result;
 }
 

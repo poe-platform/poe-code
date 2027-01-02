@@ -1593,6 +1593,7 @@ export function evalSyncWc(
     flags.add("w");
     flags.add("c");
   }
+  const scanLines = flags.has("l") || flags.has("w") || flags.has("L");
   const selected = ["l", "w", "m", "c", "L"].filter(f => flags.has(f));
   if (hasFiles0From && operands.length === 0) return "";
   const names = operands.length > 0 ? operands : ["-"];
@@ -1644,7 +1645,7 @@ export function evalSyncWc(
     let maxL = 0;
     let columns = 0;
     let inWord = false;
-    for (let i = 0; i < buf.byteLength; i++) {
+    if (scanLines) for (let i = 0; i < buf.byteLength; i++) {
       const byte = buf[i]!;
       if (byte === 10) {
         l++;
@@ -1673,7 +1674,7 @@ export function evalSyncWc(
       m = c;
     } else if (flags.has("m")) {
       try {
-        m = Array.from(fatalSyncDecoder.decode(buf)).length;
+        for (const _ of fatalSyncDecoder.decode(buf)) m++;
       } catch {
         return undefined;
       }

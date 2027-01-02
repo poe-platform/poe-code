@@ -102,6 +102,7 @@ pub fn rasterize_glyph(
         work: 1_000_000_000,
         definitions: HashMap::new(),
         clips: Vec::new(),
+        pattern_depth: 0,
         pdf: None,
         image: Image {
             width: width as u32,
@@ -211,6 +212,7 @@ pub(crate) struct Paint {
     stroke_current: bool,
     viewport: [f64; 2],
     viewport_clips: Vec<[(f64, f64); 4]>,
+    object_bounds: Option<[f64; 4]>,
     pub(crate) even_odd: bool,
     matrix: Matrix,
 }
@@ -249,6 +251,7 @@ impl Default for Paint {
             stroke_current: false,
             viewport: [0.; 2],
             viewport_clips: Vec::new(),
+            object_bounds: None,
             even_odd: false,
             matrix: Matrix {
                 a: 4.0,
@@ -402,23 +405,48 @@ impl Paint {
             }
             let sx = width / v[2];
             let sy = height / v[3];
-            let scale = sx.min(sy);
-            let matrix = match e.attribute("preserveAspectRatio").map(str::trim) {
-                None | Some("xMidYMid" | "xMidYMid meet") => Matrix {
-                    a: scale,
-                    d: scale,
-                    e: (width - v[2] * scale) / 2.0 - v[0] * scale,
-                    f: (height - v[3] * scale) / 2.0 - v[1] * scale,
-                    ..Matrix::identity()
-                },
-                Some("none") => Matrix {
+            let aspect = e
+                .attribute("preserveAspectRatio")
+                .unwrap_or("xMidYMid meet");
+            let mut parts = aspect.split_whitespace();
+            let align = parts.next().unwrap_or("xMidYMid");
+            let mode = parts.next().unwrap_or("meet");
+            if parts.next().is_some() || !matches!(mode, "meet" | "slice") {
+                return Err("unsupported SVG preserveAspectRatio");
+            }
+            let matrix = if align == "none" {
+                Matrix {
                     a: sx,
                     d: sy,
                     e: -v[0] * sx,
                     f: -v[1] * sy,
                     ..Matrix::identity()
-                },
-                _ => return Err("unsupported SVG preserveAspectRatio"),
+                }
+            } else {
+                let (ax, ay) = match align {
+                    "xMinYMin" => (0., 0.),
+                    "xMidYMin" => (0.5, 0.),
+                    "xMaxYMin" => (1., 0.),
+                    "xMinYMid" => (0., 0.5),
+                    "xMidYMid" => (0.5, 0.5),
+                    "xMaxYMid" => (1., 0.5),
+                    "xMinYMax" => (0., 1.),
+                    "xMidYMax" => (0.5, 1.),
+                    "xMaxYMax" => (1., 1.),
+                    _ => return Err("unsupported SVG preserveAspectRatio"),
+                };
+                let scale = if mode == "slice" {
+                    sx.max(sy)
+                } else {
+                    sx.min(sy)
+                };
+                Matrix {
+                    a: scale,
+                    d: scale,
+                    e: (width - v[2] * scale) * ax - v[0] * scale,
+                    f: (height - v[3] * scale) * ay - v[1] * scale,
+                    ..Matrix::identity()
+                }
             };
             self.matrix = self.matrix.then(matrix);
             self.viewport = [v[2], v[3]];
@@ -481,6 +509,7 @@ impl Paint {
         out.blend = Blend::Normal;
         out.displayed = true;
         out.clip = None;
+        out.object_bounds = None;
         out.non_scaling_stroke = false;
         let mut attrs = e
             .attributes
@@ -652,11 +681,36 @@ fn glyph_edges(outline: &[Vec<Point>], matrix: Matrix) -> Vec<Edge> {
     }
     edges
 }
+#[derive(Clone)]
+pub(crate) struct Clip {
+    pub(crate) edges: Vec<Edge>,
+    pub(crate) even_odd: bool,
+}
+impl Clip {
+    fn contains(&self, px: f64, py: f64) -> bool {
+        let mut winding = 0;
+        for &(a, b) in &self.edges {
+            if a.1 != b.1
+                && py >= a.1.min(b.1)
+                && py < a.1.max(b.1)
+                && a.0 + (py - a.1) * (b.0 - a.0) / (b.1 - a.1) > px
+            {
+                winding += if b.1 > a.1 { 1 } else { -1 };
+            }
+        }
+        if self.even_odd {
+            winding % 2 != 0
+        } else {
+            winding != 0
+        }
+    }
+}
 struct Canvas<'a> {
     fonts: &'a [Font<'a>],
     work: usize,
     definitions: HashMap<String, &'a Element>,
-    clips: Vec<Vec<Edge>>,
+    clips: Vec<Clip>,
+    pattern_depth: usize,
     pdf: Option<crate::pdf::Document>,
     image: Image,
     glyphs: HashMap<(usize, u16), Outline>,
@@ -676,9 +730,10 @@ impl Canvas<'_> {
         &mut self,
         opacity: f64,
         blend: Blend,
+        isolate: bool,
         draw: impl FnOnce(&mut Self) -> Result<(), &'static str>,
     ) -> Result<(), &'static str> {
-        if opacity == 1.0 && blend == Blend::Normal {
+        if !isolate && opacity == 1.0 && blend == Blend::Normal {
             return draw(self);
         }
         if let Some(pdf) = &mut self.pdf {
@@ -716,21 +771,6 @@ impl Canvas<'_> {
         opacity: f64,
         blend: Blend,
     ) {
-        for clip in &self.clips {
-            let (px, py) = (x as f64 + 0.5, y as f64 + 0.5);
-            let mut winding = 0;
-            for &(a, b) in clip {
-                if a.1 == b.1 || py < a.1.min(b.1) || py >= a.1.max(b.1) {
-                    continue;
-                }
-                if a.0 + (py - a.1) * (b.0 - a.0) / (b.1 - a.1) > px {
-                    winding += if b.1 > a.1 { 1 } else { -1 };
-                }
-            }
-            if winding == 0 {
-                return;
-            }
-        }
         let alpha = coverage * opacity * f64::from(color[3]) / 255.0;
         if alpha <= 0.0 {
             return;
@@ -759,6 +799,287 @@ impl Canvas<'_> {
         }
         target[3] = (combined * 255.0).round().clamp(0.0, 255.0) as u8;
     }
+    fn pattern(
+        &mut self,
+        edges: &[Edge],
+        paint: &Paint,
+        definition: &Element,
+    ) -> Result<(), &'static str> {
+        if self.pattern_depth >= 32 {
+            return Err("SVG pattern recursion limit exceeded");
+        }
+        if definition.attribute("href").is_some() || definition.attribute("xlink:href").is_some() {
+            return Err("SVG pattern inheritance is not supported");
+        }
+        let inverse = paint.matrix.inverse()?;
+        let bounds = paint.object_bounds.unwrap_or_else(|| {
+            let mut bounds = [
+                f64::INFINITY,
+                f64::INFINITY,
+                f64::NEG_INFINITY,
+                f64::NEG_INFINITY,
+            ];
+            for &(a, b) in edges {
+                for (x, y) in [a, b].map(|(x, y)| inverse.point(x, y)) {
+                    bounds[0] = bounds[0].min(x);
+                    bounds[1] = bounds[1].min(y);
+                    bounds[2] = bounds[2].max(x);
+                    bounds[3] = bounds[3].max(y);
+                }
+            }
+            bounds
+        });
+        self.charge(edges.len())?;
+        let [bx, by, bw, bh] = [
+            bounds[0],
+            bounds[1],
+            bounds[2] - bounds[0],
+            bounds[3] - bounds[1],
+        ];
+        let units = definition
+            .attribute("patternUnits")
+            .unwrap_or("objectBoundingBox");
+        if !matches!(units, "objectBoundingBox" | "userSpaceOnUse") {
+            return Err("unsupported SVG pattern units");
+        }
+        if units == "objectBoundingBox" && (bw <= 0. || bh <= 0.) {
+            return Ok(());
+        }
+        let mut geometry = [0.; 4];
+        for (i, key) in ["x", "y", "width", "height"].into_iter().enumerate() {
+            let raw = definition.attribute(key).unwrap_or("0").trim();
+            let fraction = raw.strip_suffix('%');
+            let value = number(fraction.unwrap_or(raw)).ok_or("invalid SVG pattern geometry")?;
+            geometry[i] = if units == "objectBoundingBox" {
+                (if i < 2 { [bx, by][i] } else { 0. })
+                    + value * (if fraction.is_some() { 0.01 } else { 1. }) * [bw, bh][i % 2]
+            } else if fraction.is_some() {
+                value * 0.01 * paint.viewport[i % 2]
+            } else {
+                value
+            };
+        }
+        let [x, y, width, height] = geometry;
+        if !geometry.into_iter().all(f64::is_finite) || width < 0. || height < 0. {
+            return Err("invalid SVG pattern geometry");
+        }
+        if width == 0. || height == 0. {
+            return Ok(());
+        }
+        let matrix = paint.matrix.then(
+            definition
+                .attribute("patternTransform")
+                .map(transform)
+                .transpose()?
+                .unwrap_or_else(Matrix::identity),
+        );
+        let inverse = matrix.inverse()?;
+        let mut coverage = [
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+        ];
+        for &(a, b) in edges {
+            for (x, y) in [a, b] {
+                coverage[0] = coverage[0].min(x);
+                coverage[1] = coverage[1].min(y);
+                coverage[2] = coverage[2].max(x);
+                coverage[3] = coverage[3].max(y);
+            }
+        }
+        coverage[0] = coverage[0].max(0.);
+        coverage[1] = coverage[1].max(0.);
+        coverage[2] = coverage[2].min(self.image.width as f64);
+        coverage[3] = coverage[3].min(self.image.height as f64);
+        if coverage[2] <= coverage[0] || coverage[3] <= coverage[1] {
+            return Ok(());
+        }
+        let points = [
+            (coverage[0], coverage[1]),
+            (coverage[2], coverage[1]),
+            (coverage[2], coverage[3]),
+            (coverage[0], coverage[3]),
+        ]
+        .map(|(x, y)| inverse.point(x, y));
+        let left = ((points.iter().map(|p| p.0).fold(f64::INFINITY, f64::min) - x) / width).floor();
+        let top = ((points.iter().map(|p| p.1).fold(f64::INFINITY, f64::min) - y) / height).floor();
+        let right =
+            ((points.iter().map(|p| p.0).fold(f64::NEG_INFINITY, f64::max) - x) / width).ceil();
+        let bottom =
+            ((points.iter().map(|p| p.1).fold(f64::NEG_INFINITY, f64::max) - y) / height).ceil();
+        let count = (right - left) * (bottom - top);
+        if ![left, top, right, bottom, count]
+            .into_iter()
+            .all(f64::is_finite)
+            || count < 0.
+            || count > self.work as f64
+            || [left, top, right, bottom]
+                .into_iter()
+                .any(|v| v.abs() > 4_503_599_627_370_496.)
+        {
+            return Err("SVG pattern tile budget exceeded");
+        }
+        self.charge(count as usize)?;
+        let mut base = Paint {
+            matrix: Matrix::identity(),
+            export_scale: paint.export_scale,
+            viewport: paint.viewport,
+            ..Paint::default()
+        }
+        .apply(definition)?;
+        let has_view_box = definition.attribute("viewBox").is_some();
+        if has_view_box {
+            base.view_box(definition, width, height)?;
+        } else {
+            match definition
+                .attribute("patternContentUnits")
+                .unwrap_or("userSpaceOnUse")
+            {
+                "userSpaceOnUse" => {}
+                "objectBoundingBox" => {
+                    base.matrix = base.matrix.then(Matrix {
+                        a: bw,
+                        d: bh,
+                        ..Matrix::identity()
+                    });
+                    base.viewport = [1., 1.];
+                }
+                _ => return Err("unsupported SVG pattern content units"),
+            }
+        }
+        self.clips.push(Clip {
+            edges: edges.to_vec(),
+            even_odd: paint.even_odd,
+        });
+        self.pattern_depth += 1;
+        let result = self.layer(
+            paint.opacity * paint.fill_opacity,
+            paint.blend,
+            true,
+            |canvas| {
+                // Keep the existing device-coordinate buffer layout, but allocate
+                // one scratch surface for all siblings instead of one per tile.
+                let mut scratch = if canvas.pdf.is_none() {
+                    let pixels = canvas.image.rgba.len() / 4;
+                    canvas.charge(pixels)?;
+                    canvas.layer_pixels += pixels;
+                    if canvas.layer_pixels > 64 * 1024 * 1024 {
+                        return Err("SVG pattern layers exceed pixel budget");
+                    }
+                    vec![0; pixels * 4]
+                } else {
+                    Vec::new()
+                };
+                for row in top as i64..bottom as i64 {
+                    for column in left as i64..right as i64 {
+                        canvas.charge(1 + definition.children.len())?;
+                        let (tx, ty) = (x + column as f64 * width, y + row as f64 * height);
+                        let mut tile = base.clone();
+                        tile.matrix = matrix
+                            .then(Matrix {
+                                e: tx,
+                                f: ty,
+                                ..Matrix::identity()
+                            })
+                            .then(base.matrix);
+                        tile.viewport_clips = paint.viewport_clips.clone();
+                        let corners = [
+                            (tx, ty),
+                            (tx + width, ty),
+                            (tx + width, ty + height),
+                            (tx, ty + height),
+                        ]
+                        .map(|(x, y)| matrix.point(x, y));
+                        tile.viewport_clips.push(corners);
+                        // Tiles partition the source plane. Composite their fractional
+                        // edge coverage additively; source-over creates transparent seams.
+                        let region = if canvas.pdf.is_none() {
+                            let left = corners
+                                .iter()
+                                .map(|p| p.0)
+                                .fold(f64::INFINITY, f64::min)
+                                .clamp(coverage[0], coverage[2])
+                                .floor() as usize;
+                            let top = corners
+                                .iter()
+                                .map(|p| p.1)
+                                .fold(f64::INFINITY, f64::min)
+                                .clamp(coverage[1], coverage[3])
+                                .floor() as usize;
+                            let right = corners
+                                .iter()
+                                .map(|p| p.0)
+                                .fold(f64::NEG_INFINITY, f64::max)
+                                .clamp(coverage[0], coverage[2])
+                                .ceil() as usize;
+                            let bottom = corners
+                                .iter()
+                                .map(|p| p.1)
+                                .fold(f64::NEG_INFINITY, f64::max)
+                                .clamp(coverage[1], coverage[3])
+                                .ceil() as usize;
+                            if left >= right || top >= bottom {
+                                continue;
+                            }
+                            let pixels = (right - left) * (bottom - top);
+                            canvas.charge(pixels)?;
+                            canvas.layer_pixels += pixels;
+                            if canvas.layer_pixels > 64 * 1024 * 1024 {
+                                return Err("SVG pattern layers exceed pixel budget");
+                            }
+                            std::mem::swap(&mut canvas.image.rgba, &mut scratch);
+                            Some([left, top, right, bottom])
+                        } else {
+                            None
+                        };
+                        let result = (|| {
+                            for child in &definition.children {
+                                if let Node::Element(child) = child {
+                                    canvas.element(child, &tile, false)?;
+                                }
+                            }
+                            Ok(())
+                        })();
+                        if let Some([left, top, right, bottom]) = region {
+                            std::mem::swap(&mut canvas.image.rgba, &mut scratch);
+                            // Tile viewport clips bound every write, including images
+                            // and nested layers. Clear the same region before reuse.
+                            for y in top..bottom {
+                                let start = (y * canvas.image.width as usize + left) * 4;
+                                let end = (y * canvas.image.width as usize + right) * 4;
+                                for (source, target) in scratch[start..end]
+                                    .as_chunks_mut::<4>()
+                                    .0
+                                    .iter_mut()
+                                    .zip(canvas.image.rgba[start..end].as_chunks_mut::<4>().0)
+                                {
+                                    let a = u32::from(source[3]);
+                                    let b = u32::from(target[3]);
+                                    let alpha = a + b;
+                                    for i in 0..3 {
+                                        target[i] = (u32::from(source[i]) * a
+                                            + u32::from(target[i]) * b
+                                            + alpha / 2)
+                                            .checked_div(alpha)
+                                            .unwrap_or(0)
+                                            as u8;
+                                    }
+                                    target[3] = alpha.min(255) as u8;
+                                    *source = [0; 4];
+                                }
+                            }
+                        }
+                        result?;
+                    }
+                }
+                Ok(())
+            },
+        );
+        self.pattern_depth -= 1;
+        self.clips.pop();
+        result
+    }
     fn fill(&mut self, edges: &[Edge], paint: &Paint) -> Result<(), &'static str> {
         if paint.fill.is_none() && paint.fill_gradient.is_none() {
             return Ok(());
@@ -772,6 +1093,15 @@ impl Canvas<'_> {
             })
         {
             return Err("shape exceeds raster complexity budget");
+        }
+        if let Some(id) = &paint.fill_gradient {
+            let definition = *self
+                .definitions
+                .get(id)
+                .ok_or("SVG paint reference missing")?;
+            if definition.name.rsplit(':').next() == Some("pattern") {
+                return self.pattern(edges, paint, definition);
+            }
         }
         if self.pdf.is_some() {
             self.charge(edges.len())?;
@@ -790,7 +1120,10 @@ impl Canvas<'_> {
             for clip in &paint.viewport_clips {
                 let mut edges = Vec::new();
                 append_polygon(&mut edges, clip, Matrix::identity(), true);
-                clips.push(edges);
+                clips.push(Clip {
+                    edges,
+                    even_odd: false,
+                });
             }
             return self
                 .pdf
@@ -856,10 +1189,29 @@ impl Canvas<'_> {
         let mut active: Vec<&Edge> = Vec::new();
         let mut intersections = Vec::new();
         let mut coverage = vec![0.0; max_x - min_x];
+        let mut clip_sweeps = Vec::new();
+        for clip in &self.clips {
+            self.work = self
+                .work
+                .checked_sub(
+                    clip.edges
+                        .len()
+                        .saturating_mul((clip.edges.len() + 1).ilog2() as usize + 2),
+                )
+                .ok_or("SVG operation limit exceeded")?;
+            let mut ordered = clip
+                .edges
+                .iter()
+                .copied()
+                .filter(|(a, b)| {
+                    a.1 != b.1 && a.1.max(b.1) > min_y as f64 && a.1.min(b.1) < max_y as f64
+                })
+                .collect::<Vec<_>>();
+            ordered.sort_unstable_by(|(a, b), (c, d)| a.1.min(b.1).total_cmp(&c.1.min(d.1)));
+            clip_sweeps.push((clip.even_odd, ordered, 0, Vec::<Edge>::new()));
+        }
         for y in min_y.min(height)..max_y {
-            self.charge(
-                (max_x - min_x).saturating_mul(1 + self.clips.iter().map(Vec::len).sum::<usize>()),
-            )?;
+            self.charge(max_x - min_x)?;
             coverage.fill(0.0);
             for sub in 0..8 {
                 let scan = y as f64 + (sub as f64 + 0.5) / 8.0;
@@ -885,6 +1237,65 @@ impl Canvas<'_> {
                 if clip_left >= clip_right {
                     continue;
                 }
+                let mut clip_spans = vec![(clip_left, clip_right)];
+                for (even_odd, ordered, next, active) in &mut clip_sweeps {
+                    while *next < ordered.len()
+                        && ordered[*next].0.1.min(ordered[*next].1.1) <= scan
+                    {
+                        active.push(ordered[*next]);
+                        *next += 1;
+                    }
+                    self.charge(active.len())?;
+                    active.retain(|(a, b)| scan < a.1.max(b.1));
+                    self.charge(
+                        active
+                            .len()
+                            .saturating_mul((active.len() + 1).ilog2() as usize + 2),
+                    )?;
+                    let mut hits = active
+                        .iter()
+                        .map(|&(a, b)| {
+                            (
+                                a.0 + (scan - a.1) * (b.0 - a.0) / (b.1 - a.1),
+                                if b.1 > a.1 { 1 } else { -1 },
+                            )
+                        })
+                        .collect::<Vec<_>>();
+                    hits.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+                    let mut spans = Vec::new();
+                    let mut winding = 0;
+                    let mut from = 0.;
+                    let mut clip_at = 0;
+                    for (x, direction) in hits {
+                        if if *even_odd {
+                            winding % 2 != 0
+                        } else {
+                            winding != 0
+                        } {
+                            while clip_at < clip_spans.len() && clip_spans[clip_at].1 <= from {
+                                self.charge(1)?;
+                                clip_at += 1;
+                            }
+                            for &(left, right) in &clip_spans[clip_at..] {
+                                self.charge(1)?;
+                                if left >= x {
+                                    break;
+                                }
+                                let left = left.max(from);
+                                let right = right.min(x);
+                                if right > left {
+                                    spans.push((left, right));
+                                }
+                            }
+                        }
+                        winding += direction;
+                        from = x;
+                    }
+                    clip_spans = spans;
+                    if clip_spans.is_empty() {
+                        break;
+                    }
+                }
                 while next < ordered.len() && ordered[next].0.1.min(ordered[next].1.1) <= scan {
                     active.push(ordered[next]);
                     next += 1;
@@ -904,6 +1315,7 @@ impl Canvas<'_> {
                 intersections.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
                 let mut winding = 0;
                 let mut from: f64 = 0.0;
+                let mut clip_at = 0;
                 for &(x, direction) in &intersections {
                     let inside = if paint.even_odd {
                         winding % 2 != 0
@@ -911,17 +1323,27 @@ impl Canvas<'_> {
                         winding != 0
                     };
                     if inside {
-                        let left = from.max(clip_left);
-                        let right = x.min(clip_right);
-                        if right > left {
-                            for (at, cov) in coverage
-                                .iter_mut()
-                                .enumerate()
-                                .take(right.ceil() as usize - min_x)
-                                .skip(left.floor() as usize - min_x)
-                            {
-                                let x = (at + min_x) as f64;
-                                *cov += (right.min(x + 1.0) - left.max(x)).max(0.0) / 8.0;
+                        while clip_at < clip_spans.len() && clip_spans[clip_at].1 <= from {
+                            self.charge(1)?;
+                            clip_at += 1;
+                        }
+                        for &(clip_left, clip_right) in &clip_spans[clip_at..] {
+                            self.charge(1)?;
+                            if clip_left >= x {
+                                break;
+                            }
+                            let left = from.max(clip_left);
+                            let right = x.min(clip_right);
+                            if right > left {
+                                for (at, cov) in coverage
+                                    .iter_mut()
+                                    .enumerate()
+                                    .take(right.ceil() as usize - min_x)
+                                    .skip(left.floor() as usize - min_x)
+                                {
+                                    let x = (at + min_x) as f64;
+                                    *cov += (right.min(x + 1.) - left.max(x)).max(0.) / 8.;
+                                }
                             }
                         }
                     }
@@ -1024,7 +1446,7 @@ impl Canvas<'_> {
         }
         fill_paint.blend = Blend::Normal;
         stroke_paint.blend = Blend::Normal;
-        self.layer(paint.opacity, paint.blend, |canvas| {
+        self.layer(paint.opacity, paint.blend, false, |canvas| {
             canvas.fill(&fill, &fill_paint)?;
             canvas.fill(&stroke, &stroke_paint)
         })
@@ -1072,17 +1494,37 @@ impl Canvas<'_> {
         e: &Element,
         parent: &Paint,
         cursor: &mut (f64, f64),
+        measure: Option<&mut (Matrix, [f64; 4])>,
     ) -> Result<(), &'static str> {
         let mut paint = parent.apply(e)?;
         if !paint.displayed {
             return Ok(());
         }
+        paint.object_bounds = parent.object_bounds;
+        if let Some(measure) = measure {
+            return self.text_content(e, &paint, cursor, Some(measure));
+        }
+        if e.name.rsplit(':').next() == Some("text")
+            && (paint.fill_gradient.is_some() || paint.stroke_gradient.is_some())
+        {
+            let mut bounds = (
+                paint.matrix.inverse()?,
+                [
+                    f64::INFINITY,
+                    f64::INFINITY,
+                    f64::NEG_INFINITY,
+                    f64::NEG_INFINITY,
+                ],
+            );
+            self.text_content(e, &paint, &mut cursor.clone(), Some(&mut bounds))?;
+            paint.object_bounds = Some(bounds.1);
+        }
         let opacity = paint.opacity;
         paint.opacity = 1.0;
         let blend = paint.blend;
         paint.blend = Blend::Normal;
-        self.layer(opacity, blend, |canvas| {
-            canvas.text_content(e, &paint, cursor)
+        self.layer(opacity, blend, false, |canvas| {
+            canvas.text_content(e, &paint, cursor, None)
         })
     }
     fn text_content(
@@ -1090,6 +1532,7 @@ impl Canvas<'_> {
         e: &Element,
         paint: &Paint,
         cursor: &mut (f64, f64),
+        mut measure: Option<&mut (Matrix, [f64; 4])>,
     ) -> Result<(), &'static str> {
         let x = e
             .attribute("x")
@@ -1125,17 +1568,30 @@ impl Canvas<'_> {
                 let text = e.text();
                 self.charge(text.len())?;
                 let mut width = 0.;
+                let mut previous = None;
                 for ch in text.chars() {
-                    let font = &self.fonts[crate::font::select_face(
+                    let face = crate::font::select_face(
                         self.fonts,
                         &paint.font_family,
                         paint.bold,
                         paint.italic,
                         ch as u32,
-                    )];
-                    width += f64::from(font.advance(font.glyph_index(ch as u32))?)
-                        * paint.font_size
-                        / f64::from(font.units_per_em());
+                    );
+                    let font = &self.fonts[face];
+                    let glyph = font.glyph_index(ch as u32);
+                    let scale = paint.font_size / f64::from(font.units_per_em());
+                    if let Some((old_face, old_glyph)) = previous
+                        && old_face == face
+                        && !ch.is_whitespace()
+                    {
+                        width += f64::from(font.kerning(old_glyph, glyph).unwrap_or(0)) * scale;
+                    }
+                    width += f64::from(font.advance(glyph)?) * scale;
+                    previous = if ch.is_whitespace() {
+                        None
+                    } else {
+                        Some((face, glyph))
+                    };
                 }
                 cursor.0 -= if paint.anchor == "middle" {
                     width / 2.
@@ -1156,21 +1612,29 @@ impl Canvas<'_> {
             0.
         };
         let mut index = 0;
+        let mut previous = None;
         for child in &e.children {
             match child {
-                Node::Element(span) => self.text(span, paint, cursor)?,
+                Node::Element(span) => {
+                    self.text(span, paint, cursor, measure.as_deref_mut())?;
+                    previous = None;
+                }
                 Node::Text(text) => {
                     for ch in text.chars() {
-                        self.characters += 1;
+                        if measure.is_none() {
+                            self.characters += 1;
+                        }
                         if self.characters > 100000 {
                             return Err("SVG text exceeds glyph budget");
                         }
                         if index > 0 {
                             if let Some(x) = x.get(index) {
                                 cursor.0 = *x;
+                                previous = None;
                             }
                             if let Some(y) = y.get(index) {
                                 cursor.1 = *y;
+                                previous = None;
                             }
                         }
                         if self.fonts.is_empty() {
@@ -1186,6 +1650,43 @@ impl Canvas<'_> {
                         let font = &self.fonts[face];
                         let glyph = font.glyph_index(ch as u32);
                         let scale = paint.font_size / f64::from(font.units_per_em());
+                        if let Some((old_face, old_glyph)) = previous
+                            && old_face == face
+                            && !ch.is_whitespace()
+                        {
+                            cursor.0 +=
+                                f64::from(font.kerning(old_glyph, glyph).unwrap_or(0)) * scale;
+                        }
+                        previous = if ch.is_whitespace() {
+                            None
+                        } else {
+                            Some((face, glyph))
+                        };
+                        let advance = f64::from(font.advance(glyph)?) * scale;
+                        self.charge(1)?;
+                        if let Some((inverse, bounds)) = measure.as_deref_mut() {
+                            let matrix = inverse.then(paint.matrix);
+                            let top = cursor.1 + baseline_shift
+                                - (f64::from(font.ascent()) * scale).round();
+                            let bottom = cursor.1 + baseline_shift
+                                - (f64::from(font.descent()) * scale).round();
+                            for (x, y) in [
+                                (cursor.0, top),
+                                (cursor.0 + advance, top),
+                                (cursor.0 + advance, bottom),
+                                (cursor.0, bottom),
+                            ]
+                            .map(|(x, y)| matrix.point(x, y))
+                            {
+                                bounds[0] = bounds[0].min(x);
+                                bounds[1] = bounds[1].min(y);
+                                bounds[2] = bounds[2].max(x);
+                                bounds[3] = bounds[3].max(y);
+                            }
+                            cursor.0 += advance;
+                            index += 1;
+                            continue;
+                        }
                         let outline = match self.glyphs.entry((face, glyph)) {
                             std::collections::hash_map::Entry::Occupied(v) => v.into_mut(),
                             std::collections::hash_map::Entry::Vacant(v) => {
@@ -1219,7 +1720,6 @@ impl Canvas<'_> {
                             let edges = glyph_edges(outline, paint.matrix.then(glyph_matrix));
                             self.fill(&edges, paint)?;
                         }
-                        let advance = f64::from(font.advance(glyph)?) * scale;
                         if paint.underline {
                             self.rect(
                                 cursor.0,
@@ -1271,7 +1771,10 @@ impl Canvas<'_> {
         for clip in &paint.viewport_clips {
             let mut edges = Vec::new();
             append_polygon(&mut edges, clip, Matrix::identity(), true);
-            clips.push(edges);
+            clips.push(Clip {
+                edges,
+                even_odd: false,
+            });
         }
         if aspect != "none" {
             let mut parts = aspect.split_whitespace();
@@ -1314,7 +1817,10 @@ impl Canvas<'_> {
                     paint.matrix,
                     true,
                 );
-                clips.push(edges);
+                clips.push(Clip {
+                    edges,
+                    even_odd: false,
+                });
             }
         }
         let matrix = paint.matrix.then(Matrix {
@@ -1364,7 +1870,7 @@ impl Canvas<'_> {
         self.charge(
             (right - left)
                 .saturating_mul(bottom - top)
-                .saturating_mul(4 + clips.iter().map(Vec::len).sum::<usize>()),
+                .saturating_mul(4 + clips.iter().map(|clip| clip.edges.len()).sum::<usize>()),
         )?;
         let original = std::mem::replace(&mut self.clips, clips);
         for y in top..bottom {
@@ -1402,7 +1908,13 @@ impl Canvas<'_> {
                     } else {
                         [0; 4]
                     };
-                    self.blend(x, y, rgba, 1., paint.opacity, paint.blend);
+                    if self
+                        .clips
+                        .iter()
+                        .all(|clip| clip.contains(x as f64 + 0.5, y as f64 + 0.5))
+                    {
+                        self.blend(x, y, rgba, 1., paint.opacity, paint.blend);
+                    }
                 }
             }
         }
@@ -1468,10 +1980,13 @@ impl Canvas<'_> {
             let clip_paint = paint.apply(definition)?;
             let mut edges = Vec::new();
             self.clip_shapes(definition, &clip_paint, &mut edges)?;
-            self.clips.push(edges);
+            self.clips.push(Clip {
+                edges,
+                even_odd: false,
+            });
         }
         let result = match name {
-            "svg" | "g" | "a" => self.layer(paint.opacity, paint.blend, |canvas| {
+            "svg" | "g" | "a" => self.layer(paint.opacity, paint.blend, false, |canvas| {
                 for node in &e.children {
                     if let Node::Element(child) = node {
                         canvas.element(child, &paint, false)?;
@@ -1479,10 +1994,36 @@ impl Canvas<'_> {
                 }
                 Ok(())
             }),
-            "text" | "tspan" => self.text(e, parent, &mut (0.0, 0.0)),
+            "text" | "tspan" => self.text(e, parent, &mut (0.0, 0.0), None),
             "image" => self.embedded_image(e, &paint),
             _ => {
                 let paths = shape(e, &mut self.work)?;
+                if paint.fill_gradient.is_some() || paint.stroke_gradient.is_some() {
+                    paint.object_bounds = Some(if name == "path" {
+                        crate::path_bounds_transformed(
+                            e.attribute("d").unwrap_or(""),
+                            [1., 0., 0., 1., 0., 0.],
+                            &mut self.work,
+                        )?
+                    } else {
+                        let mut bounds = [
+                            f64::INFINITY,
+                            f64::INFINITY,
+                            f64::NEG_INFINITY,
+                            f64::NEG_INFINITY,
+                        ];
+                        for path in &paths {
+                            for &(x, y) in &path.points {
+                                self.charge(1)?;
+                                bounds[0] = bounds[0].min(x);
+                                bounds[1] = bounds[1].min(y);
+                                bounds[2] = bounds[2].max(x);
+                                bounds[3] = bounds[3].max(y);
+                            }
+                        }
+                        bounds
+                    });
+                }
                 self.paths(&paths, &paint)
             }
         };
@@ -1563,6 +2104,7 @@ pub(crate) fn render_to(
         work: 1_000_000_000,
         definitions: HashMap::new(),
         clips: Vec::new(),
+        pattern_depth: 0,
         pdf: None,
         image,
         glyphs: HashMap::new(),
@@ -1955,6 +2497,7 @@ mod tests {
             work: 1_000_000_000,
             definitions: HashMap::new(),
             clips: Vec::new(),
+            pattern_depth: 0,
             pdf: None,
             image: Image {
                 width: 1,
@@ -1968,15 +2511,25 @@ mod tests {
         };
         let error = "SVG opacity layers exceed pixel budget";
         assert_eq!(
-            canvas.layer(0.5, Blend::Normal, |c| c
-                .layer(0.5, Blend::Normal, |_| Ok(()))),
+            canvas.layer(0.5, Blend::Normal, false, |c| c.layer(
+                0.5,
+                Blend::Normal,
+                false,
+                |_| Ok(())
+            )),
             Err(error)
         );
         assert_eq!(canvas.image.rgba, vec![0; 4]);
         canvas.layer_pixels = 64 * 1024 * 1024 - 1;
-        assert!(canvas.layer(0.5, Blend::Normal, |_| Ok(())).is_ok());
-        assert_eq!(canvas.layer(0.5, Blend::Normal, |_| Ok(())), Err(error));
-        assert!(canvas.layer(1.0, Blend::Normal, |_| Ok(())).is_ok());
-        assert_eq!(canvas.layer(1.0, Blend::Multiply, |_| Ok(())), Err(error));
+        assert!(canvas.layer(0.5, Blend::Normal, false, |_| Ok(())).is_ok());
+        assert_eq!(
+            canvas.layer(0.5, Blend::Normal, false, |_| Ok(())),
+            Err(error)
+        );
+        assert!(canvas.layer(1.0, Blend::Normal, false, |_| Ok(())).is_ok());
+        assert_eq!(
+            canvas.layer(1.0, Blend::Multiply, false, |_| Ok(())),
+            Err(error)
+        );
     }
 }

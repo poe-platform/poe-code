@@ -109,6 +109,10 @@ fn viewport_geometry_matches_equivalent_shapes() {
             "<svg x='2' y='1' width='4' height='6' viewBox='1 1 2 2' preserveAspectRatio='none'><rect width='8' height='8'/></svg>",
             "<rect x='2' y='1' width='4' height='6'/>",
         ),
+        (
+            "<svg x='2' y='1' width='4' height='6' viewBox='0 0 4 4' preserveAspectRatio='xMinYMin slice'><rect width='2' height='2'/></svg>",
+            "<rect x='2' y='1' width='3' height='3'/>",
+        ),
         // Overflow is local to each viewport; inline style overrides attributes.
         (
             "<svg x='1' y='1' width='2' height='2' overflow='hidden' style='overflow:visible'><rect width='4' height='4'/></svg>",
@@ -163,7 +167,7 @@ fn viewport_dimensions_remain_bounded_and_invalid_geometry_is_explicit() {
         "x='1em'",
         "transform='scale(1e308)' width='8'",
         "viewBox='0 0 0 4'",
-        "viewBox='0 0 4 4' preserveAspectRatio='xMinYMin slice'",
+        "viewBox='0 0 4 4' preserveAspectRatio='xMinYMin invalid'",
         "overflow='unsupported'",
     ] {
         let result = render(&format!(

@@ -56,7 +56,7 @@ pub fn encode(
     Ok(output)
 }
 
-use crate::raster::{Edge, Options, Paint, gradient::Gradient};
+use crate::raster::{Clip, Edge, Options, Paint, gradient::Gradient};
 
 pub fn render(
     svg: &str,
@@ -150,12 +150,12 @@ impl Document {
         edges: &[Edge],
         paint: &Paint,
         gradient: Option<&Gradient>,
-        clips: &[Vec<Edge>],
+        clips: &[Clip],
     ) -> Result<(), &'static str> {
         self.push("q\n")?;
         for clip in clips {
-            self.push(&path(clip))?;
-            self.push("W n\n")?;
+            self.push(&path(&clip.edges))?;
+            self.push(if clip.even_odd { "W* n\n" } else { "W n\n" })?;
         }
         self.push(&path(edges))?;
         if let Some(gradient) = gradient {
@@ -206,7 +206,7 @@ impl Document {
         matrix: crate::raster::Matrix,
         opacity: f64,
         blend: Blend,
-        clips: &[Vec<Edge>],
+        clips: &[Clip],
     ) -> Result<(), &'static str> {
         let mut rgb = Vec::with_capacity(image.pixels.len() * 3);
         let mut alpha = Vec::with_capacity(image.pixels.len());
@@ -227,8 +227,8 @@ impl Document {
         self.images.push((image.width, image.height, rgb, alpha));
         self.push("q\n")?;
         for clip in clips {
-            self.push(&path(clip))?;
-            self.push("W n\n")?;
+            self.push(&path(&clip.edges))?;
+            self.push(if clip.even_odd { "W* n\n" } else { "W n\n" })?;
         }
         let state = self.state(opacity, None, blend);
         let w = image.width as f64;

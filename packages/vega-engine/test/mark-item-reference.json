@@ -1,0 +1,4165 @@
+{
+  "cases": [
+    {
+      "kind": "rect",
+      "spec": {
+        "width": 100,
+        "height": 70,
+        "padding": 5,
+        "signals": [
+          {
+            "name": "pulse",
+            "value": 0
+          },
+          {
+            "name": "item",
+            "value": {
+              "sentinel": 37
+            }
+          }
+        ],
+        "data": [
+          {
+            "name": "rows",
+            "values": [
+              {
+                "k": "a",
+                "x": 12,
+                "y": 20
+              },
+              {
+                "k": "b",
+                "x": 55,
+                "y": 35
+              }
+            ]
+          }
+        ],
+        "marks": [
+          {
+            "type": "rect",
+            "name": "tracked",
+            "key": "k",
+            "from": {
+              "data": "rows"
+            },
+            "encode": {
+              "enter": {
+                "firstSelf": {
+                  "signal": "item"
+                },
+                "firstMark": {
+                  "signal": "item.mark"
+                },
+                "firstGroup": {
+                  "signal": "item.mark.group"
+                },
+                "firstDatum": {
+                  "signal": "item.datum"
+                },
+                "datumSame": {
+                  "signal": "item.datum === datum"
+                },
+                "count": {
+                  "value": 0
+                },
+                "before": {
+                  "signal": "item.after"
+                },
+                "after": {
+                  "value": 17
+                },
+                "zeta": {
+                  "value": 23
+                },
+                "alpha": {
+                  "signal": "item.zeta"
+                },
+                "itemCount": {
+                  "signal": "length(item.mark.items)"
+                },
+                "firstSibling": {
+                  "signal": "item.mark.items[0]"
+                },
+                "groupDefined": {
+                  "signal": "isDefined(item.group)"
+                },
+                "x": {
+                  "value": 12
+                },
+                "y": {
+                  "value": 20
+                },
+                "fill": {
+                  "value": "steelblue"
+                },
+                "width": {
+                  "value": 30
+                },
+                "height": {
+                  "value": 20
+                }
+              },
+              "update": {
+                "count": {
+                  "signal": "item.count+1+pulse*0"
+                },
+                "self": {
+                  "signal": "item"
+                },
+                "currentMark": {
+                  "signal": "item.mark"
+                },
+                "currentGroup": {
+                  "signal": "item.mark.group"
+                },
+                "currentDatum": {
+                  "signal": "item.datum"
+                },
+                "readAfter": {
+                  "signal": "item.after"
+                },
+                "opacity": {
+                  "signal": "0.3+item.count/10"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "states": [
+        {
+          "step": "initial",
+          "authoredItem": {
+            "sentinel": 37
+          },
+          "items": [
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 1,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.4
+            },
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 1,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.4
+            }
+          ]
+        },
+        {
+          "step": "unchanged",
+          "authoredItem": {
+            "sentinel": 37
+          },
+          "items": [
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 1,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.4
+            },
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 1,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.4
+            }
+          ]
+        },
+        {
+          "step": "pulse",
+          "authoredItem": {
+            "sentinel": 37
+          },
+          "items": [
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 2,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.5
+            },
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 2,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.5
+            }
+          ]
+        },
+        {
+          "step": "replace",
+          "authoredItem": {
+            "sentinel": 37
+          },
+          "items": [
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": false,
+              "count": 3,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.6
+            },
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": false,
+              "count": 3,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.6
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "rule",
+      "spec": {
+        "width": 100,
+        "height": 70,
+        "padding": 5,
+        "signals": [
+          {
+            "name": "pulse",
+            "value": 0
+          },
+          {
+            "name": "item",
+            "value": {
+              "sentinel": 37
+            }
+          }
+        ],
+        "data": [
+          {
+            "name": "rows",
+            "values": [
+              {
+                "k": "a",
+                "x": 12,
+                "y": 20
+              },
+              {
+                "k": "b",
+                "x": 55,
+                "y": 35
+              }
+            ]
+          }
+        ],
+        "marks": [
+          {
+            "type": "rule",
+            "name": "tracked",
+            "key": "k",
+            "from": {
+              "data": "rows"
+            },
+            "encode": {
+              "enter": {
+                "firstSelf": {
+                  "signal": "item"
+                },
+                "firstMark": {
+                  "signal": "item.mark"
+                },
+                "firstGroup": {
+                  "signal": "item.mark.group"
+                },
+                "firstDatum": {
+                  "signal": "item.datum"
+                },
+                "datumSame": {
+                  "signal": "item.datum === datum"
+                },
+                "count": {
+                  "value": 0
+                },
+                "before": {
+                  "signal": "item.after"
+                },
+                "after": {
+                  "value": 17
+                },
+                "zeta": {
+                  "value": 23
+                },
+                "alpha": {
+                  "signal": "item.zeta"
+                },
+                "itemCount": {
+                  "signal": "length(item.mark.items)"
+                },
+                "firstSibling": {
+                  "signal": "item.mark.items[0]"
+                },
+                "groupDefined": {
+                  "signal": "isDefined(item.group)"
+                },
+                "x": {
+                  "field": "x"
+                },
+                "y": {
+                  "field": "y"
+                },
+                "fill": {
+                  "value": "steelblue"
+                },
+                "x2": {
+                  "value": 50
+                },
+                "y2": {
+                  "value": 45
+                },
+                "size": {
+                  "value": 8
+                },
+                "stroke": {
+                  "value": "steelblue"
+                }
+              },
+              "update": {
+                "count": {
+                  "signal": "item.count+1+pulse*0"
+                },
+                "self": {
+                  "signal": "item"
+                },
+                "currentMark": {
+                  "signal": "item.mark"
+                },
+                "currentGroup": {
+                  "signal": "item.mark.group"
+                },
+                "currentDatum": {
+                  "signal": "item.datum"
+                },
+                "readAfter": {
+                  "signal": "item.after"
+                },
+                "opacity": {
+                  "signal": "0.3+item.count/10"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "states": [
+        {
+          "step": "initial",
+          "authoredItem": {
+            "sentinel": 37
+          },
+          "items": [
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 1,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.4
+            },
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 1,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.4
+            }
+          ]
+        },
+        {
+          "step": "unchanged",
+          "authoredItem": {
+            "sentinel": 37
+          },
+          "items": [
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 1,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.4
+            },
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 1,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.4
+            }
+          ]
+        },
+        {
+          "step": "pulse",
+          "authoredItem": {
+            "sentinel": 37
+          },
+          "items": [
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 2,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.5
+            },
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 2,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.5
+            }
+          ]
+        },
+        {
+          "step": "replace",
+          "authoredItem": {
+            "sentinel": 37
+          },
+          "items": [
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": false,
+              "count": 3,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.6
+            },
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": false,
+              "count": 3,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.6
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "text",
+      "spec": {
+        "width": 100,
+        "height": 70,
+        "padding": 5,
+        "signals": [
+          {
+            "name": "pulse",
+            "value": 0
+          },
+          {
+            "name": "item",
+            "value": {
+              "sentinel": 37
+            }
+          }
+        ],
+        "data": [
+          {
+            "name": "rows",
+            "values": [
+              {
+                "k": "a",
+                "x": 12,
+                "y": 20
+              },
+              {
+                "k": "b",
+                "x": 55,
+                "y": 35
+              }
+            ]
+          }
+        ],
+        "marks": [
+          {
+            "type": "text",
+            "name": "tracked",
+            "key": "k",
+            "from": {
+              "data": "rows"
+            },
+            "encode": {
+              "enter": {
+                "firstSelf": {
+                  "signal": "item"
+                },
+                "firstMark": {
+                  "signal": "item.mark"
+                },
+                "firstGroup": {
+                  "signal": "item.mark.group"
+                },
+                "firstDatum": {
+                  "signal": "item.datum"
+                },
+                "datumSame": {
+                  "signal": "item.datum === datum"
+                },
+                "count": {
+                  "value": 0
+                },
+                "before": {
+                  "signal": "item.after"
+                },
+                "after": {
+                  "value": 17
+                },
+                "zeta": {
+                  "value": 23
+                },
+                "alpha": {
+                  "signal": "item.zeta"
+                },
+                "itemCount": {
+                  "signal": "length(item.mark.items)"
+                },
+                "firstSibling": {
+                  "signal": "item.mark.items[0]"
+                },
+                "groupDefined": {
+                  "signal": "isDefined(item.group)"
+                },
+                "x": {
+                  "value": 12
+                },
+                "y": {
+                  "value": 20
+                },
+                "fill": {
+                  "value": "steelblue"
+                },
+                "text": {
+                  "value": "Item"
+                }
+              },
+              "update": {
+                "count": {
+                  "signal": "item.count+1+pulse*0"
+                },
+                "self": {
+                  "signal": "item"
+                },
+                "currentMark": {
+                  "signal": "item.mark"
+                },
+                "currentGroup": {
+                  "signal": "item.mark.group"
+                },
+                "currentDatum": {
+                  "signal": "item.datum"
+                },
+                "readAfter": {
+                  "signal": "item.after"
+                },
+                "opacity": {
+                  "signal": "0.3+item.count/10"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "states": [
+        {
+          "step": "initial",
+          "authoredItem": {
+            "sentinel": 37
+          },
+          "items": [
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 1,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.4
+            },
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 1,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.4
+            }
+          ]
+        },
+        {
+          "step": "unchanged",
+          "authoredItem": {
+            "sentinel": 37
+          },
+          "items": [
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 1,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.4
+            },
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 1,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.4
+            }
+          ]
+        },
+        {
+          "step": "pulse",
+          "authoredItem": {
+            "sentinel": 37
+          },
+          "items": [
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 2,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.5
+            },
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 2,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.5
+            }
+          ]
+        },
+        {
+          "step": "replace",
+          "authoredItem": {
+            "sentinel": 37
+          },
+          "items": [
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": false,
+              "count": 3,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.6
+            },
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": false,
+              "count": 3,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.6
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "symbol",
+      "spec": {
+        "width": 100,
+        "height": 70,
+        "padding": 5,
+        "signals": [
+          {
+            "name": "pulse",
+            "value": 0
+          },
+          {
+            "name": "item",
+            "value": {
+              "sentinel": 37
+            }
+          }
+        ],
+        "data": [
+          {
+            "name": "rows",
+            "values": [
+              {
+                "k": "a",
+                "x": 12,
+                "y": 20
+              },
+              {
+                "k": "b",
+                "x": 55,
+                "y": 35
+              }
+            ]
+          }
+        ],
+        "marks": [
+          {
+            "type": "symbol",
+            "name": "tracked",
+            "key": "k",
+            "from": {
+              "data": "rows"
+            },
+            "encode": {
+              "enter": {
+                "firstSelf": {
+                  "signal": "item"
+                },
+                "firstMark": {
+                  "signal": "item.mark"
+                },
+                "firstGroup": {
+                  "signal": "item.mark.group"
+                },
+                "firstDatum": {
+                  "signal": "item.datum"
+                },
+                "datumSame": {
+                  "signal": "item.datum === datum"
+                },
+                "count": {
+                  "value": 0
+                },
+                "before": {
+                  "signal": "item.after"
+                },
+                "after": {
+                  "value": 17
+                },
+                "zeta": {
+                  "value": 23
+                },
+                "alpha": {
+                  "signal": "item.zeta"
+                },
+                "itemCount": {
+                  "signal": "length(item.mark.items)"
+                },
+                "firstSibling": {
+                  "signal": "item.mark.items[0]"
+                },
+                "groupDefined": {
+                  "signal": "isDefined(item.group)"
+                },
+                "x": {
+                  "value": 12
+                },
+                "y": {
+                  "value": 20
+                },
+                "fill": {
+                  "value": "steelblue"
+                },
+                "size": {
+                  "value": 400
+                }
+              },
+              "update": {
+                "count": {
+                  "signal": "item.count+1+pulse*0"
+                },
+                "self": {
+                  "signal": "item"
+                },
+                "currentMark": {
+                  "signal": "item.mark"
+                },
+                "currentGroup": {
+                  "signal": "item.mark.group"
+                },
+                "currentDatum": {
+                  "signal": "item.datum"
+                },
+                "readAfter": {
+                  "signal": "item.after"
+                },
+                "opacity": {
+                  "signal": "0.3+item.count/10"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "states": [
+        {
+          "step": "initial",
+          "authoredItem": {
+            "sentinel": 37
+          },
+          "items": [
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 1,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.4
+            },
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 1,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.4
+            }
+          ]
+        },
+        {
+          "step": "unchanged",
+          "authoredItem": {
+            "sentinel": 37
+          },
+          "items": [
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 1,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.4
+            },
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 1,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.4
+            }
+          ]
+        },
+        {
+          "step": "pulse",
+          "authoredItem": {
+            "sentinel": 37
+          },
+          "items": [
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 2,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.5
+            },
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 2,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.5
+            }
+          ]
+        },
+        {
+          "step": "replace",
+          "authoredItem": {
+            "sentinel": 37
+          },
+          "items": [
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": false,
+              "count": 3,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.6
+            },
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": false,
+              "count": 3,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.6
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "path",
+      "spec": {
+        "width": 100,
+        "height": 70,
+        "padding": 5,
+        "signals": [
+          {
+            "name": "pulse",
+            "value": 0
+          },
+          {
+            "name": "item",
+            "value": {
+              "sentinel": 37
+            }
+          }
+        ],
+        "data": [
+          {
+            "name": "rows",
+            "values": [
+              {
+                "k": "a",
+                "x": 12,
+                "y": 20
+              },
+              {
+                "k": "b",
+                "x": 55,
+                "y": 35
+              }
+            ]
+          }
+        ],
+        "marks": [
+          {
+            "type": "path",
+            "name": "tracked",
+            "key": "k",
+            "from": {
+              "data": "rows"
+            },
+            "encode": {
+              "enter": {
+                "firstSelf": {
+                  "signal": "item"
+                },
+                "firstMark": {
+                  "signal": "item.mark"
+                },
+                "firstGroup": {
+                  "signal": "item.mark.group"
+                },
+                "firstDatum": {
+                  "signal": "item.datum"
+                },
+                "datumSame": {
+                  "signal": "item.datum === datum"
+                },
+                "count": {
+                  "value": 0
+                },
+                "before": {
+                  "signal": "item.after"
+                },
+                "after": {
+                  "value": 17
+                },
+                "zeta": {
+                  "value": 23
+                },
+                "alpha": {
+                  "signal": "item.zeta"
+                },
+                "itemCount": {
+                  "signal": "length(item.mark.items)"
+                },
+                "firstSibling": {
+                  "signal": "item.mark.items[0]"
+                },
+                "groupDefined": {
+                  "signal": "isDefined(item.group)"
+                },
+                "x": {
+                  "value": 12
+                },
+                "y": {
+                  "value": 20
+                },
+                "fill": {
+                  "value": "steelblue"
+                },
+                "path": {
+                  "value": "M0,0L20,10L0,20Z"
+                }
+              },
+              "update": {
+                "count": {
+                  "signal": "item.count+1+pulse*0"
+                },
+                "self": {
+                  "signal": "item"
+                },
+                "currentMark": {
+                  "signal": "item.mark"
+                },
+                "currentGroup": {
+                  "signal": "item.mark.group"
+                },
+                "currentDatum": {
+                  "signal": "item.datum"
+                },
+                "readAfter": {
+                  "signal": "item.after"
+                },
+                "opacity": {
+                  "signal": "0.3+item.count/10"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "states": [
+        {
+          "step": "initial",
+          "authoredItem": {
+            "sentinel": 37
+          },
+          "items": [
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 1,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.4
+            },
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 1,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.4
+            }
+          ]
+        },
+        {
+          "step": "unchanged",
+          "authoredItem": {
+            "sentinel": 37
+          },
+          "items": [
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 1,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.4
+            },
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 1,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.4
+            }
+          ]
+        },
+        {
+          "step": "pulse",
+          "authoredItem": {
+            "sentinel": 37
+          },
+          "items": [
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 2,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.5
+            },
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 2,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.5
+            }
+          ]
+        },
+        {
+          "step": "replace",
+          "authoredItem": {
+            "sentinel": 37
+          },
+          "items": [
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": false,
+              "count": 3,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.6
+            },
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": false,
+              "count": 3,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.6
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "arc",
+      "spec": {
+        "width": 100,
+        "height": 70,
+        "padding": 5,
+        "signals": [
+          {
+            "name": "pulse",
+            "value": 0
+          },
+          {
+            "name": "item",
+            "value": {
+              "sentinel": 37
+            }
+          }
+        ],
+        "data": [
+          {
+            "name": "rows",
+            "values": [
+              {
+                "k": "a",
+                "x": 12,
+                "y": 20
+              },
+              {
+                "k": "b",
+                "x": 55,
+                "y": 35
+              }
+            ]
+          }
+        ],
+        "marks": [
+          {
+            "type": "arc",
+            "name": "tracked",
+            "key": "k",
+            "from": {
+              "data": "rows"
+            },
+            "encode": {
+              "enter": {
+                "firstSelf": {
+                  "signal": "item"
+                },
+                "firstMark": {
+                  "signal": "item.mark"
+                },
+                "firstGroup": {
+                  "signal": "item.mark.group"
+                },
+                "firstDatum": {
+                  "signal": "item.datum"
+                },
+                "datumSame": {
+                  "signal": "item.datum === datum"
+                },
+                "count": {
+                  "value": 0
+                },
+                "before": {
+                  "signal": "item.after"
+                },
+                "after": {
+                  "value": 17
+                },
+                "zeta": {
+                  "value": 23
+                },
+                "alpha": {
+                  "signal": "item.zeta"
+                },
+                "itemCount": {
+                  "signal": "length(item.mark.items)"
+                },
+                "firstSibling": {
+                  "signal": "item.mark.items[0]"
+                },
+                "groupDefined": {
+                  "signal": "isDefined(item.group)"
+                },
+                "x": {
+                  "value": 12
+                },
+                "y": {
+                  "value": 20
+                },
+                "fill": {
+                  "value": "steelblue"
+                },
+                "innerRadius": {
+                  "value": 5
+                },
+                "outerRadius": {
+                  "value": 15
+                },
+                "startAngle": {
+                  "value": 0
+                },
+                "endAngle": {
+                  "value": 4
+                }
+              },
+              "update": {
+                "count": {
+                  "signal": "item.count+1+pulse*0"
+                },
+                "self": {
+                  "signal": "item"
+                },
+                "currentMark": {
+                  "signal": "item.mark"
+                },
+                "currentGroup": {
+                  "signal": "item.mark.group"
+                },
+                "currentDatum": {
+                  "signal": "item.datum"
+                },
+                "readAfter": {
+                  "signal": "item.after"
+                },
+                "opacity": {
+                  "signal": "0.3+item.count/10"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "states": [
+        {
+          "step": "initial",
+          "authoredItem": {
+            "sentinel": 37
+          },
+          "items": [
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 1,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.4
+            },
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 1,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.4
+            }
+          ]
+        },
+        {
+          "step": "unchanged",
+          "authoredItem": {
+            "sentinel": 37
+          },
+          "items": [
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 1,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.4
+            },
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 1,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.4
+            }
+          ]
+        },
+        {
+          "step": "pulse",
+          "authoredItem": {
+            "sentinel": 37
+          },
+          "items": [
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 2,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.5
+            },
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 2,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.5
+            }
+          ]
+        },
+        {
+          "step": "replace",
+          "authoredItem": {
+            "sentinel": 37
+          },
+          "items": [
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": false,
+              "count": 3,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.6
+            },
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": false,
+              "count": 3,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.6
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "line",
+      "spec": {
+        "width": 100,
+        "height": 70,
+        "padding": 5,
+        "signals": [
+          {
+            "name": "pulse",
+            "value": 0
+          },
+          {
+            "name": "item",
+            "value": {
+              "sentinel": 37
+            }
+          }
+        ],
+        "data": [
+          {
+            "name": "rows",
+            "values": [
+              {
+                "k": "a",
+                "x": 12,
+                "y": 20
+              },
+              {
+                "k": "b",
+                "x": 55,
+                "y": 35
+              }
+            ]
+          }
+        ],
+        "marks": [
+          {
+            "type": "line",
+            "name": "tracked",
+            "key": "k",
+            "from": {
+              "data": "rows"
+            },
+            "encode": {
+              "enter": {
+                "firstSelf": {
+                  "signal": "item"
+                },
+                "firstMark": {
+                  "signal": "item.mark"
+                },
+                "firstGroup": {
+                  "signal": "item.mark.group"
+                },
+                "firstDatum": {
+                  "signal": "item.datum"
+                },
+                "datumSame": {
+                  "signal": "item.datum === datum"
+                },
+                "count": {
+                  "value": 0
+                },
+                "before": {
+                  "signal": "item.after"
+                },
+                "after": {
+                  "value": 17
+                },
+                "zeta": {
+                  "value": 23
+                },
+                "alpha": {
+                  "signal": "item.zeta"
+                },
+                "itemCount": {
+                  "signal": "length(item.mark.items)"
+                },
+                "firstSibling": {
+                  "signal": "item.mark.items[0]"
+                },
+                "groupDefined": {
+                  "signal": "isDefined(item.group)"
+                },
+                "x": {
+                  "field": "x"
+                },
+                "y": {
+                  "field": "y"
+                },
+                "fill": {
+                  "value": "steelblue"
+                },
+                "x2": {
+                  "value": 50
+                },
+                "y2": {
+                  "value": 45
+                },
+                "size": {
+                  "value": 8
+                },
+                "stroke": {
+                  "value": "steelblue"
+                }
+              },
+              "update": {
+                "count": {
+                  "signal": "item.count+1+pulse*0"
+                },
+                "self": {
+                  "signal": "item"
+                },
+                "currentMark": {
+                  "signal": "item.mark"
+                },
+                "currentGroup": {
+                  "signal": "item.mark.group"
+                },
+                "currentDatum": {
+                  "signal": "item.datum"
+                },
+                "readAfter": {
+                  "signal": "item.after"
+                },
+                "opacity": {
+                  "signal": "0.3+item.count/10"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "states": [
+        {
+          "step": "initial",
+          "authoredItem": {
+            "sentinel": 37
+          },
+          "items": [
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 1,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.4
+            },
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 1,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.4
+            }
+          ]
+        },
+        {
+          "step": "unchanged",
+          "authoredItem": {
+            "sentinel": 37
+          },
+          "items": [
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 1,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.4
+            },
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 1,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.4
+            }
+          ]
+        },
+        {
+          "step": "pulse",
+          "authoredItem": {
+            "sentinel": 37
+          },
+          "items": [
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 2,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.5
+            },
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 2,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.5
+            }
+          ]
+        },
+        {
+          "step": "replace",
+          "authoredItem": {
+            "sentinel": 37
+          },
+          "items": [
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": false,
+              "count": 3,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.6
+            },
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": false,
+              "count": 3,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.6
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "area",
+      "spec": {
+        "width": 100,
+        "height": 70,
+        "padding": 5,
+        "signals": [
+          {
+            "name": "pulse",
+            "value": 0
+          },
+          {
+            "name": "item",
+            "value": {
+              "sentinel": 37
+            }
+          }
+        ],
+        "data": [
+          {
+            "name": "rows",
+            "values": [
+              {
+                "k": "a",
+                "x": 12,
+                "y": 20
+              },
+              {
+                "k": "b",
+                "x": 55,
+                "y": 35
+              }
+            ]
+          }
+        ],
+        "marks": [
+          {
+            "type": "area",
+            "name": "tracked",
+            "key": "k",
+            "from": {
+              "data": "rows"
+            },
+            "encode": {
+              "enter": {
+                "firstSelf": {
+                  "signal": "item"
+                },
+                "firstMark": {
+                  "signal": "item.mark"
+                },
+                "firstGroup": {
+                  "signal": "item.mark.group"
+                },
+                "firstDatum": {
+                  "signal": "item.datum"
+                },
+                "datumSame": {
+                  "signal": "item.datum === datum"
+                },
+                "count": {
+                  "value": 0
+                },
+                "before": {
+                  "signal": "item.after"
+                },
+                "after": {
+                  "value": 17
+                },
+                "zeta": {
+                  "value": 23
+                },
+                "alpha": {
+                  "signal": "item.zeta"
+                },
+                "itemCount": {
+                  "signal": "length(item.mark.items)"
+                },
+                "firstSibling": {
+                  "signal": "item.mark.items[0]"
+                },
+                "groupDefined": {
+                  "signal": "isDefined(item.group)"
+                },
+                "x": {
+                  "field": "x"
+                },
+                "y": {
+                  "field": "y"
+                },
+                "fill": {
+                  "value": "steelblue"
+                },
+                "x2": {
+                  "value": 50
+                },
+                "y2": {
+                  "value": 45
+                },
+                "size": {
+                  "value": 8
+                },
+                "stroke": {
+                  "value": "steelblue"
+                }
+              },
+              "update": {
+                "count": {
+                  "signal": "item.count+1+pulse*0"
+                },
+                "self": {
+                  "signal": "item"
+                },
+                "currentMark": {
+                  "signal": "item.mark"
+                },
+                "currentGroup": {
+                  "signal": "item.mark.group"
+                },
+                "currentDatum": {
+                  "signal": "item.datum"
+                },
+                "readAfter": {
+                  "signal": "item.after"
+                },
+                "opacity": {
+                  "signal": "0.3+item.count/10"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "states": [
+        {
+          "step": "initial",
+          "authoredItem": {
+            "sentinel": 37
+          },
+          "items": [
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 1,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.4
+            },
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 1,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.4
+            }
+          ]
+        },
+        {
+          "step": "unchanged",
+          "authoredItem": {
+            "sentinel": 37
+          },
+          "items": [
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 1,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.4
+            },
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 1,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.4
+            }
+          ]
+        },
+        {
+          "step": "pulse",
+          "authoredItem": {
+            "sentinel": 37
+          },
+          "items": [
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 2,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.5
+            },
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 2,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.5
+            }
+          ]
+        },
+        {
+          "step": "replace",
+          "authoredItem": {
+            "sentinel": 37
+          },
+          "items": [
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": false,
+              "count": 3,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.6
+            },
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": false,
+              "count": 3,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.6
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "trail",
+      "spec": {
+        "width": 100,
+        "height": 70,
+        "padding": 5,
+        "signals": [
+          {
+            "name": "pulse",
+            "value": 0
+          },
+          {
+            "name": "item",
+            "value": {
+              "sentinel": 37
+            }
+          }
+        ],
+        "data": [
+          {
+            "name": "rows",
+            "values": [
+              {
+                "k": "a",
+                "x": 12,
+                "y": 20
+              },
+              {
+                "k": "b",
+                "x": 55,
+                "y": 35
+              }
+            ]
+          }
+        ],
+        "marks": [
+          {
+            "type": "trail",
+            "name": "tracked",
+            "key": "k",
+            "from": {
+              "data": "rows"
+            },
+            "encode": {
+              "enter": {
+                "firstSelf": {
+                  "signal": "item"
+                },
+                "firstMark": {
+                  "signal": "item.mark"
+                },
+                "firstGroup": {
+                  "signal": "item.mark.group"
+                },
+                "firstDatum": {
+                  "signal": "item.datum"
+                },
+                "datumSame": {
+                  "signal": "item.datum === datum"
+                },
+                "count": {
+                  "value": 0
+                },
+                "before": {
+                  "signal": "item.after"
+                },
+                "after": {
+                  "value": 17
+                },
+                "zeta": {
+                  "value": 23
+                },
+                "alpha": {
+                  "signal": "item.zeta"
+                },
+                "itemCount": {
+                  "signal": "length(item.mark.items)"
+                },
+                "firstSibling": {
+                  "signal": "item.mark.items[0]"
+                },
+                "groupDefined": {
+                  "signal": "isDefined(item.group)"
+                },
+                "x": {
+                  "field": "x"
+                },
+                "y": {
+                  "field": "y"
+                },
+                "fill": {
+                  "value": "steelblue"
+                },
+                "x2": {
+                  "value": 50
+                },
+                "y2": {
+                  "value": 45
+                },
+                "size": {
+                  "value": 8
+                },
+                "stroke": {
+                  "value": "steelblue"
+                }
+              },
+              "update": {
+                "count": {
+                  "signal": "item.count+1+pulse*0"
+                },
+                "self": {
+                  "signal": "item"
+                },
+                "currentMark": {
+                  "signal": "item.mark"
+                },
+                "currentGroup": {
+                  "signal": "item.mark.group"
+                },
+                "currentDatum": {
+                  "signal": "item.datum"
+                },
+                "readAfter": {
+                  "signal": "item.after"
+                },
+                "opacity": {
+                  "signal": "0.3+item.count/10"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "states": [
+        {
+          "step": "initial",
+          "authoredItem": {
+            "sentinel": 37
+          },
+          "items": [
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 1,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.4
+            },
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 1,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.4
+            }
+          ]
+        },
+        {
+          "step": "unchanged",
+          "authoredItem": {
+            "sentinel": 37
+          },
+          "items": [
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 1,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.4
+            },
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 1,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.4
+            }
+          ]
+        },
+        {
+          "step": "pulse",
+          "authoredItem": {
+            "sentinel": 37
+          },
+          "items": [
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 2,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.5
+            },
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 2,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.5
+            }
+          ]
+        },
+        {
+          "step": "replace",
+          "authoredItem": {
+            "sentinel": 37
+          },
+          "items": [
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": false,
+              "count": 3,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.6
+            },
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": false,
+              "count": 3,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.6
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "group",
+      "spec": {
+        "width": 100,
+        "height": 70,
+        "padding": 5,
+        "signals": [
+          {
+            "name": "pulse",
+            "value": 0
+          },
+          {
+            "name": "item",
+            "value": {
+              "sentinel": 37
+            }
+          }
+        ],
+        "data": [
+          {
+            "name": "rows",
+            "values": [
+              {
+                "k": "a",
+                "x": 12,
+                "y": 20
+              },
+              {
+                "k": "b",
+                "x": 55,
+                "y": 35
+              }
+            ]
+          }
+        ],
+        "marks": [
+          {
+            "type": "group",
+            "name": "tracked",
+            "key": "k",
+            "from": {
+              "data": "rows"
+            },
+            "encode": {
+              "enter": {
+                "firstSelf": {
+                  "signal": "item"
+                },
+                "firstMark": {
+                  "signal": "item.mark"
+                },
+                "firstGroup": {
+                  "signal": "item.mark.group"
+                },
+                "firstDatum": {
+                  "signal": "item.datum"
+                },
+                "datumSame": {
+                  "signal": "item.datum === datum"
+                },
+                "count": {
+                  "value": 0
+                },
+                "before": {
+                  "signal": "item.after"
+                },
+                "after": {
+                  "value": 17
+                },
+                "zeta": {
+                  "value": 23
+                },
+                "alpha": {
+                  "signal": "item.zeta"
+                },
+                "itemCount": {
+                  "signal": "length(item.mark.items)"
+                },
+                "firstSibling": {
+                  "signal": "item.mark.items[0]"
+                },
+                "groupDefined": {
+                  "signal": "isDefined(item.group)"
+                },
+                "x": {
+                  "value": 12
+                },
+                "y": {
+                  "value": 20
+                },
+                "fill": {
+                  "value": "steelblue"
+                },
+                "width": {
+                  "value": 30
+                },
+                "height": {
+                  "value": 20
+                }
+              },
+              "update": {
+                "count": {
+                  "signal": "item.count+1+pulse*0"
+                },
+                "self": {
+                  "signal": "item"
+                },
+                "currentMark": {
+                  "signal": "item.mark"
+                },
+                "currentGroup": {
+                  "signal": "item.mark.group"
+                },
+                "currentDatum": {
+                  "signal": "item.datum"
+                },
+                "readAfter": {
+                  "signal": "item.after"
+                },
+                "opacity": {
+                  "signal": "0.3+item.count/10"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "states": [
+        {
+          "step": "initial",
+          "authoredItem": {
+            "sentinel": 37
+          },
+          "items": [
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 1,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.4
+            },
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 1,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.4
+            }
+          ]
+        },
+        {
+          "step": "unchanged",
+          "authoredItem": {
+            "sentinel": 37
+          },
+          "items": [
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 1,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.4
+            },
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 1,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.4
+            }
+          ]
+        },
+        {
+          "step": "pulse",
+          "authoredItem": {
+            "sentinel": 37
+          },
+          "items": [
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 2,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.5
+            },
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 2,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.5
+            }
+          ]
+        },
+        {
+          "step": "replace",
+          "authoredItem": {
+            "sentinel": 37
+          },
+          "items": [
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": false,
+              "count": 3,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.6
+            },
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": false,
+              "count": 3,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.6
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "spec": {
+        "width": 100,
+        "height": 70,
+        "padding": 5,
+        "signals": [
+          {
+            "name": "pulse",
+            "value": 0
+          },
+          {
+            "name": "item",
+            "value": {
+              "sentinel": 37
+            }
+          }
+        ],
+        "data": [
+          {
+            "name": "rows",
+            "values": [
+              {
+                "k": "a",
+                "x": 12,
+                "y": 20
+              },
+              {
+                "k": "b",
+                "x": 55,
+                "y": 35
+              }
+            ]
+          }
+        ],
+        "marks": [
+          {
+            "type": "image",
+            "name": "tracked",
+            "key": "k",
+            "from": {
+              "data": "rows"
+            },
+            "encode": {
+              "enter": {
+                "firstSelf": {
+                  "signal": "item"
+                },
+                "firstMark": {
+                  "signal": "item.mark"
+                },
+                "firstGroup": {
+                  "signal": "item.mark.group"
+                },
+                "firstDatum": {
+                  "signal": "item.datum"
+                },
+                "datumSame": {
+                  "signal": "item.datum === datum"
+                },
+                "count": {
+                  "value": 0
+                },
+                "before": {
+                  "signal": "item.after"
+                },
+                "after": {
+                  "value": 17
+                },
+                "zeta": {
+                  "value": 23
+                },
+                "alpha": {
+                  "signal": "item.zeta"
+                },
+                "itemCount": {
+                  "signal": "length(item.mark.items)"
+                },
+                "firstSibling": {
+                  "signal": "item.mark.items[0]"
+                },
+                "groupDefined": {
+                  "signal": "isDefined(item.group)"
+                },
+                "x": {
+                  "value": 12
+                },
+                "y": {
+                  "value": 20
+                },
+                "fill": {
+                  "value": "steelblue"
+                },
+                "width": {
+                  "value": 30
+                },
+                "height": {
+                  "value": 20
+                },
+                "url": {
+                  "value": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEUlEQVR4nGO446j7H4QZYAwAUawJJSqV+loAAAAASUVORK5CYII="
+                }
+              },
+              "update": {
+                "count": {
+                  "signal": "item.count+1+pulse*0"
+                },
+                "self": {
+                  "signal": "item"
+                },
+                "currentMark": {
+                  "signal": "item.mark"
+                },
+                "currentGroup": {
+                  "signal": "item.mark.group"
+                },
+                "currentDatum": {
+                  "signal": "item.datum"
+                },
+                "readAfter": {
+                  "signal": "item.after"
+                },
+                "opacity": {
+                  "signal": "0.3+item.count/10"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "states": [
+        {
+          "step": "initial",
+          "authoredItem": {
+            "sentinel": 37
+          },
+          "items": [
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 1,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.4
+            },
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 1,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.4
+            }
+          ]
+        },
+        {
+          "step": "unchanged",
+          "authoredItem": {
+            "sentinel": 37
+          },
+          "items": [
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 1,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.4
+            },
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 1,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.4
+            }
+          ]
+        },
+        {
+          "step": "pulse",
+          "authoredItem": {
+            "sentinel": 37
+          },
+          "items": [
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 2,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.5
+            },
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": true,
+              "count": 2,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.5
+            }
+          ]
+        },
+        {
+          "step": "replace",
+          "authoredItem": {
+            "sentinel": 37
+          },
+          "items": [
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": false,
+              "count": 3,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.6
+            },
+            {
+              "sameItem": true,
+              "self": true,
+              "firstSelf": true,
+              "mark": true,
+              "currentMark": true,
+              "group": true,
+              "currentGroup": true,
+              "datumSame": true,
+              "currentDatum": true,
+              "firstDatum": false,
+              "count": 3,
+              "before": null,
+              "after": 17,
+              "alpha": 23,
+              "itemCount": 2,
+              "firstSibling": true,
+              "groupDefined": false,
+              "readAfter": 17,
+              "opacity": 0.6
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "order": [
+    {
+      "kind": "rect",
+      "spec": {
+        "width": 100,
+        "height": 70,
+        "marks": [
+          {
+            "type": "rect",
+            "name": "tracked",
+            "encode": {
+              "enter": {
+                "x": {
+                  "value": 30
+                },
+                "x2": {
+                  "value": 10
+                },
+                "width": {
+                  "value": 7
+                },
+                "observedEnter": {
+                  "signal": "[item.x,item.x2,item.width]"
+                }
+              },
+              "update": {
+                "observedUpdate": {
+                  "signal": "[item.x,item.x2,item.width]"
+                },
+                "width": {
+                  "value": 13
+                },
+                "observedAfter": {
+                  "signal": "[item.x,item.x2,item.width]"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "enter": [
+        30,
+        10,
+        7
+      ],
+      "update": [
+        10,
+        30,
+        20
+      ],
+      "after": [
+        10,
+        30,
+        13
+      ],
+      "final": [
+        10,
+        30,
+        13
+      ]
+    },
+    {
+      "kind": "rule",
+      "spec": {
+        "width": 100,
+        "height": 70,
+        "marks": [
+          {
+            "type": "rule",
+            "name": "tracked",
+            "encode": {
+              "enter": {
+                "x": {
+                  "value": 30
+                },
+                "x2": {
+                  "value": 10
+                },
+                "width": {
+                  "value": 7
+                },
+                "observedEnter": {
+                  "signal": "[item.x,item.x2,item.width]"
+                }
+              },
+              "update": {
+                "observedUpdate": {
+                  "signal": "[item.x,item.x2,item.width]"
+                },
+                "width": {
+                  "value": 13
+                },
+                "observedAfter": {
+                  "signal": "[item.x,item.x2,item.width]"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "enter": [
+        30,
+        10,
+        7
+      ],
+      "update": [
+        30,
+        10,
+        7
+      ],
+      "after": [
+        30,
+        10,
+        13
+      ],
+      "final": [
+        30,
+        10,
+        13
+      ]
+    },
+    {
+      "kind": "symbol",
+      "spec": {
+        "width": 100,
+        "height": 70,
+        "marks": [
+          {
+            "type": "symbol",
+            "name": "tracked",
+            "encode": {
+              "enter": {
+                "x": {
+                  "value": 30
+                },
+                "x2": {
+                  "value": 10
+                },
+                "width": {
+                  "value": 7
+                },
+                "observedEnter": {
+                  "signal": "[item.x,item.x2,item.width]"
+                }
+              },
+              "update": {
+                "observedUpdate": {
+                  "signal": "[item.x,item.x2,item.width]"
+                },
+                "width": {
+                  "value": 13
+                },
+                "observedAfter": {
+                  "signal": "[item.x,item.x2,item.width]"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "enter": [
+        30,
+        10,
+        7
+      ],
+      "update": [
+        30,
+        10,
+        -20
+      ],
+      "after": [
+        30,
+        10,
+        13
+      ],
+      "final": [
+        30,
+        10,
+        13
+      ]
+    },
+    {
+      "kind": "group",
+      "spec": {
+        "width": 100,
+        "height": 70,
+        "marks": [
+          {
+            "type": "group",
+            "name": "tracked",
+            "encode": {
+              "enter": {
+                "x": {
+                  "value": 30
+                },
+                "x2": {
+                  "value": 10
+                },
+                "width": {
+                  "value": 7
+                },
+                "observedEnter": {
+                  "signal": "[item.x,item.x2,item.width]"
+                }
+              },
+              "update": {
+                "observedUpdate": {
+                  "signal": "[item.x,item.x2,item.width]"
+                },
+                "width": {
+                  "value": 13
+                },
+                "observedAfter": {
+                  "signal": "[item.x,item.x2,item.width]"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "enter": [
+        30,
+        10,
+        7
+      ],
+      "update": [
+        10,
+        30,
+        20
+      ],
+      "after": [
+        10,
+        30,
+        13
+      ],
+      "final": [
+        10,
+        30,
+        13
+      ]
+    },
+    {
+      "kind": "image",
+      "spec": {
+        "width": 100,
+        "height": 70,
+        "marks": [
+          {
+            "type": "image",
+            "name": "tracked",
+            "encode": {
+              "enter": {
+                "x": {
+                  "value": 30
+                },
+                "x2": {
+                  "value": 10
+                },
+                "width": {
+                  "value": 7
+                },
+                "observedEnter": {
+                  "signal": "[item.x,item.x2,item.width]"
+                }
+              },
+              "update": {
+                "observedUpdate": {
+                  "signal": "[item.x,item.x2,item.width]"
+                },
+                "width": {
+                  "value": 13
+                },
+                "observedAfter": {
+                  "signal": "[item.x,item.x2,item.width]"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "enter": [
+        30,
+        10,
+        7
+      ],
+      "update": [
+        10,
+        30,
+        20
+      ],
+      "after": [
+        10,
+        30,
+        13
+      ],
+      "final": [
+        10,
+        30,
+        13
+      ]
+    }
+  ],
+  "nestedSpec": {
+    "width": 100,
+    "height": 70,
+    "signals": [
+      {
+        "name": "pulse",
+        "value": 0
+      },
+      {
+        "name": "item",
+        "value": {
+          "sentinel": 37
+        }
+      }
+    ],
+    "marks": [
+      {
+        "name": "parent",
+        "type": "group",
+        "encode": {
+          "enter": {
+            "self": {
+              "signal": "item"
+            },
+            "x": {
+              "value": 10
+            },
+            "y": {
+              "value": 5
+            },
+            "width": {
+              "value": 60
+            },
+            "height": {
+              "value": 40
+            }
+          }
+        },
+        "marks": [
+          {
+            "name": "child",
+            "type": "rect",
+            "encode": {
+              "enter": {
+                "self": {
+                  "signal": "item"
+                },
+                "firstMark": {
+                  "signal": "item.mark"
+                },
+                "firstGroup": {
+                  "signal": "item.mark.group"
+                },
+                "parentSelf": {
+                  "signal": "item.mark.group.self"
+                },
+                "x": {
+                  "signal": "item.mark.group.x"
+                },
+                "y": {
+                  "value": 5
+                },
+                "width": {
+                  "value": 20
+                },
+                "height": {
+                  "value": 10
+                }
+              },
+              "update": {
+                "group": {
+                  "signal": "item.mark.group"
+                },
+                "ancestor": {
+                  "signal": "item.mark.group.mark.group"
+                },
+                "stamp": {
+                  "signal": "[pulse]"
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "nested": [
+    {
+      "pulse": 0,
+      "sameItem": true,
+      "self": true,
+      "mark": true,
+      "parent": true,
+      "parentSelf": true,
+      "group": true,
+      "ancestor": true,
+      "signal": {
+        "sentinel": 37
+      }
+    },
+    {
+      "pulse": 1,
+      "sameItem": true,
+      "self": true,
+      "mark": true,
+      "parent": true,
+      "parentSelf": true,
+      "group": true,
+      "ancestor": true,
+      "signal": {
+        "sentinel": 37
+      }
+    }
+  ],
+  "failureSpec": {
+    "width": 100,
+    "height": 70,
+    "signals": [
+      {
+        "name": "fail",
+        "value": false
+      },
+      {
+        "name": "item",
+        "value": {
+          "sentinel": 37
+        }
+      }
+    ],
+    "marks": [
+      {
+        "type": "rect",
+        "name": "tracked",
+        "encode": {
+          "enter": {
+            "count": {
+              "value": 0
+            },
+            "self": {
+              "signal": "item"
+            },
+            "width": {
+              "value": 20
+            },
+            "height": {
+              "value": 10
+            }
+          },
+          "update": {
+            "count": {
+              "signal": "item.count+1"
+            },
+            "bad": {
+              "signal": "fail ? item.missing.value : 7"
+            },
+            "after": {
+              "signal": "item.count"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "failure": [
+    {
+      "fail": false,
+      "sameItem": true,
+      "self": true,
+      "count": 1,
+      "bad": 7,
+      "after": 1,
+      "signal": {
+        "sentinel": 37
+      },
+      "errors": []
+    },
+    {
+      "fail": true,
+      "sameItem": true,
+      "self": true,
+      "count": 2,
+      "bad": 7,
+      "after": 1,
+      "signal": {
+        "sentinel": 37
+      },
+      "errors": [
+        "Cannot read properties of undefined (reading 'value')"
+      ]
+    },
+    {
+      "fail": false,
+      "sameItem": true,
+      "self": true,
+      "count": 3,
+      "bad": 7,
+      "after": 3,
+      "signal": {
+        "sentinel": 37
+      },
+      "errors": [
+        "Cannot read properties of undefined (reading 'value')"
+      ]
+    }
+  ]
+}

@@ -860,226 +860,252 @@ impl Renderer<'_> {
         mark: &Value,
         datum: &E,
         kind: &str,
-        id: Option<&str>,
+        scene: Option<(&E, bool)>,
         update: bool,
     ) -> Result<RuntimeProperties, String> {
-        let mut result = BTreeMap::new();
-        match kind {
-            "text" => {
-                result.insert("fill".into(), literal(self.style.ink));
-                result.insert("font".into(), literal(self.style.font));
-                result.insert(
-                    "fontSize".into(),
-                    Value::Number(if self.style.native { 11. } else { 13. }),
-                );
+        let mut item = scene.map(|(item, _)| item.clone());
+        let id = item.as_ref().map(|item| item.field("id").text());
+        let id = id.as_deref();
+        let entered = scene.is_some_and(|(_, entered)| entered);
+        let old_item = item
+            .as_ref()
+            .map(|item| self.context.signals.insert("item".into(), item.clone()));
+        let encoded = (|| {
+            let mut result = BTreeMap::new();
+            match kind {
+                "text" => {
+                    result.insert("fill".into(), literal(self.style.ink));
+                    result.insert("font".into(), literal(self.style.font));
+                    result.insert(
+                        "fontSize".into(),
+                        Value::Number(if self.style.native { 11. } else { 13. }),
+                    );
+                }
+                "rect" | "symbol" | "arc" | "area" | "trail" => {
+                    result.insert("fill".into(), literal(self.style.accent));
+                }
+                "line" | "path" | "shape" => {
+                    result.insert(
+                        "stroke".into(),
+                        literal(if self.style.handwritten {
+                            self.style.ink
+                        } else {
+                            self.style.accent
+                        }),
+                    );
+                }
+                "rule" => {
+                    result.insert("stroke".into(), literal(self.style.ink));
+                }
+                _ => (),
             }
-            "rect" | "symbol" | "arc" | "area" | "trail" => {
-                result.insert("fill".into(), literal(self.style.accent));
+            if kind == "line" {
+                result.insert("strokeWidth".into(), Value::Number(2.));
             }
-            "line" | "path" | "shape" => {
-                result.insert(
-                    "stroke".into(),
-                    literal(if self.style.handwritten {
-                        self.style.ink
-                    } else {
-                        self.style.accent
-                    }),
-                );
-            }
-            "rule" => {
+            if self.style.handwritten && matches!(kind, "rect" | "arc" | "symbol") {
                 result.insert("stroke".into(), literal(self.style.ink));
+                result.insert("strokeWidth".into(), Value::Number(1.5));
+                result.insert("strokeJoin".into(), literal("round"));
             }
-            _ => (),
-        }
-        if kind == "line" {
-            result.insert("strokeWidth".into(), Value::Number(2.));
-        }
-        if self.style.handwritten && matches!(kind, "rect" | "arc" | "symbol") {
-            result.insert("stroke".into(), literal(self.style.ink));
-            result.insert("strokeWidth".into(), Value::Number(1.5));
-            result.insert("strokeJoin".into(), literal("round"));
-        }
-        merge(&mut result, self.config.get("mark"));
-        merge(&mut result, self.config.get(kind));
-        let encoding = mark.get("encode");
-        let explicit_paint = ["enter", "update"].iter().any(|set| {
-            encoding
-                .and_then(|e| e.get(set))
-                .is_some_and(|v| v.get("fill").is_some() || v.get("stroke").is_some())
-        });
-        if explicit_paint {
-            result.remove("fill");
-            result.remove("stroke");
-        }
-        if let Some(styles) = mark.get("style") {
-            let styles = if let Value::Array(values) = styles {
-                values.as_slice()
-            } else {
-                std::slice::from_ref(styles)
-            };
-            for name in styles {
-                merge(
-                    &mut result,
-                    self.config.get("style").and_then(|s| s.get(&text(name))),
-                );
+            merge(&mut result, self.config.get("mark"));
+            merge(&mut result, self.config.get(kind));
+            let encoding = mark.get("encode");
+            let explicit_paint = ["enter", "update"].iter().any(|set| {
+                encoding
+                    .and_then(|e| e.get(set))
+                    .is_some_and(|v| v.get("fill").is_some() || v.get("stroke").is_some())
+            });
+            if explicit_paint {
+                result.remove("fill");
+                result.remove("stroke");
             }
-        }
-        let mut result = result
-            .into_iter()
-            .map(|(key, value)| {
-                let value = if ["signal", "scale", "field", "value"]
-                    .iter()
-                    .any(|key| value.get(key).is_some())
-                {
-                    self.context.encode(&value, datum, self.budget)?
+            if let Some(styles) = mark.get("style") {
+                let styles = if let Value::Array(values) = styles {
+                    values.as_slice()
                 } else {
-                    E::from_value(&value, self.budget, 0)?
+                    std::slice::from_ref(styles)
                 };
-                Ok((key, value))
-            })
-            .collect::<Result<RuntimeProperties, String>>()?;
-        let previous = id.and_then(|id| {
-            self.context
-                .scene
-                .borrow()
-                .get(id)
-                .filter(|item| {
-                    mark.get("key").is_some()
-                        || mark
-                            .get("from")
-                            .and_then(|from| from.get("facet"))
-                            .is_some()
-                        || item.get("datum").as_ref() == Some(datum)
-                })
-                .cloned()
-        });
-        let entered = previous.is_some();
-        if let Some(E::Object(fields)) = previous {
-            for (key, value) in fields.borrow().iter() {
-                let key = String::from_utf16_lossy(key);
-                if !matches!(
-                    key.as_str(),
-                    "datum" | "mark" | "group" | "items" | "id" | "scope"
-                ) {
-                    result.insert(key, value.clone());
+                for name in styles {
+                    merge(
+                        &mut result,
+                        self.config.get("style").and_then(|s| s.get(&text(name))),
+                    );
                 }
             }
-        }
-        if let (Some(id), Some(state)) = (id, &self.context.state)
-            && let Some(values) = state.borrow_mut().hover_values.remove(id)
-            && entered
-        {
-            for (key, value) in values {
-                if matches!(value, E::Undefined) {
-                    result.remove(&key);
-                } else {
-                    result.insert(key, value);
-                }
-            }
-        }
-        let hover = id.is_some_and(|id| {
-            self.context
-                .state
-                .as_ref()
-                .is_some_and(|state| state.borrow().hover.as_deref() == Some(id))
-        });
-        for set in ["enter", "update", "hover"] {
-            if (set == "enter" && entered)
-                || (set == "update" && entered && !update)
-                || (set == "hover" && !hover)
-            {
-                continue;
-            }
-            if let Some(Value::Object(entries)) = encoding.and_then(|value| value.get(set)) {
-                for (key, value) in entries {
-                    self.budget.charge(1)?;
-                    let name = String::from_utf16_lossy(key);
-                    if set == "hover"
-                        && let (Some(id), Some(state)) = (id, &self.context.state)
+            let mut result = result
+                .into_iter()
+                .map(|(key, value)| {
+                    let value = if ["signal", "scale", "field", "value"]
+                        .iter()
+                        .any(|key| value.get(key).is_some())
                     {
-                        state
-                            .borrow_mut()
-                            .hover_values
-                            .entry(id.into())
-                            .or_default()
-                            .insert(
-                                name.clone(),
-                                result.get(&name).cloned().unwrap_or(E::Undefined),
-                            );
-                    }
-                    result.insert(name, self.context.encode(value, datum, self.budget)?);
-                }
-            }
-        }
-        for (key, value) in &result {
-            if matches!(
-                key.as_str(),
-                "x" | "y"
-                    | "x2"
-                    | "y2"
-                    | "xc"
-                    | "yc"
-                    | "width"
-                    | "height"
-                    | "size"
-                    | "innerRadius"
-                    | "outerRadius"
-                    | "startAngle"
-                    | "endAngle"
-                    | "angle"
-                    | "fontSize"
-                    | "strokeWidth"
-            ) && !matches!(value, E::Undefined)
-                && !value.number().is_finite()
-                && !(value.number().is_nan()
-                    && matches!(
-                        key.as_str(),
-                        "x" | "y"
-                            | "x2"
-                            | "y2"
-                            | "xc"
-                            | "yc"
-                            | "width"
-                            | "height"
-                            | "angle"
-                            | "startAngle"
-                            | "endAngle"
-                            | "innerRadius"
-                            | "outerRadius"
-                    ))
-            {
-                return Err(format!("Non-finite Vega encoding: {key}"));
-            }
-        }
-        if let Some(dir) = result.remove("dir") {
-            result.insert("direction".into(), dir);
-        }
-        if kind != "rule" {
-            for (start, end, center, size) in
-                [("x", "x2", "xc", "width"), ("y", "y2", "yc", "height")]
-            {
-                let mut a = result.get(start).map(E::number).unwrap_or(0.);
-                let mut length = result.get(size).map(E::number).unwrap_or(0.);
-                if let Some(mut b) = result.get(end).map(E::number) {
-                    if result.contains_key(start) {
-                        if matches!(kind, "rect" | "image" | "group") && a > b {
-                            std::mem::swap(&mut a, &mut b);
-                            result.insert(end.into(), E::Number(b));
-                            result.insert(start.into(), E::Number(a));
-                        }
-                        length = b - a;
-                        result.insert(size.into(), E::Number(length));
+                        self.context.encode(&value, datum, self.budget)?
                     } else {
-                        a = b - length;
-                        result.insert(start.into(), E::Number(a));
+                        E::from_value(&value, self.budget, 0)?
+                    };
+                    Ok((key, value))
+                })
+                .collect::<Result<RuntimeProperties, String>>()?;
+            if let Some(E::Object(fields)) = &item {
+                self.budget.charge(fields.borrow().len())?;
+                for (key, value) in fields.borrow().iter() {
+                    let key = String::from_utf16_lossy(key);
+                    if !matches!(
+                        key.as_str(),
+                        "datum" | "mark" | "group" | "items" | "id" | "scope"
+                    ) {
+                        result.insert(key, value.clone());
                     }
                 }
-                if let Some(center) = result.get(center).map(E::number) {
-                    result.insert(start.into(), E::Number(center - length / 2.));
+            }
+            if let (Some(id), Some(state)) = (id, &self.context.state)
+                && let Some(values) = state.borrow_mut().hover_values.remove(id)
+                && entered
+            {
+                for (key, value) in values {
+                    if matches!(value, E::Undefined) {
+                        result.remove(&key);
+                    } else {
+                        result.insert(key, value);
+                    }
                 }
             }
+            if let Some(id) = id {
+                self.scene_item(mark, datum, &result, kind, id)?;
+            }
+            let hover = id.is_some_and(|id| {
+                self.context
+                    .state
+                    .as_ref()
+                    .is_some_and(|state| state.borrow().hover.as_deref() == Some(id))
+            });
+            for set in ["enter", "update", "hover"] {
+                if (set == "enter" && entered)
+                    || (set == "update" && entered && !update)
+                    || (set == "hover" && !hover)
+                {
+                    continue;
+                }
+                if let Some(Value::Object(entries)) = encoding.and_then(|value| value.get(set)) {
+                    for (key, value) in entries {
+                        self.budget.charge(1)?;
+                        let name = String::from_utf16_lossy(key);
+                        if set == "hover"
+                            && let (Some(id), Some(state)) = (id, &self.context.state)
+                        {
+                            state
+                                .borrow_mut()
+                                .hover_values
+                                .entry(id.into())
+                                .or_default()
+                                .insert(
+                                    name.clone(),
+                                    result.get(&name).cloned().unwrap_or(E::Undefined),
+                                );
+                        }
+                        let value = self.context.encode(value, datum, self.budget)?;
+                        if let Some(item) = &mut item {
+                            item.set_field(&name, value.clone(), self.budget)?;
+                        }
+                        result.insert(name, value);
+                    }
+                    if kind != "rule" {
+                        self.budget.charge(entries.len().saturating_mul(6))?;
+                        for (start, end, center, size) in
+                            [("x", "x2", "xc", "width"), ("y", "y2", "yc", "height")]
+                        {
+                            let mut a = result.get(start).map(E::number).unwrap_or(0.);
+                            let mut length = result.get(size).map(E::number).unwrap_or(0.);
+                            if entries.iter().any(|(key, value)| {
+                                String::from_utf16_lossy(key) == end && *value != Value::Null
+                            }) {
+                                let mut b = result.get(end).map(E::number).unwrap_or(f64::NAN);
+                                if entries.iter().any(|(key, value)| {
+                                    String::from_utf16_lossy(key) == start && *value != Value::Null
+                                }) {
+                                    if matches!(kind, "rect" | "image" | "group") && a > b {
+                                        std::mem::swap(&mut a, &mut b);
+                                        result.insert(end.into(), E::Number(b));
+                                        result.insert(start.into(), E::Number(a));
+                                    }
+                                    length = b - a;
+                                    result.insert(size.into(), E::Number(length));
+                                } else {
+                                    a = b - length;
+                                    result.insert(start.into(), E::Number(a));
+                                }
+                            }
+                            if entries.iter().any(|(key, value)| {
+                                String::from_utf16_lossy(key) == center && *value != Value::Null
+                            }) {
+                                let center = result.get(center).map(E::number).unwrap_or(f64::NAN);
+                                result.insert(start.into(), E::Number(center - length / 2.));
+                            }
+                            if let Some(item) = &mut item {
+                                for name in [start, end, size] {
+                                    if let Some(value) = result.get(name) {
+                                        item.set_field(name, value.clone(), self.budget)?;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            self.budget.charge(result.len())?;
+            for (key, value) in &result {
+                if matches!(
+                    key.as_str(),
+                    "x" | "y"
+                        | "x2"
+                        | "y2"
+                        | "xc"
+                        | "yc"
+                        | "width"
+                        | "height"
+                        | "size"
+                        | "innerRadius"
+                        | "outerRadius"
+                        | "startAngle"
+                        | "endAngle"
+                        | "angle"
+                        | "fontSize"
+                        | "strokeWidth"
+                ) && !matches!(value, E::Undefined)
+                    && !value.number().is_finite()
+                    && !(value.number().is_nan()
+                        && matches!(
+                            key.as_str(),
+                            "x" | "y"
+                                | "x2"
+                                | "y2"
+                                | "xc"
+                                | "yc"
+                                | "width"
+                                | "height"
+                                | "angle"
+                                | "startAngle"
+                                | "endAngle"
+                                | "innerRadius"
+                                | "outerRadius"
+                        ))
+                {
+                    return Err(format!("Non-finite Vega encoding: {key}"));
+                }
+            }
+            if let Some(dir) = result.remove("dir") {
+                result.insert("direction".into(), dir);
+            }
+            Ok(result)
+        })();
+        if let Some(previous) = old_item {
+            if let Some(previous) = previous {
+                self.context.signals.insert("item".into(), previous);
+            } else {
+                self.context.signals.remove("item");
+            }
         }
-        Ok(result)
+        encoded
     }
 
     fn marks(
@@ -1578,6 +1604,7 @@ impl Renderer<'_> {
                 None
             };
             if let Some(inputs) = &mut update_inputs {
+                inputs.signals.remove("item");
                 inputs.revisions.retain(|name, _| {
                     membership
                         .update_inputs
@@ -1599,10 +1626,38 @@ impl Renderer<'_> {
             }
             let update = update_inputs.is_none() || update_inputs != membership.update_inputs;
             membership.update_inputs = update_inputs;
+            let mut scene_mark = group_marks
+                .get(&mark_index.to_string())
+                .filter(|value| matches!(value, E::Object(_)))
+                .unwrap_or_else(|| E::object([]));
+            for (key, value) in [
+                ("marktype", E::string(&kind)),
+                (
+                    "name",
+                    mark.get("name")
+                        .map(|v| E::string(text(v)))
+                        .unwrap_or(E::Undefined),
+                ),
+                (
+                    "role",
+                    mark.get("role")
+                        .map(|v| E::string(text(v)))
+                        .unwrap_or_else(|| E::string("mark")),
+                ),
+                ("group", self.group.clone()),
+            ] {
+                scene_mark.set_field(key, value, self.budget)?;
+            }
+            let mut children = scene_mark
+                .get("items")
+                .filter(|value| matches!(value, E::Array(_)))
+                .unwrap_or_else(|| E::array(Vec::new()));
+            scene_mark.set_field("items", children.clone(), self.budget)?;
+            group_marks.set_field(&mark_index.to_string(), scene_mark.clone(), self.budget)?;
             let mut seen = BTreeSet::new();
             let mut occurrences = BTreeMap::<String, usize>::new();
             let mut source_positions = BTreeMap::new();
-            let mut items = Vec::with_capacity(data.len().min(10_000));
+            let mut joined = Vec::with_capacity(data.len().min(10_000));
             for (position, datum) in data.into_iter().enumerate() {
                 let key = if let Some(key) = mark.get("key") {
                     format!("key:{}", datum.field(&text(key)).text())
@@ -1639,16 +1694,32 @@ impl Renderer<'_> {
                     continue;
                 }
                 let id = format!("{}/{}:{}", self.context.scope, mark_index, index);
-                items.push((
-                    datum.clone(),
-                    if resume_force.is_some() {
-                        RuntimeProperties::new()
-                    } else {
-                        self.properties(mark, &datum, &kind, Some(&id), update)?
-                    },
-                    index,
-                ));
+                let previous = self
+                    .context
+                    .scene
+                    .borrow()
+                    .get(&id)
+                    .filter(|item| {
+                        mark.get("key").is_some()
+                            || mark
+                                .get("from")
+                                .and_then(|from| from.get("facet"))
+                                .is_some()
+                            || item.get("datum").as_ref() == Some(&datum)
+                    })
+                    .cloned();
+                let entered = previous.is_some();
+                let mut item = if let Some(item) = previous {
+                    item
+                } else {
+                    self.scene_item(mark, &datum, &RuntimeProperties::new(), &kind, &id)?
+                };
+                item.set_field("datum", datum, self.budget)?;
+                item.set_field("mark", scene_mark.clone(), self.budget)?;
+                children.set_field(&joined.len().to_string(), item.clone(), self.budget)?;
+                joined.push((item, entered, index));
             }
+            children.set_field("length", E::Number(joined.len() as f64), self.budget)?;
             membership.sources.retain(|key, _| seen.contains(key));
             membership
                 .removed
@@ -1656,23 +1727,21 @@ impl Renderer<'_> {
             let mut rows = if resume_force.is_some() {
                 Vec::new()
             } else {
-                items
+                joined
                     .iter()
-                    .map(|(datum, p, index)| {
-                        let id = format!("{}/{}:{}", self.context.scope, mark_index, index);
-                        self.scene_item(mark, datum, p, &kind, &id)
+                    .map(|(item, entered, _)| {
+                        let datum = item.field("datum");
+                        let p =
+                            self.properties(mark, &datum, &kind, Some((item, *entered)), update)?;
+                        self.scene_item(mark, &datum, &p, &kind, &item.field("id").text())
                     })
                     .collect::<Result<Vec<_>, String>>()?
             };
-            let indices = items
+            let indices = joined
                 .iter()
-                .map(|(_, _, index)| {
-                    (
-                        format!("{}/{}:{}", self.context.scope, mark_index, index),
-                        *index,
-                    )
-                })
+                .map(|(item, _, index)| (item.field("id").text(), *index))
                 .collect::<BTreeMap<_, _>>();
+            drop(joined);
             if let Some(Value::Array(ops)) = mark.get("transform") {
                 let previous = std::mem::replace(
                     &mut context.active_dataset,
@@ -1745,32 +1814,6 @@ impl Renderer<'_> {
                 }
                 self.context.datasets.insert(name, rows.clone());
             }
-            let mut scene_mark = group_marks
-                .get(&mark_index.to_string())
-                .filter(|value| matches!(value, E::Object(_)))
-                .unwrap_or_else(|| E::object([]));
-            for (key, value) in [
-                ("marktype", E::string(&kind)),
-                (
-                    "name",
-                    mark.get("name")
-                        .map(|v| E::string(text(v)))
-                        .unwrap_or(E::Undefined),
-                ),
-                (
-                    "role",
-                    mark.get("role")
-                        .map(|v| E::string(text(v)))
-                        .unwrap_or_else(|| E::string("mark")),
-                ),
-                ("group", self.group.clone()),
-            ] {
-                scene_mark.set_field(key, value, self.budget)?;
-            }
-            let mut children = scene_mark
-                .get("items")
-                .filter(|value| matches!(value, E::Array(_)))
-                .unwrap_or_else(|| E::array(Vec::new()));
             children.set_field("length", E::Number(rows.len() as f64), self.budget)?;
             for (index, row) in rows.iter_mut().enumerate() {
                 row.set_field("mark", scene_mark.clone(), self.budget)?;
@@ -1778,7 +1821,7 @@ impl Renderer<'_> {
             }
             scene_mark.set_field("items", children.clone(), self.budget)?;
             group_marks.set_field(&mark_index.to_string(), scene_mark, self.budget)?;
-            items.clear();
+            let mut items = Vec::with_capacity(rows.len().min(10_000));
             for (row_index, row) in rows.iter().enumerate() {
                 let datum = row.get("datum").unwrap_or(E::Null);
                 let mut properties = RuntimeProperties::new();
@@ -10707,6 +10750,276 @@ mod tests {
         context.state.as_ref().unwrap().borrow_mut().hover = None;
         let output = render(&source, &mut context, &mut budget).unwrap();
         assert!(output.contains("fill=\"blue\""), "{output}");
+    }
+
+    #[test]
+    fn ordinary_item_binding_matches_recorded_identity_and_encoder_order() {
+        let fixture = spec(include_str!("../test/mark-item-reference.json"));
+        let Value::Array(cases) = fixture.get("cases").unwrap() else {
+            panic!()
+        };
+        for case in cases {
+            let source = case.get("spec").unwrap();
+            let Value::Array(states) = case.get("states").unwrap() else {
+                panic!()
+            };
+            let mut budget = Budget::new(10_000_000, 100_000);
+            let mut context =
+                crate::prepare::prepare(source, &Value::Null, &BTreeMap::new(), &mut budget)
+                    .unwrap();
+            let authored_item = context.signals["item"].clone();
+            let mut first = Vec::new();
+            for (step, state) in states.iter().enumerate() {
+                if step == 2 {
+                    context.signals.insert("pulse".into(), E::Number(1.));
+                }
+                if step == 3 {
+                    context.datasets.insert(
+                        "rows".into(),
+                        vec![
+                            runtime(spec(r#"{"k":"a","x":20,"y":25}"#)),
+                            runtime(spec(r#"{"k":"b","x":60,"y":40}"#)),
+                        ],
+                    );
+                    *context.revisions.entry("rows".into()).or_default() += 1;
+                }
+                render(source, &mut context, &mut budget).unwrap_or_else(|error| {
+                    panic!("{} {step}: {error}", text(case.get("kind").unwrap()))
+                });
+                assert_eq!(context.signals["item"], authored_item);
+                let rows = context.data("tracked").unwrap();
+                if step == 0 {
+                    first = rows.to_vec();
+                }
+                let Value::Array(expected) = state.get("items").unwrap() else {
+                    panic!()
+                };
+                for (index, (item, expected)) in rows.iter().zip(expected).enumerate() {
+                    assert_eq!(item, &first[index]);
+                    for field in ["self", "firstSelf"] {
+                        assert_eq!(item.field(field), *item, "{field}");
+                    }
+                    for field in ["firstMark", "currentMark"] {
+                        assert_eq!(item.field(field), item.field("mark"), "{field}");
+                    }
+                    for field in ["firstGroup", "currentGroup"] {
+                        assert_eq!(item.field(field), item.field("mark.group"), "{field}");
+                    }
+                    assert_eq!(item.field("currentDatum"), item.field("datum"));
+                    assert_eq!(item.field("firstDatum") == item.field("datum"), step != 3);
+                    assert_eq!(item.field("firstSibling"), rows[0]);
+                    assert_eq!(item.field("before"), E::Undefined);
+                    for field in [
+                        "datumSame",
+                        "count",
+                        "after",
+                        "alpha",
+                        "itemCount",
+                        "readAfter",
+                        "opacity",
+                    ] {
+                        assert_eq!(
+                            item.field(field).into_value(&mut budget, 0).unwrap(),
+                            expected.get(field).unwrap().clone(),
+                            "{} step {step} {field}",
+                            text(case.get("kind").unwrap())
+                        );
+                    }
+                }
+            }
+            // The local item binding is not a parameter dependency on an authored signal.
+            context.signals.insert("item".into(), E::Number(99.));
+            render(source, &mut context, &mut budget).unwrap();
+            assert_eq!(
+                context.data("tracked").unwrap()[0].field("count"),
+                E::Number(3.)
+            );
+            assert_eq!(context.signals["item"], E::Number(99.));
+        }
+    }
+
+    #[test]
+    fn ordinary_item_spatial_adjustments_run_between_encoder_blocks() {
+        let fixture = spec(include_str!("../test/mark-item-reference.json"));
+        let Value::Array(cases) = fixture.get("order").unwrap() else {
+            panic!()
+        };
+        for case in cases {
+            let source = case.get("spec").unwrap();
+            let mut budget = Budget::new(1_000_000, 10_000);
+            let mut context =
+                crate::prepare::prepare(source, &Value::Null, &BTreeMap::new(), &mut budget)
+                    .unwrap();
+            render(source, &mut context, &mut budget).unwrap();
+            let item = &context.data("tracked").unwrap()[0];
+            for (field, expected) in [
+                ("observedEnter", "enter"),
+                ("observedUpdate", "update"),
+                ("observedAfter", "after"),
+            ] {
+                assert_eq!(
+                    item.field(field).into_value(&mut budget, 0).unwrap(),
+                    case.get(expected).unwrap().clone()
+                );
+            }
+            assert_eq!(
+                E::array(
+                    ["x", "x2", "width"]
+                        .iter()
+                        .map(|field| item.field(field))
+                        .collect()
+                )
+                .into_value(&mut budget, 0)
+                .unwrap(),
+                case.get("final").unwrap().clone()
+            );
+        }
+    }
+
+    #[test]
+    fn ordinary_item_binding_preserves_nested_parent_and_partial_failure() {
+        let fixture = spec(include_str!("../test/mark-item-reference.json"));
+        let source = fixture.get("nestedSpec").unwrap();
+        let mut budget = Budget::new(1_000_000, 10_000);
+        let mut context =
+            crate::prepare::prepare(source, &Value::Null, &BTreeMap::new(), &mut budget).unwrap();
+        for pulse in [0., 1.] {
+            context.signals.insert("pulse".into(), E::Number(pulse));
+            render(source, &mut context, &mut budget).unwrap();
+            let child = context
+                .scene
+                .borrow()
+                .values()
+                .find(|item| item.field("mark.name").text() == "child")
+                .unwrap()
+                .clone();
+            let parent = &context.data("parent").unwrap()[0];
+            assert_eq!(child.field("self"), child);
+            assert_eq!(child.field("firstMark"), child.field("mark"));
+            assert_eq!(child.field("firstGroup"), *parent);
+            assert_eq!(child.field("parentSelf"), *parent);
+            assert_eq!(child.field("ancestor"), parent.field("mark.group"));
+        }
+        let source = fixture.get("failureSpec").unwrap();
+        let mut context =
+            crate::prepare::prepare(source, &Value::Null, &BTreeMap::new(), &mut budget).unwrap();
+        let authored = context.signals["item"].clone();
+        render(source, &mut context, &mut budget).unwrap();
+        let first = context.data("tracked").unwrap()[0].clone();
+        context.signals.insert("fail".into(), E::Bool(true));
+        assert!(
+            render(source, &mut context, &mut budget)
+                .unwrap_err()
+                .contains("Cannot access property")
+        );
+        assert_eq!(context.signals["item"], authored);
+        assert_eq!(first.field("count"), E::Number(2.));
+        assert_eq!(first.field("after"), E::Number(1.));
+        assert_eq!(first.field("self"), first);
+        context.signals.insert("fail".into(), E::Bool(false));
+        render(source, &mut context, &mut budget).unwrap();
+        assert_eq!(context.data("tracked").unwrap()[0], first);
+        assert_eq!(first.field("count"), E::Number(3.));
+        assert_eq!(context.signals["item"], authored);
+    }
+
+    #[test]
+    fn ordinary_item_binding_restores_shadowed_signal_on_every_budget_failure() {
+        let mark = spec(
+            r#"{"type":"rect","encode":{"enter":{"count":{"value":0},"selfRef":{"signal":"item"}},"update":{"count":{"signal":"item.count+1"},"width":{"value":20},"height":{"value":10}}}}"#,
+        );
+        let mut measured = 0;
+        for pass in 0..3 {
+            let authored = pass == 2;
+            // Include all operation cutoffs through both encoder blocks and validation.
+            for operations in std::iter::once(10_000).chain(0..measured) {
+                let mut budget = Budget::new(10_000, 1000);
+                let mut renderer = Renderer {
+                    context: context("default"),
+                    budget: &mut budget,
+                    config: &Value::Null,
+                    style: Style::new("default").unwrap(),
+                    output: String::new(),
+                    next_id: 0,
+                    gradients: Vec::new(),
+                    layers: Vec::new(),
+                    fonts: &[],
+                    bounds: [0.; 4],
+                    layout_bounds: [[0.; 4]; 2],
+                    offset: [0.; 2],
+                    interaction: None,
+                    active_items: BTreeSet::new(),
+                    active_marks: BTreeSet::new(),
+                    guide_id: String::new(),
+                    group: E::object([]),
+                };
+                let sentinel = E::object([("sentinel".into(), E::Number(37.))]);
+                if authored {
+                    renderer
+                        .context
+                        .signals
+                        .insert("item".into(), sentinel.clone());
+                }
+                let item = renderer
+                    .scene_item(&mark, &E::Null, &RuntimeProperties::new(), "rect", "$/0:0")
+                    .unwrap();
+                renderer.budget.remaining = operations;
+                let result =
+                    renderer.properties(&mark, &E::Null, "rect", Some((&item, false)), true);
+                assert_eq!(
+                    renderer.context.signals.get("item"),
+                    authored.then_some(&sentinel)
+                );
+                if operations == 10_000 {
+                    result.unwrap();
+                    measured = operations - renderer.budget.remaining;
+                    assert_eq!(item.field("selfRef"), item);
+                } else {
+                    assert!(
+                        result.unwrap_err().contains("operation limit exceeded"),
+                        "budget {operations}"
+                    );
+                }
+            }
+        }
+        for encoding in [r#"{"signal":"item.missing.value"}"#, r#"{"signal":"1/0"}"#] {
+            let mark = spec(&format!(
+                r#"{{"type":"rect","encode":{{"update":{{"width":{encoding}}}}}}}"#
+            ));
+            let mut budget = Budget::new(10_000, 1000);
+            let mut renderer = Renderer {
+                context: context("default"),
+                budget: &mut budget,
+                config: &Value::Null,
+                style: Style::new("default").unwrap(),
+                output: String::new(),
+                next_id: 0,
+                gradients: Vec::new(),
+                layers: Vec::new(),
+                fonts: &[],
+                bounds: [0.; 4],
+                layout_bounds: [[0.; 4]; 2],
+                offset: [0.; 2],
+                interaction: None,
+                active_items: BTreeSet::new(),
+                active_marks: BTreeSet::new(),
+                guide_id: String::new(),
+                group: E::object([]),
+            };
+            renderer
+                .context
+                .signals
+                .insert("item".into(), E::Number(37.));
+            let item = renderer
+                .scene_item(&mark, &E::Null, &RuntimeProperties::new(), "rect", "$/0:0")
+                .unwrap();
+            assert!(
+                renderer
+                    .properties(&mark, &E::Null, "rect", Some((&item, false)), true)
+                    .is_err()
+            );
+            assert_eq!(renderer.context.signals["item"], E::Number(37.));
+        }
     }
 
     #[test]

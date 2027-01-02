@@ -10,7 +10,12 @@ test.each([
   ['norm([1,"bad"])', "Incorrect arguments to norm()"],
   ["cross([1],[2])", "Invalid vector size of parameter for cross()"],
   ["len(true)", "len() parameter could not be converted"],
-  ["ord(1)", "ord() parameter could not be converted"]
+  ["ord(1)", "ord() parameter could not be converted"],
+  ["is_num()", "is_num() number of parameters does not match"],
+  ["is_undef(1,2)", "is_undef() number of parameters does not match"],
+  ["min([])", "min() number of parameters does not match"],
+  ['max(1,"bad")', "max() parameter could not be converted"],
+  ['rands(0,1,"bad")', "rands() parameter could not be converted"]
 ])("enforces native builtin warnings for %s", async (expression, warning) => {
   // Native OpenSCAD 2026.11-RC1 exports normally and exits 1 with --hardwarnings.
   for (const flags of [[], ["--quiet"], ["--hardwarnings"], ["--hardwarnings", "--quiet"]]) {

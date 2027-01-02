@@ -123,7 +123,7 @@ pub(super) fn crossfilter(
     }
     Ok(())
 }
-pub(super) fn resolvefilter(rows: Vec<R>, op: &Value, budget: &mut Budget) -> Result<Vec<R>> {
+pub(super) fn resolvefilter(mut rows: Vec<R>, op: &Value, budget: &mut Budget) -> Result<Vec<R>> {
     let filter = get(op, "filter");
     if text(get(filter, "type")) != "crossfilter" {
         return Err("Resolvefilter requires a Crossfilter result".into());
@@ -136,8 +136,9 @@ pub(super) fn resolvefilter(rows: Vec<R>, op: &Value, budget: &mut Budget) -> Re
         return Err("Invalid Crossfilter dimensions".into());
     }
     let ignore = number(get(op, "ignore")) as u32;
-    let mut out = Vec::new();
-    for row in rows {
+    let mut kept = 0;
+    for index in 0..rows.len() {
+        let row = &rows[index];
         let mut pass = true;
         for (i, fieldname) in fields.iter().enumerate() {
             budget.charge(1)?;
@@ -157,8 +158,107 @@ pub(super) fn resolvefilter(rows: Vec<R>, op: &Value, budget: &mut Budget) -> Re
             }
         }
         if pass {
-            out.push(row);
+            rows.swap(kept, index);
+            kept += 1;
+        } else {
+            rows[index] = R::Undefined;
         }
     }
-    Ok(out)
+    rows.truncate(kept);
+    Ok(rows)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(source: &str) -> Value {
+        mcp_protocol_rust::json::parse(source.as_bytes(), Default::default()).unwrap()
+    }
+
+    fn row(x: f64, y: f64) -> R {
+        R::object([("x".into(), R::Number(x)), ("y".into(), R::Number(y))])
+    }
+
+    #[test]
+    fn resolvefilter_preserves_order_aliases_and_half_open_ranges() {
+        let first = row(1., 1.);
+        let second = row(0., 0.);
+        let source = vec![
+            first.clone(),
+            row(f64::NAN, 0.),
+            second.clone(),
+            row(2., 0.),
+            first.clone(),
+            row(1., 2.),
+        ];
+        let op =
+            parse(r#"{"filter":{"type":"crossfilter","fields":["x","y"],"query":[[0,2],[0,2]]}}"#);
+        let mut budget = Budget::new(10, 6);
+        let mut result = resolvefilter(source.clone(), &op, &mut budget).unwrap();
+        assert_eq!(result, vec![first.clone(), second, first]);
+        assert_eq!(budget.remaining, 0);
+        result[0]
+            .set_field("tag", R::Bool(true), &mut Budget::new(100, 6))
+            .unwrap();
+        assert_eq!(source[0].field("tag"), R::Bool(true));
+        assert_eq!(source[4].field("tag"), R::Bool(true));
+        assert_eq!(source[2].field("tag"), R::Undefined);
+    }
+
+    #[test]
+    fn resolvefilter_preserves_lazy_range_errors_and_ignored_dimension_charges() {
+        let op =
+            parse(r#"{"filter":{"type":"crossfilter","fields":["x","y"],"query":[[0,2],null]}}"#);
+        assert!(
+            resolvefilter(vec![], &op, &mut Budget::new(0, 0))
+                .unwrap()
+                .is_empty()
+        );
+        let mut budget = Budget::new(1, 1);
+        assert!(
+            resolvefilter(vec![row(2., 0.)], &op, &mut budget)
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(budget.remaining, 0);
+        let mut budget = Budget::new(2, 1);
+        assert_eq!(
+            resolvefilter(vec![row(1., 0.)], &op, &mut budget).unwrap_err(),
+            "Invalid Crossfilter range"
+        );
+        assert_eq!(budget.remaining, 0);
+        let ignored = parse(
+            r#"{"filter":{"type":"crossfilter","fields":["x","y"],"query":[[0,2],null]},"ignore":2}"#,
+        );
+        let source = row(1., 0.);
+        let mut budget = Budget::new(2, 1);
+        assert_eq!(
+            resolvefilter(vec![source.clone()], &ignored, &mut budget).unwrap(),
+            vec![source]
+        );
+        assert_eq!(budget.remaining, 0);
+    }
+
+    #[test]
+    fn resolvefilter_budget_failure_keeps_source_tuples_for_retry() {
+        let source = vec![row(1., 1.), row(2., 1.), row(0., 0.)];
+        let op =
+            parse(r#"{"filter":{"type":"crossfilter","fields":["x","y"],"query":[[0,2],[0,2]]}}"#);
+        let mut budget = Budget::new(4, 3);
+        assert_eq!(
+            resolvefilter(source.clone(), &op, &mut budget).unwrap_err(),
+            "Vega operation limit exceeded"
+        );
+        assert_eq!(budget.remaining, 0);
+        assert_eq!(source[0].field("x"), R::Number(1.));
+        assert_eq!(source[1].field("x"), R::Number(2.));
+        assert_eq!(source[2].field("x"), R::Number(0.));
+        let mut budget = Budget::new(5, 3);
+        assert_eq!(
+            resolvefilter(source.clone(), &op, &mut budget).unwrap(),
+            vec![source[0].clone(), source[2].clone()]
+        );
+        assert_eq!(budget.remaining, 0);
+    }
 }

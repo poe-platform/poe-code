@@ -662,6 +662,7 @@ export async function interpret(
       : evaluateNode(node, context);
     const execute = async () => {
       const withJob = captureJobContext();
+      context.withJob = withJob;
       if (options.generatorYield !== undefined) return evaluate(context);
       if (execution !== undefined && options.onSuspend !== undefined) {
         const driver = asyncFunctionResultOwners.get(execution);
@@ -847,7 +848,8 @@ export async function evaluateNode(
     "call" in resumedExpression && (resumedExpression.call?.frame !== undefined || resumedExpression.call?.consumer !== undefined) ||
     "fieldYield" in resumedExpression && resumedExpression.fieldYield !== undefined || "frame" in resumedExpression && resumedExpression.frame !== undefined || "consumer" in resumedExpression && resumedExpression.consumer !== undefined);
   const checkpoint = context.generatorResume !== undefined && !context.generatorResume.completed
-    ? undefined : SandboxJobQueue.checkpoint(!canCheckpoint);
+    ? undefined : context.withJob === undefined ? SandboxJobQueue.checkpoint(!canCheckpoint)
+      : context.withJob(() => SandboxJobQueue.checkpoint(!canCheckpoint));
   if (checkpoint !== undefined) {
     try {await checkpoint;}
     catch (error) {
@@ -861,7 +863,7 @@ export async function evaluateNode(
   const resumingCheckpoint = (completed !== undefined || !resumingCall) && context.generatorResume?.checkpoint === true && !context.generatorResume.completed &&
     context.generatorResume.yieldNodeId === node.nodeId;
   if (canCheckpoint && context.generatorYield !== undefined && node.nodeId !== undefined &&
-      (resumingCheckpoint || ((context.generatorResume === undefined || context.generatorResume.completed === true) && (context.shouldCheckpoint?.() || SandboxJobQueue.pauseRequested)))) {
+      (resumingCheckpoint || ((context.generatorResume === undefined || context.generatorResume.completed === true) && (context.shouldCheckpoint?.() || (context.withJob?.(() => SandboxJobQueue.pauseRequested) ?? SandboxJobQueue.pauseRequested))))) {
     context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
       context.generatorExpressionStates, context.statementCompletions, completed);
     if (!resumingCheckpoint) emitResumeBreakpoint(context, {kind: "checkpoint", nodeId: node.nodeId, span: node.span});

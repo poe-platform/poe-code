@@ -75,6 +75,55 @@ fn preserves_paired_and_unpaired_utf16_surrogates() {
 }
 
 #[test]
+fn string_boundaries_preserve_escape_parity_and_mixed_utf16_units() {
+    assert_eq!(
+        parse(r#"["\\","\\\"","\\\\","汉🎉\uD800x\uDC00\uD83D\uDE00"]"#),
+        Value::Array(vec![
+            text("\\"),
+            text("\\\""),
+            text("\\\\"),
+            Value::String(vec![
+                0x6c49, 0xd83c, 0xdf89, 0xd800, 0x78, 0xdc00, 0xd83d, 0xde00,
+            ]),
+        ])
+    );
+    let source = format!(
+        r#"{{"\"汉🎉":"{}","tail":"ok"}}"#,
+        r#"汉🎉\uD800\"\\"#.repeat(257)
+    );
+    let mut expected = Vec::new();
+    for _ in 0..257 {
+        expected.extend([0x6c49, 0xd83c, 0xdf89, 0xd800, 0x22, 0x5c]);
+    }
+    assert_eq!(
+        parse(&source),
+        Value::Object(vec![
+            ("\"汉🎉".encode_utf16().collect(), Value::String(expected)),
+            ("tail".encode_utf16().collect(), text("ok")),
+        ])
+    );
+}
+
+#[test]
+fn malformed_strings_keep_the_original_error_kind_and_byte_offset() {
+    for (source, kind, offset) in [
+        (r#""\q""#, ErrorKind::InvalidString, 2),
+        (r#""\u12x4""#, ErrorKind::InvalidString, 5),
+        (r#""\u12""#, ErrorKind::InvalidString, 5),
+        (r#""\uD8🎉""#, ErrorKind::InvalidString, 5),
+        ("\"abc", ErrorKind::UnexpectedEnd, 4),
+        ("\"abc\\", ErrorKind::InvalidString, 5),
+        ("\"a\nb\"", ErrorKind::InvalidString, 2),
+        ("\"汉🎉\\q\"", ErrorKind::InvalidString, 9),
+        (r#""abc\""#, ErrorKind::UnexpectedEnd, 6),
+        (r#""a\"b" x"#, ErrorKind::TrailingData, 7),
+    ] {
+        let error = json::parse(source.as_bytes(), Limits::default()).unwrap_err();
+        assert_eq!((error.kind, error.offset), (kind, offset), "{source:?}");
+    }
+}
+
+#[test]
 fn rejects_malformed_json_instead_of_accepting_extensions() {
     for input in [
         "",

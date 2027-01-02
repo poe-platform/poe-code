@@ -345,7 +345,33 @@ impl Parser<'_> {
         if !self.consume(b'"') {
             return Err(self.error(ErrorKind::InvalidString));
         }
-        let mut result = Vec::new();
+        // Size valid strings without moving the decoder's cursor. Malformed
+        // strings keep the existing decoder's error kind and byte offset.
+        let mut characters = self.input[self.offset..].chars();
+        let mut units = 0;
+        let capacity = 'size: loop {
+            match characters.next() {
+                Some('"') => break units,
+                Some('\\') => {
+                    match characters.next() {
+                        Some('"' | '\\' | '/' | 'b' | 'f' | 'n' | 'r' | 't') => {}
+                        Some('u') => {
+                            for _ in 0..4 {
+                                if !characters.next().is_some_and(|c| c.is_ascii_hexdigit()) {
+                                    break 'size 0;
+                                }
+                            }
+                        }
+                        _ => break 0,
+                    }
+                    units += 1;
+                }
+                Some(c) if c <= '\u{1f}' => break 0,
+                Some(c) => units += c.len_utf16(),
+                None => break 0,
+            }
+        };
+        let mut result = Vec::with_capacity(capacity);
         let mut start = self.offset;
         loop {
             match self.peek() {

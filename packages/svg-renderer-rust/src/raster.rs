@@ -1495,10 +1495,10 @@ impl Canvas<'_> {
         parent: &Paint,
         cursor: &mut (f64, f64),
         measure: Option<&mut (Matrix, [f64; 4])>,
-    ) -> Result<(), &'static str> {
+    ) -> Result<bool, &'static str> {
         let mut paint = parent.apply(e)?;
         if !paint.displayed {
-            return Ok(());
+            return Ok(false);
         }
         paint.object_bounds = parent.object_bounds;
         if let Some(measure) = measure {
@@ -1523,9 +1523,12 @@ impl Canvas<'_> {
         paint.opacity = 1.0;
         let blend = paint.blend;
         paint.blend = Blend::Normal;
+        let mut characters = false;
         self.layer(opacity, blend, false, |canvas| {
-            canvas.text_content(e, &paint, cursor, None)
-        })
+            characters = canvas.text_content(e, &paint, cursor, None)?;
+            Ok(())
+        })?;
+        Ok(characters)
     }
     fn text_content(
         &mut self,
@@ -1533,7 +1536,10 @@ impl Canvas<'_> {
         paint: &Paint,
         cursor: &mut (f64, f64),
         mut measure: Option<&mut (Matrix, [f64; 4])>,
-    ) -> Result<(), &'static str> {
+    ) -> Result<bool, &'static str> {
+        self.charge(1)?;
+        let start = *cursor;
+        let mut characters = false;
         let x = e
             .attribute("x")
             .map(numbers)
@@ -1616,11 +1622,12 @@ impl Canvas<'_> {
         for child in &e.children {
             match child {
                 Node::Element(span) => {
-                    self.text(span, paint, cursor, measure.as_deref_mut())?;
+                    characters |= self.text(span, paint, cursor, measure.as_deref_mut())?;
                     previous = None;
                 }
                 Node::Text(text) => {
                     for ch in text.chars() {
+                        characters = true;
                         if measure.is_none() {
                             self.characters += 1;
                         }
@@ -1744,7 +1751,10 @@ impl Canvas<'_> {
                 }
             }
         }
-        Ok(())
+        if !characters {
+            *cursor = start;
+        }
+        Ok(characters)
     }
     fn embedded_image(&mut self, e: &Element, paint: &Paint) -> Result<(), &'static str> {
         let (x, y, width, height) = (
@@ -1997,7 +2007,7 @@ impl Canvas<'_> {
                 }
                 Ok(())
             }),
-            "text" | "tspan" => self.text(e, parent, &mut (0.0, 0.0), None),
+            "text" | "tspan" => self.text(e, parent, &mut (0.0, 0.0), None).map(|_| ()),
             "image" => self.embedded_image(e, &paint),
             _ => {
                 let paths = shape(e, &mut self.work)?;

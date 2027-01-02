@@ -290,3 +290,222 @@ fn sparse_contours_charge_active_scanline_edges_instead_of_all_edges() {
         assert_eq!(pixel(&image, 0, i * 3 + 1), [0; 4]);
     }
 }
+
+#[test]
+fn empty_text_subtrees_do_not_move_following_characters() {
+    use svg_renderer_rust::{font::Font, pdf, png};
+    let fonts = [Font::new(include_bytes!("fixtures/fonttools/TestTTF-Regular.ttf")).unwrap()];
+    // Browser reference: empty spans have no addressable character for x/y/dx/dy.
+    // In particular, Vega's empty/null middle line does not add another dy.
+    let cases = [
+        (
+            "middle-line",
+            "<tspan x='60'>A</tspan><tspan x='60' dy='25'/><tspan x='60' dy='25'>B</tspan>",
+            "<tspan x='60'>A</tspan><tspan x='60' dy='25'>B</tspan>",
+        ),
+        (
+            "two-middle-lines",
+            "<tspan x='60'>A</tspan><tspan x='60' dy='25'/><tspan x='60' dy='25'/><tspan x='60' dy='25'>B</tspan>",
+            "<tspan x='60'>A</tspan><tspan x='60' dy='25'>B</tspan>",
+        ),
+        (
+            "leading-position",
+            "<tspan x='120' y='90' dx='7' dy='11'/><tspan>A</tspan>",
+            "<tspan>A</tspan>",
+        ),
+        (
+            "middle-x",
+            "<tspan>A</tspan><tspan x='120'/><tspan>B</tspan>",
+            "<tspan>A</tspan><tspan>B</tspan>",
+        ),
+        (
+            "middle-y",
+            "<tspan>A</tspan><tspan y='90'/><tspan>B</tspan>",
+            "<tspan>A</tspan><tspan>B</tspan>",
+        ),
+        (
+            "middle-dx",
+            "<tspan>A</tspan><tspan dx='25'/><tspan>B</tspan>",
+            "<tspan>A</tspan><tspan>B</tspan>",
+        ),
+        (
+            "middle-dy",
+            "<tspan>A</tspan><tspan dy='25'/><tspan>B</tspan>",
+            "<tspan>A</tspan><tspan>B</tspan>",
+        ),
+        (
+            "nested-empty",
+            "<tspan>A</tspan><tspan x='120' dy='25'><tspan y='90' dx='7'/></tspan><tspan>B</tspan>",
+            "<tspan>A</tspan><tspan>B</tspan>",
+        ),
+        (
+            "display-none-descendant",
+            "<tspan>A</tspan><tspan x='120' dy='25'><tspan display='none'>X</tspan></tspan><tspan>B</tspan>",
+            "<tspan>A</tspan><tspan display='none'>X</tspan><tspan>B</tspan>",
+        ),
+        (
+            "trailing-empty",
+            "<tspan>A</tspan><tspan x='120' y='90'/>",
+            "<tspan>A</tspan>",
+        ),
+        (
+            "explicit-reset",
+            "<tspan>A</tspan><tspan dy='25'/><tspan x='60' y='65'>B</tspan>",
+            "<tspan>A</tspan><tspan x='60' y='65'>B</tspan>",
+        ),
+    ];
+    let mut failures = Vec::new();
+    for anchor in ["start", "middle", "end"] {
+        for (name, actual, expected) in cases {
+            let source = |body| {
+                format!(
+                    "<svg width='180' height='140'><text x='60' y='40' font-size='20' text-anchor='{anchor}'>{body}</text></svg>"
+                )
+            };
+            let options = || Options {
+                fonts: &fonts,
+                ..Options::default()
+            };
+            let actual = source(actual);
+            let expected = source(expected);
+            let a = render(&actual, options()).unwrap();
+            let b = render(&expected, options()).unwrap();
+            if a.rgba != b.rgba
+                || png::encode(&a, 1_000_000, None).unwrap()
+                    != png::encode(&b, 1_000_000, None).unwrap()
+            {
+                failures.push(format!("{name}/{anchor}: PNG"));
+            }
+            if pdf::render(&actual, options(), 1_000_000).unwrap()
+                != pdf::render(&expected, options(), 1_000_000).unwrap()
+            {
+                failures.push(format!("{name}/{anchor}: PDF"));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn empty_text_subtrees_preserve_hidden_and_transparent_character_advance() {
+    use svg_renderer_rust::{font::Font, pdf};
+    let fonts = [Font::new(include_bytes!("fixtures/fonttools/TestTTF-Regular.ttf")).unwrap()];
+    for visibility in ["visibility='hidden'", "opacity='0'"] {
+        let source = |position| {
+            format!(
+                "<svg width='140' height='100'><text x='60' y='40' font-size='20'><tspan x='60' {position} {visibility}>A</tspan><tspan x='60'>B</tspan></text></svg>"
+            )
+        };
+        let actual = source("dy='25'");
+        let expected = source("y='65'");
+        let options = || Options {
+            fonts: &fonts,
+            ..Options::default()
+        };
+        assert!(
+            render(&actual, options()).unwrap().rgba == render(&expected, options()).unwrap().rgba,
+            "{visibility}"
+        );
+        assert!(
+            pdf::render(&actual, options(), 1_000_000).unwrap()
+                == pdf::render(&expected, options(), 1_000_000).unwrap(),
+            "{visibility} PDF"
+        );
+        let reset = source("y='40'");
+        assert!(
+            render(&actual, options()).unwrap().rgba != render(&reset, options()).unwrap().rgba,
+            "{visibility} must advance"
+        );
+    }
+    let source = |body| {
+        format!(
+            "<svg width='140' height='100'><text x='60' y='40' font-size='20'>{body}<tspan x='60'>B</tspan></text></svg>"
+        )
+    };
+    let actual = source("<tspan dy='25' display='none'>A</tspan>");
+    let expected = source("");
+    let options = || Options {
+        fonts: &fonts,
+        ..Options::default()
+    };
+    assert!(render(&actual, options()).unwrap().rgba == render(&expected, options()).unwrap().rgba);
+    assert_eq!(
+        pdf::render(&actual, options(), 1_000_000).unwrap(),
+        pdf::render(&expected, options(), 1_000_000).unwrap()
+    );
+}
+
+#[test]
+fn empty_text_subtrees_preserve_gradient_measurement() {
+    use svg_renderer_rust::{font::Font, pdf};
+    let fonts = [Font::new(include_bytes!("fixtures/fonttools/TestTTF-Regular.ttf")).unwrap()];
+    for paint in [
+        "fill='url(#g)'",
+        "fill='none' stroke='url(#g)' stroke-width='1'",
+    ] {
+        let source = |empty| {
+            format!(
+                "<svg width='140' height='120'><defs><linearGradient id='g' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='red'/><stop offset='1' stop-color='blue'/></linearGradient></defs><text x='60' y='40' font-size='20' {paint}><tspan x='60'>A</tspan>{empty}<tspan x='60' dy='25'>B</tspan></text></svg>"
+            )
+        };
+        let actual = source("<tspan dy='25'><tspan x='120' y='90'/></tspan>");
+        let expected = source("");
+        let options = || Options {
+            fonts: &fonts,
+            ..Options::default()
+        };
+        assert!(
+            render(&actual, options()).unwrap().rgba == render(&expected, options()).unwrap().rgba,
+            "{paint}"
+        );
+        assert!(
+            pdf::render(&actual, options(), 1_000_000).unwrap()
+                == pdf::render(&expected, options(), 1_000_000).unwrap(),
+            "{paint} PDF"
+        );
+    }
+}
+
+#[test]
+fn empty_text_subtrees_obey_exact_operation_and_output_limits() {
+    use svg_renderer_rust::{font::Font, pdf, raster::render_budgeted};
+    let fonts = [Font::new(include_bytes!("fixtures/fonttools/TestTTF-Regular.ttf")).unwrap()];
+    let source = format!(
+        "<svg width='100' height='100'><text x='30' y='40' font-size='20'>A{}<tspan x='30' dy='25'>B</tspan></text></svg>",
+        "<tspan dy='25'><tspan x='80'/></tspan>".repeat(32)
+    );
+    let options = || Options {
+        fonts: &fonts,
+        ..Options::default()
+    };
+    let mut remaining = 1_000_000;
+    let expected = render_budgeted(&source, options(), &mut remaining).unwrap();
+    let used = 1_000_000 - remaining;
+    let mut exact = used;
+    assert!(
+        render_budgeted(&source, options(), &mut exact)
+            .unwrap()
+            .rgba
+            == expected.rgba
+    );
+    assert_eq!(exact, 0);
+    for limit in [0, used - 1] {
+        let mut remaining = limit;
+        assert!(render_budgeted(&source, options(), &mut remaining).is_err());
+        assert_eq!(remaining, 0);
+    }
+    assert!(
+        pdf::render(
+            &source,
+            Options {
+                max_operations: 0,
+                ..options()
+            },
+            1_000_000
+        )
+        .is_err()
+    );
+    let bytes = pdf::render(&source, options(), 1_000_000).unwrap();
+    assert_eq!(pdf::render(&source, options(), bytes.len()).unwrap(), bytes);
+    assert!(pdf::render(&source, options(), bytes.len() - 1).is_err());
+}

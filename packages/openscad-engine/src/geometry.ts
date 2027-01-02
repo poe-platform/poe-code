@@ -10,6 +10,7 @@ import { OpenTypeFont } from "./opentype.js";
 import { surfaceMesh } from "./surface.js";
 import { booleanMesh, colorSolid, transformSolid } from "./csg.js";
 import { GeometryBudget, type GeometryOptions } from "./geometry-budget.js";
+import { geometryCache, type CachedGeometry } from "./geometry-cache.js";
 import { sinDegrees, cosDegrees, fragments } from "./math.js";
 import { booleanRegion, quantizeRegion, regionArea, roundPlanarCoordinate, transformRegion, unionRegions } from "./regions.js";
 import { linearExtrude, rotateExtrude } from "./extrude.js";
@@ -31,7 +32,7 @@ export interface BuildGeometryOptions extends GeometryOptions, AssetOptions {
   preview?: boolean;
   onDiagnostic?: (diagnostic: Diagnostic) => void;
 }
-interface BuildContext { display?: boolean; budget: GeometryBudget; assets: Map<SceneNode, GeometryAsset>; fonts: OpenTypeFont[]; onDiagnostic: BuildGeometryOptions["onDiagnostic"] }
+interface BuildContext { cache: WeakMap<SceneNode, Map<number, CachedGeometry>>; display?: boolean; budget: GeometryBudget; assets: Map<SceneNode, GeometryAsset>; fonts: OpenTypeFont[]; onDiagnostic: BuildGeometryOptions["onDiagnostic"] }
 export type { Geometry, Mesh, Region, Face, Vec2, Vec3, Color, PreviewLayers } from "./mesh.js";
 
 function number(value: ScadValue, fallback: number): number {
@@ -202,6 +203,24 @@ function* build(node: SceneNode, context: BuildContext, depth: number, hullInput
   const { budget } = context;
   if (budget.step()) yield;
   if (depth > 512) throw new RangeError("geometry depth limit exceeded");
+  const results = context.cache.get(node), mode = (context.display ? 2 : 0) + (hullInput ? 1 : 0);
+  const saved = results?.get(mode);
+  if (saved) {
+    for (const diagnostic of saved.diagnostics) { if (budget.step()) yield; context.onDiagnostic?.(diagnostic); }
+    return saved.geometry;
+  }
+  if (!results) return yield* buildNode(node, context, depth, hullInput);
+  budget.allocate(1, 0);
+  const diagnostics: Diagnostic[] = [];
+  const geometry = yield* buildNode(node, { ...context, onDiagnostic: diagnostic => {
+    budget.allocate(1, 0); diagnostics.push(diagnostic); context.onDiagnostic?.(diagnostic);
+  } }, depth, hullInput);
+  results.set(mode, { geometry, diagnostics });
+  return geometry;
+}
+
+function* buildNode(node: SceneNode, context: BuildContext, depth: number, hullInput = false): Generator<void, Geometry | undefined> {
+  const { budget } = context;
   if (node.modifiers.includes("%") || node.modifiers.includes("*")) return undefined;
   if (context.display && previewKind(node.operation) === "geometry") {
     const geometry = yield* build(node, { ...context, display: false }, depth, hullInput);
@@ -551,7 +570,8 @@ export async function buildGeometry(scene: readonly SceneNode[], options: BuildG
     fonts.push(new OpenTypeFont(bytes));
   }
   const execution = (function* (): Generator<void, Geometry | undefined> {
-    const context = { budget, assets, fonts, onDiagnostic: options.onDiagnostic };
+    const cache = yield* geometryCache([...scene, ...preview.map(layer => layer.node)], budget);
+    const context = { budget, assets, fonts, cache, onDiagnostic: options.onDiagnostic };
     let result = yield* combine(scene, "union", context, 0);
     if (result?.dimension === 3) result = yield* finalizeMesh(result, budget);
     const backgrounds: Geometry[] = [], highlights: Geometry[] = [];
@@ -582,7 +602,7 @@ export async function buildGeometry(scene: readonly SceneNode[], options: BuildG
     for (;;) {
       options.signal?.throwIfAborted();
       const step = execution.next();
-      if (step.done) return step.value;
+      if (step.done) { options.signal?.throwIfAborted(); return step.value; }
       await new Promise<void>(resolve => setTimeout(resolve, 0));
     }
   } finally { execution.return(undefined); }

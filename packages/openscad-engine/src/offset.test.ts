@@ -18,3 +18,10 @@ test("admits rounded offset vertices before allocating a large corner arc", asyn
   const scene = (await evaluateScad("offset(r=1,$fn=1e10)square(2);")).scene;
   await expect(buildGeometry(scene, { maxVertices: 1000, maxOperations: 1000 })).rejects.toThrow("geometry vertex limit");
 });
+
+test("unites expanded convex islands when their offsets overlap", async () => {
+  const region = await buildGeometry((await evaluateScad("offset(delta=1){square(1);translate([2,0])square(1);}")).scene);
+  if (region?.dimension !== 2) throw new Error("Expected an offset region");
+  expect(region.contours).toHaveLength(1);
+  expect(regionArea(region.contours[0]!)).toBe(15);
+});

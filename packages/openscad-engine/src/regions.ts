@@ -9,6 +9,70 @@ const cross = (a: Vec2, b: Vec2): number => a[0] * b[1] - a[1] * b[0];
 const subtract = (a: Vec2, b: Vec2): Vec2 => [a[0] - b[0], a[1] - b[1]];
 const pointAt = (segment: Segment, t: number): Vec2 => [segment.a[0] + (segment.b[0] - segment.a[0]) * t, segment.a[1] + (segment.b[1] - segment.a[1]) * t];
 
+/** Inputs round onto a 2^-27 grid with ties away from zero; newly constructed
+ * Boolean intersections truncate toward zero. */
+export function roundPlanarCoordinate(value: number, rounding: "nearest" | "intersection" = "nearest"): number {
+  const round = rounding === "intersection" ? Math.trunc : Math.round;
+  return Math.abs(value) < 2 ** 26 ? Math.sign(value) * round(Math.abs(value) * 2 ** 27) / 2 ** 27 || 0 : value;
+}
+
+export function* quantizeRegion(region: Region, budget: GeometryBudget, rounding: "nearest" | "intersection" = "nearest"): Generator<void, Region> {
+  const contours: Vec2[][] = [];
+  for (const contour of region.contours) {
+    budget.allocate(contour.length, 0);
+    const points: Vec2[] = [];
+    for (const point of contour) {
+      if (budget.step()) yield;
+      points.push([roundPlanarCoordinate(point[0], rounding), roundPlanarCoordinate(point[1], rounding)]);
+    }
+    contours.push(points);
+  }
+  // Rounding can collapse narrow contours or make separate boundaries touch.
+  const normalized = yield* booleanRegion("union", { ...region, contours }, { dimension: 2, contours: [] }, budget);
+  // Native boundary probes put the cleanup distance at 1.1415 grid units.
+  // Revisit only neighbours of removed vertices, keeping cleanup linear.
+  const cleaned: Vec2[][] = [], tolerance = (1.1415 / 2 ** 27) ** 2;
+  for (const boundary of normalized.contours) {
+    budget.allocate(boundary.length * 4, 0);
+    const contour: Vec2[] = [];
+    for (const point of boundary) {
+      if (budget.step()) yield;
+      contour.push([roundPlanarCoordinate(point[0], "intersection"), roundPlanarCoordinate(point[1], "intersection")]);
+    }
+    const previous = contour.map((_, i) => (i + contour.length - 1) % contour.length);
+    const next = contour.map((_, i) => (i + 1) % contour.length);
+    const pending = contour.map((_, i) => i);
+    let remaining = contour.length;
+    for (let cursor = 0; cursor < pending.length && remaining >= 3; cursor++) {
+      if (budget.step()) yield;
+      const i = pending[cursor]!;
+      if (previous[i] === -1) continue;
+      const a = contour[previous[i]!]!, b = contour[i]!, c = contour[next[i]!]!;
+      const distance = (a: Vec2, b: Vec2): number => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2;
+      let remove: number | undefined;
+      if (distance(b, c) <= tolerance) remove = next[i]!;
+      else {
+        // Measure against the longest side, including backtracking spikes.
+        // Projecting onto the short neighbour-to-neighbour segment amplifies
+        // rounding and leaves long, nearly zero-width edges in the boundary.
+        const length = Math.max(distance(a, b), distance(b, c), distance(a, c));
+        const area = cross(subtract(b, a), subtract(c, a));
+        if (Math.abs(area) <= Math.sqrt(tolerance * length)) remove = i;
+      }
+      if (remove === undefined) continue;
+      const before = previous[remove]!, after = next[remove]!;
+      next[before] = after; previous[after] = before; previous[remove] = -1; remaining--;
+      budget.allocate(2, 0); pending.push(before, after);
+    }
+    if (remaining < 3) continue;
+    const points: Vec2[] = [], start = previous.findIndex(i => i !== -1);
+    let current = start;
+    do { if (budget.step()) yield; points.push(contour[current]!); current = next[current]!; } while (current !== start);
+    cleaned.push(points);
+  }
+  return { ...normalized, contours: cleaned };
+}
+
 export function regionArea(contour: readonly Vec2[]): number {
   let area = 0;
   const origin = contour[0];

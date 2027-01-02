@@ -11,7 +11,7 @@ import { surfaceMesh } from "./surface.js";
 import { booleanMesh, colorSolid, transformSolid } from "./csg.js";
 import { GeometryBudget, type GeometryOptions } from "./geometry-budget.js";
 import { sinDegrees, cosDegrees, fragments } from "./math.js";
-import { booleanRegion, regionArea, transformRegion, unionRegions } from "./regions.js";
+import { booleanRegion, quantizeRegion, regionArea, roundPlanarCoordinate, transformRegion, unionRegions } from "./regions.js";
 import { linearExtrude, rotateExtrude } from "./extrude.js";
 import { convexHull } from "./hull.js";
 import { namedColors } from "./named-colors.js";
@@ -157,8 +157,12 @@ function* combine(nodes: readonly SceneNode[], operation: "union" | "difference"
       }
       return { dimension: 3, vertices, faces: [] };
     }
-    if (geometries.every((geometry): geometry is Region => geometry.dimension === 2))
-      return geometries.length ? yield* unionRegions(geometries, budget) : undefined;
+    if (geometries.every((geometry): geometry is Region => geometry.dimension === 2)) {
+      if (geometries.length < 2) return geometries[0];
+      const rounded: Region[] = [];
+      for (const geometry of geometries) rounded.push(yield* quantizeRegion(geometry, budget));
+      return yield* quantizeRegion(yield* unionRegions(rounded, budget), budget, "intersection");
+    }
     let level = geometries as Mesh[];
     while (level.length > 1) {
       const next: Mesh[] = [];
@@ -187,7 +191,8 @@ function* combine(nodes: readonly SceneNode[], operation: "union" | "difference"
     if (context.onDiagnostic) origins.set(geometry, node);
     if (!result) result = geometry;
     else if (result.dimension === 3 && geometry.dimension === 3) result = yield* booleanMesh(operation, result, geometry, budget, invalidSolid);
-    else if (result.dimension === 2 && geometry.dimension === 2) result = yield* booleanRegion(operation, result, geometry, budget);
+    else if (result.dimension === 2 && geometry.dimension === 2)
+      result = yield* quantizeRegion(yield* booleanRegion(operation, yield* quantizeRegion(result, budget), yield* quantizeRegion(geometry, budget), budget), budget, "intersection");
     else throw new TypeError("Cannot combine 2D and 3D geometry");
   }
   return result;
@@ -268,9 +273,7 @@ function* build(node: SceneNode, context: BuildContext, depth: number, hullInput
           // Polygon input uses a 2^-27 grid, with ties away from zero.
           // Round before transforms: adjacent extrusions can depend on the
           // small gap this creates. Larger doubles already lie on the grid.
-          points.push(point.map(value => Math.abs(value as number) < 2 ** 26
-            ? Math.sign(value as number) * Math.round(Math.abs(value as number) * 2 ** 27) / 2 ** 27
-            : value) as Vec2);
+          points.push(point.map(value => roundPlanarCoordinate(value as number)) as Vec2);
         }
       }
       if (p.paths !== undefined && !Array.isArray(p.paths)) {
@@ -307,7 +310,7 @@ function* build(node: SceneNode, context: BuildContext, depth: number, hullInput
         budget.allocate(points.length, 0);
         if (points.length >= 3) contours.push(points);
       }
-      return yield* booleanRegion("union", { dimension: 2, contours }, { dimension: 2, contours: [] }, budget);
+      return yield* quantizeRegion({ dimension: 2, contours }, budget);
     }
     case "linear_extrude": {
       const child = yield* combine(node.children, "union", context, depth + 1, 2);
@@ -441,7 +444,7 @@ function* build(node: SceneNode, context: BuildContext, depth: number, hullInput
       if (!child || child.dimension === 3) return child;
       // Normalize winding after reflections, then union the outer contours.
       // Nested islands must disappear with the hole that contained them.
-      const normalized = yield* booleanRegion("union", child, { dimension: 2, contours: [] }, budget);
+      const normalized = yield* quantizeRegion(child, budget);
       const regions: Region[] = [];
       for (const contour of normalized.contours) {
         if (budget.step(contour.length)) yield;
@@ -464,7 +467,7 @@ function* build(node: SceneNode, context: BuildContext, depth: number, hullInput
     case "projection": {
       const child = yield* combine(node.children, "union", context, depth + 1, 3);
       if (child?.dimension !== 3) return undefined;
-      return yield* projectMesh(child, p.cut === true, budget);
+      return yield* quantizeRegion(yield* projectMesh(child, p.cut === true, budget), budget);
     }
     case "resize": {
       const child = yield* combine(node.children, hullInput ? "points" : "union", context, depth + 1);

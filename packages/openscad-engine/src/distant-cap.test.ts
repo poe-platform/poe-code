@@ -76,6 +76,7 @@ test.each(["[0.000001,1]", "[1,0.000001]"])("preserves a narrow %s profile besid
   const evaluation = await evaluateScad(`linear_extrude(1)union(){square(${size});translate([1920,100])square(1);}`);
   const solid = await buildGeometry(evaluation.scene);
   if (solid?.dimension !== 3) throw new Error("Expected a solid");
-  expect(meshVolume(solid)).toBeCloseTo(1.000001, 10);
+  // The narrow side rounds to 134 units of the native 2^-27 planar grid.
+  expect(meshVolume(solid)).toBeCloseTo(1 + 134 / 134217728, 10);
   for (const directions of incidents(solid).values()) expect(directions.sort()).toEqual([-1, 1]);
 });

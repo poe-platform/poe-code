@@ -44,8 +44,9 @@ test.each(profiles)("revolves an exactly clipped profile: %s", async profile => 
       { onDiagnostic: diagnostic => diagnostics.push(diagnostic) });
     expect(diagnostics).toEqual([]);
     if (result?.dimension !== 3) throw new Error("Expected a solid");
-    // Integral of z = 3 * (r + 1) / 98 over the regular sixteen-sided sweep.
-    expect(meshVolume(result)).toBeCloseTo(16 * Math.sin(Math.PI / 8) / 2 * 97 ** 2 * 197 / 98, 6);
+    // The clipped axis height is 3/98 truncated onto the native planar grid.
+    // Integrate the line from that height to z=3 at r=97.
+    expect(meshVolume(result)).toBeCloseTo(16 * Math.sin(Math.PI / 8) * 97 ** 2 * (1 + 0.030612237751483917 / 6), 6);
     expect(Math.abs(meshVolume(result) / 57904.63768125866 - 1)).toBeLessThan(1e-6);
   }
 });

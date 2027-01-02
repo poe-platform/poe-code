@@ -58,5 +58,6 @@ test("joins section endpoints across spatial bucket boundaries", async () => {
   const region = await buildGeometry((await evaluateScad(source)).scene);
   if (region?.dimension !== 2) throw new Error("Expected a section");
   expect(region.contours).toHaveLength(1);
-  expect(region.contours.reduce((sum, contour) => sum + regionArea(contour), 0)).toBeCloseTo(120 * 0.40296775, 8);
+  const height = Math.round(0.40296775 * 2 ** 27) / 2 ** 27;
+  expect(region.contours.reduce((sum, contour) => sum + regionArea(contour), 0)).toBeCloseTo(120 * height, 8);
 });

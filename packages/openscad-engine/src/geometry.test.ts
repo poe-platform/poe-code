@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { evaluateScad } from "./evaluate.js";
 import { buildGeometry, type Mesh } from "./geometry.js";
-import { cross, dot, meshVolume, meshBounds, type Vec3 } from "./mesh.js";
+import { cross, dot, meshVolume, meshBounds, type Vec2, type Vec3 } from "./mesh.js";
 import { booleanRegion, regionArea } from "./regions.js";
 import { GeometryBudget } from "./geometry-budget.js";
 import type { Diagnostic } from "./ast.js";
@@ -434,7 +434,9 @@ test("projects a tessellated sphere within a bounded planar work budget", async 
   const result = await buildGeometry(scene, { maxOperations: 1_000_000 });
   if (result?.dimension !== 2) throw new Error("Expected a projected region");
   const radius = 5 * Math.cos(Math.PI / 48);
-  expect(result.contours.reduce((area, contour) => area + regionArea(contour), 0)).toBeCloseTo(24 * radius * radius * Math.sin(Math.PI / 24), 8);
+  const outline = Array.from({ length: 48 }, (_, i): Vec2 => [Math.cos(i * Math.PI / 24), Math.sin(i * Math.PI / 24)]
+    .map(value => Math.round(radius * value * 2 ** 27) / 2 ** 27) as Vec2);
+  expect(result.contours.reduce((area, contour) => area + regionArea(contour), 0)).toBeCloseTo(regionArea(outline), 8);
 });
 
 test("keeps touching triangle endpoints when near-parallel intersection arithmetic drifts", () => {
@@ -802,7 +804,7 @@ test("projects silhouettes and planar cross sections including holes", async () 
   expect(meshVolume(cut)).toBeCloseTo(28,8);
   expectClosed(cut);
   const shadow = await mesh("linear_extrude(2) projection() rotate([45,0,0])cube(2,center=true);");
-  expect(meshVolume(shadow)).toBeCloseTo(8*Math.SQRT2,8);
+  expect(meshVolume(shadow)).toBeCloseTo(8 * Math.round(Math.SQRT2 * 2 ** 27) / 2 ** 27, 8);
 });
 
 test("offsets polygon boundaries and removes eroded-away regions", async () => {
@@ -810,16 +812,17 @@ test("offsets polygon boundaries and removes eroded-away regions", async () => {
   expect(meshVolume(await mesh("linear_extrude(2) offset(delta=-0.5) square(2);"))).toBeCloseTo(2,8);
   expect(meshVolume(await mesh("linear_extrude(2) offset(delta=-2) square(2);"))).toBeCloseTo(0,8);
   const rounded = await mesh("linear_extrude(2) offset(r=1,$fn=8) square(2);");
-  expect(meshVolume(rounded)).toBeCloseTo(24+4*Math.SQRT2,8);
+  // Constructed offset coordinates round to OpenSCAD's 2^-27 planar grid.
+  expect(meshVolume(rounded)).toBeCloseTo(24+4*Math.SQRT2,6);
 });
 
-test("offsets separated profiles within a bounded operation budget", async () => {
-  const { scene } = await evaluateScad("linear_extrude(1) offset(delta=0.5) for(i=[0:19])translate([i*4,0])circle(1,$fn=12);");
-  const result = await buildGeometry(scene, { maxOperations: 500_000 });
+test.each([1, 20, 40])("offsets %s separated profiles within a linear operation budget", async count => {
+  const { scene } = await evaluateScad(`linear_extrude(1) offset(delta=0.5) for(i=[0:${count - 1}])translate([i*4,0])circle(1,$fn=12);`);
+  const result = await buildGeometry(scene, { maxOperations: count * 25_000 });
   if (result?.dimension !== 3) throw new Error("Expected solid");
   // A miter offset increases each regular polygon's apothem by the distance.
   const apothem = Math.cos(Math.PI / 12) + 0.5;
-  expect(meshVolume(result)).toBeCloseTo(20 * 12 * Math.tan(Math.PI / 12) * apothem * apothem, 7);
+  expect(meshVolume(result) / count).toBeCloseTo(12 * Math.tan(Math.PI / 12) * apothem * apothem, 6);
   expectClosed(result);
 });
 
@@ -839,7 +842,7 @@ test("decomposes concave solids for Minkowski sums", async () => {
 test("uses native square joins for chamfered offsets", async () => {
   // Native square joins cut the miter at one offset radius from the corner.
   const result = await mesh("linear_extrude(2) offset(delta=1,chamfer=true) square(2);");
-  expect(meshVolume(result)).toBeCloseTo(30.6274169979695,8);
+  expect(meshVolume(result)).toBeCloseTo(30.6274169979695,6);
 });
 
 test.each([

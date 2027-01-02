@@ -2378,6 +2378,12 @@ export class CircuitSimulation {
     }
     }
     if (!converged) return 0;
+    // Expression evaluation can exhaust work; finish it before committing histories.
+    const expressionOutputs = new Map<number, number>();
+    for (const [i, e] of this.solverCircuit.elements.entries()) if (e.expression !== undefined)
+      expressionOutputs.set(i, this.expressionValue(i, solution, timeStep).value);
+    this.work += expressionOutputs.size;
+    if (this.work > this.limits.maxWork) throw new Error("circuit work limit exceeded");
     const voltageAt = (node: number): number => node < 0 ? 0 : solution[node]!;
     const nextTailCharges = new Map<number, { charge: number; current: number }>();
     const nextVaractorCurrents = new Map<number, number>();
@@ -2771,8 +2777,7 @@ export class CircuitSimulation {
         (wave(this.transmissionTime - line.delay * position / 32, true)
           + wave(this.transmissionTime - line.delay * (1 - position / 32), false)) / 2) };
     }
-    for (const [i, e] of this.solverCircuit.elements.entries()) if (e.expression !== undefined)
-      this.expressionOutputs.set(i, this.expressionValue(i, solution, timeStep).value);
+    for (const [i, value] of expressionOutputs) this.expressionOutputs.set(i, value);
     this.transmissionTime += timeStep / this.solverCircuit.timeStep;
     for (const [i, sweep] of this.sweeps) {
       const e = this.solverCircuit.elements[i]!, [min, max, , duration] = e.params as readonly [number, number, number, number];

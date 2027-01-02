@@ -219,6 +219,8 @@ Solid exports (STL, OFF, OBJ, AMF, 3MF, VRML, POV-Ray, PDF, SVG and DXF) ignore 
 with `$preview=false` unless the source, plugin `defines`, or `-D` overrides it.
 
 This is an independent engine, with compatibility still being expanded.
+Models can use `sphere(r=10, style="octa", $fn=32)` for octahedral subdivision,
+including Boolean operations, PNG rendering and standalone HTML export.
 Text supports CFF2 default instances, contextual glyph substitution and
 contextual kerning. Horizontal and vertical text support combining-mark anchors; horizontal
 ligatures retain accents on their individual components. Unicode normalization

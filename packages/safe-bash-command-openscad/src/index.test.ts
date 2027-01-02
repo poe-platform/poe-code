@@ -55,6 +55,30 @@ test("exports roof solids, images, and standalone HTML", async () => {
   expect(html).not.toContain('<script src=');
 });
 
+test("exports octahedral spheres as solids, PNG and standalone HTML", async () => {
+  const result = await run(["model.scad", "-o", "out.off", "-o", "out.png", "-o", "out.html", "-o", "out.csg", "--imgsize=32,24", "--hardwarnings"], 'sphere(2,$fn=4,style="octa");');
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(result.stderr).toBe("");
+  const { scene } = await evaluateScad('import("/out.off");');
+  const mesh = await buildGeometry(scene, { readFile: filename => readFuseFile(result.fs, filename) });
+  if (mesh?.dimension !== 3) throw new Error("Expected an octahedron");
+  expect(mesh.vertices).toHaveLength(6);
+  expect(mesh.faces).toHaveLength(8);
+  expect(meshVolume(mesh)).toBeCloseTo(32 / 3, 8);
+  expect([...(await readFuseFile(result.fs, "/out.png")).subarray(0, 8)]).toEqual([137,80,78,71,13,10,26,10]);
+  const html = new TextDecoder().decode(await readFuseFile(result.fs, "/out.html"));
+  expect(html).toContain('id="model"');
+  expect(html).not.toContain('<script src=');
+  expect(new TextDecoder().decode(await readFuseFile(result.fs, "/out.csg"))).toContain('style = "octa"');
+});
+
+test("invalid sphere styles respect hardwarnings", async () => {
+  const result = await run(["model.scad", "-o", "out.off", "--hardwarnings"], 'sphere(style="invalid");');
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain('sphere(style="invalid") is not "orig" or "octa"');
+  await expect(readFuseFile(result.fs, "/out.off")).rejects.toMatchObject({ code: "ENOENT" });
+});
+
 test.each([
   { args: ["model.scad", "-o", "out.ast"] },
   { args: ["-", "-o", "-", "--export-format=ast"] }

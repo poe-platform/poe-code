@@ -18,7 +18,7 @@
   },
   "dependencies": {
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.80",
-    "vega-engine": "npm:@poe-platform/vega-engine@0.0.6"
+    "vega-engine": "npm:@poe-platform/vega-engine@0.0.8"
   },
   "devDependencies": {
     "typescript": "https://registry.npmjs.org/@typescript/typescript6/-/typescript6-6.0.2.tgz",

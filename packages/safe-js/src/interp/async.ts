@@ -245,10 +245,11 @@ export function createInterpretedClosure(
   initializeGeneratorPrototype = true
 ) {
   let ownsCaptureContext = false;
-  // Calls install their own callee. Keeping the creating invocation's callee
-  // would retain its properties outside this closure's lexical captures.
-  if (context.callee !== undefined || context.evalCompletion || context.checkpointRoot !== undefined)
-    context = {...context, callee: undefined, evalCompletion: undefined, checkpointRoot: undefined};
+  // Calls install their own callee and suspension callbacks. Capturing the
+  // creating frame would retain its callee outside the lexical environment.
+  if (context.callee !== undefined || context.evalCompletion || context.checkpointRoot !== undefined || context.generatorYield !== undefined)
+    context = {...context, callee: undefined, evalCompletion: undefined, checkpointRoot: undefined,
+      generatorYield: undefined, captureGeneratorScope: undefined, asyncGeneratorFrame: undefined};
   if (node.type !== "ArrowFunctionExpression") {
     context = { ...context, functionEnvironment: { homeObject,
       argumentsAccessor: restrictedArgumentsAccessors.get(context.budget.realm) } };

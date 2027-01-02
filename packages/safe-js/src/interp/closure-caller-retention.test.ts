@@ -13,7 +13,7 @@ async function collect() {
   }
 }
 
-async function fixture(expression: string, name = "") {
+async function fixture(expression: string, name = "", factory = "function") {
   let caller!: WeakRef<object>;
   let payload!: WeakRef<object>;
   const remember = createSandboxClosure({
@@ -25,10 +25,10 @@ async function fixture(expression: string, name = "") {
   });
   const result = await interpret(
     parseModule(`{
-    let factory=function ${name}(){return ${expression};};
+    let factory=${factory} ${name}(){return ${expression};};
     factory.payload={text:"x".repeat(60000)};
     remember(factory);
-    let kept=factory();factory=null;return kept;
+    let kept=${factory.includes("*") ? "(await factory().next()).value" : factory === "function" ? "factory()" : "await factory()"};factory=null;return kept;
   }`).body[0],
     { bindings: { remember } }
   );
@@ -42,13 +42,16 @@ async function fixture(expression: string, name = "") {
 it
   .skipIf(typeof global.gc !== "function")
   .each([
-    "()=>7",
-    "function(){return 7}",
-    "async ()=>7",
-    "function*(){yield 7}",
-    "async function*(){yield 7}"
-  ])("does not retain the creating callee for %s", async (expression) => {
-  const { closure, caller, payload } = await fixture(expression);
+    {expression: "()=>7", factory: "function"},
+    {expression: "function(){return 7}", factory: "function"},
+    {expression: "async ()=>7", factory: "function"},
+    {expression: "function*(){yield 7}", factory: "function"},
+    {expression: "async function*(){yield 7}", factory: "function"},
+    {expression: "()=>7", factory: "async function"},
+    {expression: "()=>7", factory: "function*"},
+    {expression: "()=>7", factory: "async function*"}
+  ])("does not retain the creating $factory for $expression", async ({expression, factory}) => {
+  const { closure, caller, payload } = await fixture(expression, "", factory);
   await collect();
   expect(caller.deref()).toBeUndefined();
   expect(payload.deref()).toBeUndefined();

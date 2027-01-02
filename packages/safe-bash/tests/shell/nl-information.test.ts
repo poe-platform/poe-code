@@ -26,7 +26,11 @@ test("bundled nl accepts information prefixes without reading input", async () =
     assert.equal(numbered.exitCode, 0, numbered.stderr);
     assert.equal(numbered.stderr, "");
     assert.equal(numbered.stdout, "1|row\n2|\n");
-    for (const args of ["--h", "--number --help", "--hel=yes", "-- --hel"]) {
+    const ambiguousHelp = await shell.exec("nl --number --help");
+    assert.equal(ambiguousHelp.exitCode, 0);
+    assert.equal(ambiguousHelp.stdout, (await shell.exec("nl --help")).stdout);
+    assert.match(ambiguousHelp.stderr, /option '--number' is ambiguous/);
+    for (const args of ["--h", "--hel=yes", "-- --hel"]) {
       const result = await shell.exec(`nl ${args}`);
       assert.equal(result.exitCode, 1);
       assert.equal(result.stdout, "");

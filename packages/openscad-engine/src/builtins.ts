@@ -122,14 +122,20 @@ export const builtins: Readonly<Record<string, Builtin>> = {
   } },
   norm: { parameters: [], variadic: true, evaluate: args => {
     const value = args[0];
-    return args.length === 1 && Array.isArray(value) && value.every(item => typeof item === "number") ? value.reduce((norm, item) => Math.hypot(norm, item), 0) : undefined;
+    return args.length === 1 && Array.isArray(value) && value.every(item => typeof item === "number") ? Math.sqrt(value.reduce((sum, item) => sum + item * item, 0)) : undefined;
   } },
   cross: { parameters: [], variadic: true, evaluate: (args, allocate) => {
     if (args.length !== 2) return undefined;
     const [a, b] = args;
-    if (!Array.isArray(a) || !Array.isArray(b) || !a.every((v): v is number => typeof v === "number" && Number.isFinite(v)) || !b.every((v): v is number => typeof v === "number" && Number.isFinite(v)) || a.length !== b.length) return undefined;
-    if (a.length === 2) return a[0]! * b[1]! - a[1]! * b[0]!;
-    if (a.length !== 3) return undefined;
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return undefined;
+    if (a.length === 2) {
+      // Native planar cross products use zero for nonnumeric coordinates;
+      // solid vectors instead require three finite numeric coordinates.
+      const ax = typeof a[0] === "number" ? a[0] : 0, ay = typeof a[1] === "number" ? a[1] : 0;
+      const bx = typeof b[0] === "number" ? b[0] : 0, by = typeof b[1] === "number" ? b[1] : 0;
+      return ax * by - ay * bx;
+    }
+    if (a.length !== 3 || !a.every((v): v is number => typeof v === "number" && Number.isFinite(v)) || !b.every((v): v is number => typeof v === "number" && Number.isFinite(v))) return undefined;
     allocate(3); return [a[1]! * b[2]! - a[2]! * b[1]!, a[2]! * b[0]! - a[0]! * b[2]!, a[0]! * b[1]! - a[1]! * b[0]!];
   } },
   ...Object.fromEntries(["undef", "bool", "num", "string", "list", "function", "object"].map(type => [`is_${type}`, {

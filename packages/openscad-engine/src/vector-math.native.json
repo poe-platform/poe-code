@@ -1,0 +1,178 @@
+[
+  {
+    "expression": "norm([])",
+    "result": "0"
+  },
+  {
+    "expression": "norm([3,4])",
+    "result": "5"
+  },
+  {
+    "expression": "norm([1,2,3])",
+    "result": "3.74166"
+  },
+  {
+    "expression": "norm([1e200,1e200])",
+    "result": "inf"
+  },
+  {
+    "expression": "norm([1e-200,1e-200])",
+    "result": "0"
+  },
+  {
+    "expression": "norm([1e154,1e154])",
+    "result": "inf"
+  },
+  {
+    "expression": "norm([1e-162,1e-162])",
+    "result": "0"
+  },
+  {
+    "expression": "norm([1/0])",
+    "result": "inf"
+  },
+  {
+    "expression": "norm([-1/0])",
+    "result": "inf"
+  },
+  {
+    "expression": "norm([0/0])",
+    "result": "nan"
+  },
+  {
+    "expression": "norm([1/0,0/0])",
+    "result": "nan"
+  },
+  {
+    "expression": "norm([0/0,1/0])",
+    "result": "nan"
+  },
+  {
+    "expression": "norm([1,true])",
+    "result": "undef"
+  },
+  {
+    "expression": "norm([[1,2]])",
+    "result": "undef"
+  },
+  {
+    "expression": "norm(undef)",
+    "result": "undef"
+  },
+  {
+    "expression": "cross([1,2],[3,4])",
+    "result": "-2"
+  },
+  {
+    "expression": "cross([1,2,3],[4,5,6])",
+    "result": "[-3, 6, -3]"
+  },
+  {
+    "expression": "cross([1/0,1],[2,3])",
+    "result": "inf"
+  },
+  {
+    "expression": "cross([0/0,1],[2,3])",
+    "result": "nan"
+  },
+  {
+    "expression": "cross([1,2],[1/0,3])",
+    "result": "-inf"
+  },
+  {
+    "expression": "cross([1,2],[0/0,3])",
+    "result": "nan"
+  },
+  {
+    "expression": "cross([1/0,0,0],[0,1,0])",
+    "result": "undef"
+  },
+  {
+    "expression": "cross([0/0,0,0],[0,1,0])",
+    "result": "undef"
+  },
+  {
+    "expression": "cross([1,0,0],[0,1/0,0])",
+    "result": "undef"
+  },
+  {
+    "expression": "cross([1e200,1e200],[1e200,-1e200])",
+    "result": "-inf"
+  },
+  {
+    "expression": "cross([1e-200,1e-200],[1e-200,-1e-200])",
+    "result": "0"
+  },
+  {
+    "expression": "cross([1,true],[2,3])",
+    "result": "3"
+  },
+  {
+    "expression": "cross([1,2],[1,2,3])",
+    "result": "undef"
+  },
+  {
+    "expression": "cross([],[])",
+    "result": "undef"
+  },
+  {
+    "expression": "1/norm([-0])",
+    "result": "inf"
+  },
+  {
+    "expression": "1/cross([0,-0],[0,0])",
+    "result": "inf"
+  },
+  {
+    "expression": "1/cross([-0,0],[0,0])",
+    "result": "-inf"
+  },
+  {
+    "expression": "cross([1,false],[2,3])",
+    "result": "3"
+  },
+  {
+    "expression": "cross([1,false,0],[2,3,0])",
+    "result": "undef"
+  },
+  {
+    "expression": "cross([1,undef],[2,3])",
+    "result": "3"
+  },
+  {
+    "expression": "cross([1,undef,0],[2,3,0])",
+    "result": "undef"
+  },
+  {
+    "expression": "cross([1,\"2\"],[2,3])",
+    "result": "3"
+  },
+  {
+    "expression": "cross([1,\"2\",0],[2,3,0])",
+    "result": "undef"
+  },
+  {
+    "expression": "cross([1,[2]],[2,3])",
+    "result": "3"
+  },
+  {
+    "expression": "cross([1,[2],0],[2,3,0])",
+    "result": "undef"
+  },
+  {
+    "expression": "cross([1,object(a=2)],[2,3])",
+    "result": "3"
+  },
+  {
+    "expression": "cross([1,object(a=2),0],[2,3,0])",
+    "result": "undef"
+  },
+  {
+    "expression": "cross([1,function(x)x],[2,3])",
+    "result": "3"
+  },
+  {
+    "expression": "cross([1,function(x)x,0],[2,3,0])",
+    "result": "undef"
+  }
+]

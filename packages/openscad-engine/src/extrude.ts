@@ -174,10 +174,13 @@ export function* linearExtrude(region: Region, height: number, direction: Vec3, 
     if (budget.step()) yield;
     const bottomA = a + layer * count, bottomB = b + layer * count, topA = bottomA + count, topB = bottomB + count;
     const bottom = sideSplits.get(`${bottomA},${bottomB}`) ?? [], top = sideSplits.get(`${topB},${topA}`) ?? [];
-    const first = Math.hypot(...subtract(result.vertices[bottomA]!, result.vertices[topB]!)), second = Math.hypot(...subtract(result.vertices[bottomB]!, result.vertices[topA]!));
+    const firstEdge = subtract(result.vertices[bottomA]!, result.vertices[topB]!), secondEdge = subtract(result.vertices[bottomB]!, result.vertices[topA]!);
+    const first = Math.hypot(firstEdge[0], firstEdge[1]), second = Math.hypot(secondEdge[0], secondEdge[1]);
     // A collapsed end ring uses the longer diagonal; ordinary rings use
-    // the shorter one. Equal diagonals follow the contour and twist direction.
-    if (Math.abs(first - second) <= Math.max(first, second) * 1e-12 ? preferFirst : layer === slices - 1 && scale.includes(0) ? first > second : first < second)
+    // the shorter one. Native treats profile-plane lengths within 1e-5
+    // relative error as tied, following the contour and twist direction.
+    // Both diagonals span the same height; including it changes that tie.
+    if (Math.abs(first - second) <= Math.min(first, second) * 1e-5 ? preferFirst : layer === slices - 1 && scale.includes(0) ? first > second : first < second)
       result.faces.push({ vertices: [bottomA, ...bottom, bottomB, topB] }, { vertices: [bottomA, topB, ...top, topA] });
     else result.faces.push({ vertices: [bottomA, ...bottom, bottomB, topA] }, { vertices: [bottomB, topB, ...top, topA] });
   }

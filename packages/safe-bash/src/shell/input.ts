@@ -1522,8 +1522,8 @@ export class ShellInput implements ByteSource, CommandInput {
     }
     const rem = cursor.remainder;
     if (!rem || rem.length === 0) return undefined;
-    const delimIdx = rem.indexOf(delimiter);
-    if (delimIdx === -1 || delimIdx > 4096 || delimIdx > this.budget.limits.maxOutputBytes) return undefined;
+    const delimIdx = (rem.length > 4097 ? rem.subarray(0, 4097) : rem).indexOf(delimiter);
+    if (delimIdx === -1 || delimIdx > this.budget.limits.maxOutputBytes) return undefined;
     for (let i = 0; i < delimIdx; i++) {
       const b = rem[i]!;
       if (b === 0 || b >= 128 || (!raw && b === 92)) return undefined;

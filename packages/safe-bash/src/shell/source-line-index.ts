@@ -36,6 +36,7 @@ export class SourceLineIndex {
     this.budget.admit(0);
     let low = 0;
     let high = this.#newlines?.length ?? 0;
+    if (position === this.#scanned) return high + 1;
     while (low < high) {
       const middle = low + Math.floor((high - low) / 2);
       if (this.#newlines![middle]! < position) low = middle + 1;

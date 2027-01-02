@@ -490,7 +490,8 @@ class Lexer {
     while (this.position < this.source.length) {
       const current = this.source[this.position]!;
       if (this.inComment || current === "#") {
-        while (this.position < this.source.length && this.source[this.position] !== "\n") this.position++;
+        const newline = this.source.indexOf("\n", this.position);
+        this.position = newline < 0 ? this.source.length : newline;
         this.inComment = this.position === this.source.length;
         if (this.inComment) break;
       } else if (current === " " || current === "\t" || this.conditional && current === "\n") {
@@ -2073,6 +2074,7 @@ class Parser {
       const redirects: Redirect[] = [];
       let line: number | undefined;
       let allAssignmentsSoFar = true;
+      let indexedDeclaration: boolean | undefined;
       let hasArrayAssignment = false;
       let hasNonAssignment = false;
       while (true) {
@@ -2088,7 +2090,7 @@ class Parser {
         if (redirect) { line ??= redirect.line; redirects.push(redirect); }
         else if (this.current.kind === "word") {
           line ??= wordLine;
-          let word = allAssignmentsSoFar || isIndexedDeclarationWords(words)
+          let word = allAssignmentsSoFar || (indexedDeclaration ??= isIndexedDeclarationWords(words))
             ? this.assignmentWord() : this.advance().word!;
           let wordIsArrayAssign = false;
           const head = this.is("(") ? compoundHead(word, this.budget) : undefined;

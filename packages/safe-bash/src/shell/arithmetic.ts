@@ -186,12 +186,13 @@ function integer(text: string): bigint {
   const base = Number(match[1]);
   if (base < 2 || base > 64) throw new PublicDiagnostic("invalid arithmetic base");
   if (!match[2]) throw new PublicDiagnostic("invalid integer constant");
+  const radix = BigInt(base);
   let value = 0n;
   for (const character of match[2]!) {
     if (character === "#") throw new PublicDiagnostic("invalid number");
     const digit = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ@_".indexOf(base <= 36 ? character.toLowerCase() : character);
     if (digit >= base || digit < 0) throw new PublicDiagnostic("value too great for base");
-    value = BigInt.asIntN(64, value * BigInt(base) + BigInt(digit));
+    value = BigInt.asIntN(64, value * radix + BigInt(digit));
   }
   return value;
 }

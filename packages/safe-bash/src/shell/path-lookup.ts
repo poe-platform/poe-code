@@ -93,11 +93,11 @@ export class PathLookup {
   }
 
   remember(path: string, file: boolean, generation: number | undefined): void {
-    const bytes = shellValueByteLength(path) + 64;
     // Keep the admitted working set until mutation. Evicting on each overflow
     // makes an ordered scan just beyond capacity miss every candidate forever.
-    if (generation !== undefined && generation === this.revision && !this.#entries.has(path)
-      && this.#entries.size < maxCacheEntries && this.#bytes + bytes <= maxCacheBytes) {
+    if (generation === undefined || generation !== this.revision || this.#entries.size >= maxCacheEntries || this.#entries.has(path)) return;
+    const bytes = shellValueByteLength(path) + 64;
+    if (this.#bytes + bytes <= maxCacheBytes) {
       this.#entries.set(path, file);
       this.#bytes += bytes;
     }

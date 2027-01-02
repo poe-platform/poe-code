@@ -233,6 +233,7 @@ class JobRegistry implements JobState {
   }
 
   #notify(): void {
+    if (!this.#listeners.size) return;
     for (const listener of [...this.#listeners]) listener();
   }
 

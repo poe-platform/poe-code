@@ -8398,9 +8398,6 @@ export class Runtime {
           const restoreLocals = async (): Promise<void> => {
             if (restoredLocals) return;
             restoredLocals = true;
-            for (const [name, saved] of assignments) {
-              const local = locals.get(name);
-            }
             if (!this.signal.aborted && scope.failures.length === 0) {
               let allSync = true;
               for (const [, previous] of locals) {

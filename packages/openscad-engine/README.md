@@ -81,6 +81,9 @@ and builtin validation still produce diagnostics.
 Set `checkParameterRanges: true` to also report nonpositive primitive dimensions,
 invalid radii and singular scale values during evaluation. These optional
 warnings leave geometry unchanged and are disabled by default.
+Curved primitives, extrusions and imports always warn about negative `$fn` or
+`$fa`/`$fs` below `0.01`. Their scene parameters are clamped; child modules and
+echoes retain the original dynamic values. Text and offsets clamp silently.
 Pass `time` to set the initial animation variable `$t` for a frame (default zero).
 Source assignments, SDK `defines` and command-line `definitions` can override it.
 Scene nodes contain operation names, evaluated parameters and child nodes;

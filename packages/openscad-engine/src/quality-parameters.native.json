@@ -1,0 +1,239 @@
+[
+  {
+    "source": "$fn=-1;sphere();echo($fn);",
+    "checkParameterRanges": false,
+    "events": [
+      "WARNING: $fn negative - setting to 0",
+      "ECHO: -1"
+    ]
+  },
+  {
+    "source": "linear_extrude(2,$fn=-1){echo($fn);circle();}",
+    "checkParameterRanges": false,
+    "events": [
+      "WARNING: $fn negative - setting to 0",
+      "ECHO: -1",
+      "WARNING: $fn negative - setting to 0"
+    ]
+  },
+  {
+    "source": "sphere($fn=-.1);",
+    "checkParameterRanges": false,
+    "events": [
+      "WARNING: $fn negative - setting to 0"
+    ]
+  },
+  {
+    "source": "sphere($fn=true,$fa=true,$fs=\"x\");",
+    "checkParameterRanges": false,
+    "events": [
+      "WARNING: $fs too small - clamping to 0.010000",
+      "WARNING: $fa too small - clamping to 0.010000"
+    ]
+  },
+  {
+    "source": "sphere($fn=1/0,$fa=1/0,$fs=1/0);",
+    "checkParameterRanges": false,
+    "events": []
+  },
+  {
+    "source": "sphere($fn=0/0,$fa=0/0,$fs=0/0);",
+    "checkParameterRanges": false,
+    "events": []
+  },
+  {
+    "source": "sphere($fn=-1/0,$fa=-1/0,$fs=-1/0);",
+    "checkParameterRanges": false,
+    "events": [
+      "WARNING: $fn negative - setting to 0",
+      "WARNING: $fs too small - clamping to 0.010000",
+      "WARNING: $fa too small - clamping to 0.010000"
+    ]
+  },
+  {
+    "source": "sphere($fa=.009999999,$fs=.01);",
+    "checkParameterRanges": false,
+    "events": [
+      "WARNING: $fa too small - clamping to 0.010000"
+    ]
+  },
+  {
+    "source": "sphere(r=-1,$fn=-1,$fa=0,$fs=0);",
+    "checkParameterRanges": false,
+    "events": [
+      "WARNING: $fn negative - setting to 0",
+      "WARNING: $fs too small - clamping to 0.010000",
+      "WARNING: $fa too small - clamping to 0.010000"
+    ]
+  },
+  {
+    "source": "cylinder($fn=-1);",
+    "checkParameterRanges": false,
+    "events": [
+      "WARNING: $fn negative - setting to 0"
+    ]
+  },
+  {
+    "source": "circle($fn=-1);",
+    "checkParameterRanges": false,
+    "events": [
+      "WARNING: $fn negative - setting to 0"
+    ]
+  },
+  {
+    "source": "offset(r=1,$fn=-1)square();",
+    "checkParameterRanges": false,
+    "events": []
+  },
+  {
+    "source": "text(\"a\",$fn=-1);",
+    "checkParameterRanges": false,
+    "events": []
+  },
+  {
+    "source": "surface(\"no\",$fn=-1);",
+    "checkParameterRanges": false,
+    "events": []
+  },
+  {
+    "source": "sphere($fn=-.1,$fs=0,$fa=0);",
+    "checkParameterRanges": false,
+    "events": [
+      "WARNING: $fn negative - setting to 0",
+      "WARNING: $fs too small - clamping to 0.010000",
+      "WARNING: $fa too small - clamping to 0.010000"
+    ]
+  },
+  {
+    "source": "$fn=-1;$fs=0;$fa=0;cube();",
+    "checkParameterRanges": true,
+    "events": []
+  },
+  {
+    "source": "$fn=-1;$fs=0;$fa=0;square();",
+    "checkParameterRanges": true,
+    "events": []
+  },
+  {
+    "source": "$fn=-1;$fs=0;$fa=0;sphere();",
+    "checkParameterRanges": true,
+    "events": [
+      "WARNING: $fn negative - setting to 0",
+      "WARNING: $fs too small - clamping to 0.010000",
+      "WARNING: $fa too small - clamping to 0.010000"
+    ]
+  },
+  {
+    "source": "$fn=-1;$fs=0;$fa=0;circle();",
+    "checkParameterRanges": true,
+    "events": [
+      "WARNING: $fn negative - setting to 0",
+      "WARNING: $fs too small - clamping to 0.010000",
+      "WARNING: $fa too small - clamping to 0.010000"
+    ]
+  },
+  {
+    "source": "$fn=-1;$fs=0;$fa=0;cylinder();",
+    "checkParameterRanges": true,
+    "events": [
+      "WARNING: $fn negative - setting to 0",
+      "WARNING: $fs too small - clamping to 0.010000",
+      "WARNING: $fa too small - clamping to 0.010000"
+    ]
+  },
+  {
+    "source": "$fn=-1;$fs=0;$fa=0;linear_extrude(2)square();",
+    "checkParameterRanges": true,
+    "events": [
+      "WARNING: $fn negative - setting to 0",
+      "WARNING: $fs too small - clamping to 0.010000",
+      "WARNING: $fa too small - clamping to 0.010000"
+    ]
+  },
+  {
+    "source": "$fn=-1;$fs=0;$fa=0;rotate_extrude()square();",
+    "checkParameterRanges": true,
+    "events": [
+      "WARNING: $fn negative - setting to 0",
+      "WARNING: $fs too small - clamping to 0.010000",
+      "WARNING: $fa too small - clamping to 0.010000"
+    ]
+  },
+  {
+    "source": "$fn=-1;$fs=0;$fa=0;offset(1)square();",
+    "checkParameterRanges": true,
+    "events": []
+  },
+  {
+    "source": "$fn=-1;$fs=0;$fa=0;text(\"a\");",
+    "checkParameterRanges": true,
+    "events": []
+  },
+  {
+    "source": "$fn=-1;$fs=0;$fa=0;hull()cube();",
+    "checkParameterRanges": true,
+    "events": []
+  },
+  {
+    "source": "$fn=-1;$fs=0;$fa=0;minkowski(){cube();cube();}",
+    "checkParameterRanges": true,
+    "events": []
+  },
+  {
+    "source": "$fn=-1;$fs=0;$fa=0;projection()cube();",
+    "checkParameterRanges": true,
+    "events": []
+  },
+  {
+    "source": "$fn=-1;$fs=0;$fa=0;import(\"missing.stl\");",
+    "checkParameterRanges": true,
+    "events": [
+      "WARNING: $fn negative - setting to 0",
+      "WARNING: $fs too small - clamping to 0.010000",
+      "WARNING: $fa too small - clamping to 0.010000"
+    ]
+  },
+  {
+    "source": "offset($fn=-1,$fs=0,$fa=0){echo($fn,$fs,$fa);circle();}",
+    "checkParameterRanges": true,
+    "events": [
+      "ECHO: -1, 0, 0",
+      "WARNING: $fn negative - setting to 0",
+      "WARNING: $fs too small - clamping to 0.010000",
+      "WARNING: $fa too small - clamping to 0.010000"
+    ]
+  },
+  {
+    "source": "text(\"a\",$fn=true,$fa=true,$fs=\"x\");",
+    "checkParameterRanges": true,
+    "events": []
+  },
+  {
+    "source": "offset($fn=true,$fa=true,$fs=\"x\")square();",
+    "checkParameterRanges": true,
+    "events": []
+  },
+  {
+    "source": "sphere(r=-1,$fn=-1,$fs=0,$fa=0);",
+    "checkParameterRanges": true,
+    "events": [
+      "WARNING: $fn negative - setting to 0",
+      "WARNING: $fs too small - clamping to 0.010000",
+      "WARNING: $fa too small - clamping to 0.010000",
+      "WARNING: sphere(..., r=-1) argument must be greater than zero"
+    ]
+  },
+  {
+    "source": "linear_extrude(2,$fn=-1,$fs=0,$fa=0){echo($fn,$fs,$fa);circle();}",
+    "checkParameterRanges": true,
+    "events": [
+      "WARNING: $fn negative - setting to 0",
+      "WARNING: $fs too small - clamping to 0.010000",
+      "WARNING: $fa too small - clamping to 0.010000",
+      "ECHO: -1, 0, 0",
+      "WARNING: $fn negative - setting to 0",
+      "WARNING: $fs too small - clamping to 0.010000",
+      "WARNING: $fa too small - clamping to 0.010000"
+    ]
+  }
+]

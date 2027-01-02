@@ -608,9 +608,21 @@ class Evaluator {
     if (statement.name === "linear_extrude" && parameters.height !== undefined && parameters.h !== undefined)
       this.warn('Specified both "height" and "h"', statement.location);
     for (const name of ["$fn", "$fa", "$fs"]) if (!Object.hasOwn(parameters, name)) parameters[name] = lookup(scope, name)?.value;
-    if (this.options.checkParameterRanges) checkParameterRanges(statement.name, parameters, message => this.warn(message, statement.location));
     const childScope = newScope(scope);
     for (const [name, value] of Object.entries(parameters)) if (name.startsWith("$")) childScope.values.set(name, value);
+    // Normalize the node after copying dynamic values: children still observe
+    // the caller's values and perform their own quality checks.
+    const warnQuality = ["sphere", "circle", "cylinder", "linear_extrude", "rotate_extrude", "import"].includes(statement.name);
+    if (warnQuality || statement.name === "text" || statement.name === "offset") {
+      for (const name of ["$fn", "$fs", "$fa"]) {
+        const value = parameters[name], numeric = typeof value === "number" ? value : 0, minimum = name === "$fn" ? 0 : 0.01;
+        if (numeric < minimum) {
+          if (warnQuality) this.warn(name === "$fn" ? "$fn negative - setting to 0" : `${name} too small - clamping to 0.010000`, statement.location);
+          parameters[name] = minimum;
+        } else parameters[name] = numeric;
+      }
+    }
+    if (this.options.checkParameterRanges) checkParameterRanges(statement.name, parameters, message => this.warn(message, statement.location));
     return [this.scene(statement.name, parameters, yield* this.scope(statement.children, childScope, childScope), statement)];
   }
 

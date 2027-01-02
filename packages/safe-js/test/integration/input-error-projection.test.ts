@@ -20,6 +20,8 @@ import { readFileSync } from 'node:fs';
 import { serialize, deserialize } from 'node:v8';
 const input = deserialize(readFileSync(3));
 import { run, dump, restore, declareHostOperation, deepCopyToSandbox, Budget } from './packages/safe-js/src/index.ts';
+import { serialize as serializeHeap } from './packages/safe-js/src/snapshot/serialize.ts';
+import { restore as restoreHeap } from './packages/safe-js/src/snapshot/restore.ts';
 const api = { run, dump, restore, declareHostOperation, deepCopyToSandbox, Budget };
 const calls = [];
 const hostTrace = [];
@@ -111,23 +113,26 @@ try {
         gate.resolve();
       } }
     });
-    const rightRecord = result.snapshot.hostCalls.find(call => call.moduleId === '<inputs>' && call.operation === JSON.stringify(['bindings', 'incoming', 'remote']));
-    const capturedReason = rightRecord.outcome.reason;
-    const leftRecord = result.snapshot.hostCalls.find(call => call.moduleId === '<inputs>' && call.operation === JSON.stringify(['entryPointArgs', '0', 'primary']));
-    model.capturedLeft = observeLeft(leftRecord.outcome.value);
+    const { receipts: acceptedReceipts, receiptBrands, receiptProvenance, ...value } = result.returnValue;
+    const capturedReason = api.deepCopyToSandbox(input.mode === 'raw' ? actualError : model.reason);
+    model.capturedLeft = receiptProvenance;
     const completed = JSON.parse(await api.dump(result));
-    model.capturedReasonGraph = completed.replay.calls.find(call => call.id === rightRecord.id).outcome.data;
     model.capturedReason = capturedReason;
-    model.receiptSnapshot = completed;
-    await finish({ status: result.ok ? 'ok' : 'failed', value: result.returnValue,
-      rawReturnNullPrototype: Object.getPrototypeOf(result.returnValue) === null,
+    model.capturedReasonNullPrototype = Object.getPrototypeOf(capturedReason) === null;
+    const reasonGraph = { reason: capturedReason, again: capturedReason, nested: { reason: capturedReason } };
+    // Host receipt values have their own portable store; consumed calls retain only identity.
+    model.receiptSnapshot = JSON.parse(JSON.stringify(serializeHeap({
+      source: '0;', currentAstNodeId: 1, scopeChain: [{ id: 'receipts', bindings: { reasonGraph } }],
+      callStack: [], pendingPromises: [], moduleBindings: {}
+    })));
+    await finish({ status: result.ok ? 'ok' : 'failed', value, acceptedReceipts, receiptBrands, receiptProvenance,
       completed });
   }
   if (input.snapshot.replay.calls.some(call => call.moduleId === '<inputs>' && call.lifecycle !== 'consumed')) {
     const receiptCalls = [];
     const receiptRequests = [];
     const receiptResult = await api.run(input.source, {
-      snapshot: api.restore(model.receiptSnapshot, { source: input.source }),
+      snapshot: api.restore(input.completed, { source: input.source }),
       bindings: { boundary: api.declareHostOperation(async label => {
         receiptCalls.push(label);
         throw Error('Completed receipt recovery must not reissue a host operation');
@@ -140,12 +145,11 @@ try {
     });
     if (!receiptResult.ok) throw Error('Completed receipt recovery failed');
     const receiptRecord = receiptResult.snapshot.hostCalls.find(call => call.moduleId === '<inputs>' && call.operation === JSON.stringify(['bindings', 'incoming', 'remote']));
-    if (receiptRecord.outcome.status !== 'rejected') throw Error('Missing captured rejected receipt');
-    const receiptReason = receiptRecord.outcome.reason;
-    model.decodedReasonGraph = { reason: receiptReason, again: receiptReason, nested: { reason: receiptReason } };
-    model.receiptRecovery = { value: receiptResult.returnValue, calls: receiptCalls, requests: receiptRequests,
+    model.decodedReasonGraph = restoreHeap(model.receiptSnapshot, { source: '0;' }).currentScope.lookup('reasonGraph').value;
+    const { receipts: acceptedReceipts, receiptBrands, receiptProvenance, ...value } = receiptResult.returnValue;
+    model.receiptRecovery = { value, acceptedReceipts, receiptBrands, receiptProvenance, calls: receiptCalls, requests: receiptRequests,
       completed: JSON.parse(await api.dump(receiptResult)), callId: receiptRecord.id };
-    // The completed-receipt control and the subject replay each keep the same watchdog.
+    // The completed-run control and pending restoration each keep the same watchdog.
     timer.refresh();
   }
   const ackInput = key => {
@@ -157,10 +161,11 @@ try {
     if (key === 'left') {
       leftReceiptBefore = serialize(originalOutcome);
       model.nativeLeft = observeLeft(originalOutcome.value);
+      // Recovery proofs contain guest data; admit native null prototypes explicitly.
       const value = input.leftDomain === 'raw-left' ? originalOutcome.value
         : input.leftDomain === 'genuine-null-left'
-          ? Object.assign(Object.create(null), { name: originalOutcome.value.name,
-              events: originalOutcome.value.events.map(event => Object.assign(Object.create(null), event)) })
+          ? api.deepCopyToSandbox(Object.assign(Object.create(null), { name: originalOutcome.value.name,
+              events: originalOutcome.value.events.map(event => Object.assign(Object.create(null), event)) }))
           : api.deepCopyToSandbox(originalOutcome.value);
       model.suppliedLeft = observeLeft(value);
       model.leftUsesOriginalRecord = value === originalOutcome.value;
@@ -172,6 +177,8 @@ try {
     const { callId, sourceHash, moduleId, operation, argumentDigest } = entry.request;
     const proof = { callId, sourceHash, moduleId, operation, argumentDigest, outcome };
     proofs.push({ request: entry.request, proof, callbacks: entry.callbacks,
+      nullPrototype: Object.getPrototypeOf(key === 'left' ? outcome.value : outcome.reason) === null,
+      descriptors: Object.getOwnPropertyDescriptors(key === 'left' ? outcome.value : outcome.reason),
       modeledReasonIdentity: key !== 'right' || outcome.reason === completeReason });
     acknowledgements.push('input:' + key);
     hostTrace.push(['ack', 'input', key, outcome.status]);
@@ -203,12 +210,12 @@ try {
     budget: new api.Budget({ maxSteps: 75000, maxCallDepth: 80, dataSize: 3000000 })
   });
   const completed = JSON.parse(await api.dump(result));
+  const { receipts: acceptedReceipts, receiptBrands, receiptProvenance, ...value } = result.returnValue;
   for (const entry of proofs) {
-    const record = result.snapshot.hostCalls.find(call => call.id === entry.proof.callId);
-    entry.acceptedOutcome = record.outcome;
-    entry.encodedOutcome = completed.replay.calls.find(call => call.id === entry.proof.callId).outcome.data;
+    const key = entry.proof.outcome.status === 'rejected' ? 'right' : 'left';
+    entry.acceptedOutcome = acceptedReceipts[key];
   }
-  await finish({ status: result.ok ? 'ok' : 'failed', value: result.returnValue,
+  await finish({ status: result.ok ? 'ok' : 'failed', value, acceptedReceipts, receiptBrands, receiptProvenance,
     completed, pending: [...pending.keys()] });
 } catch (error) { await finish({ status: 'error', error,
   errorProperties: Object.fromEntries(Object.getOwnPropertyNames(error).map(key => [key, error[key]])) }); }
@@ -261,7 +268,8 @@ function observe(
       projection,
       leftDomain,
       snapshot,
-      model: captured?.model
+      model: captured?.model,
+    completed: captured?.completed
     });
     // Keep code out of the V8 payload while retaining a fresh runtime per child.
     const request = child.stdio[3] as Writable;
@@ -337,19 +345,20 @@ beforeAll(async () => {
 
 describe("O12 exact modeled Error proof projection", () => {
   it("captures the recorded profile with complete Error values and provenance", () => {
-    expect(captured.status).toBe("ok");
+    expect(captured.status, captured.error?.stack).toBe("ok");
     expect(captured.leftReceiptUnchanged).toBe(true);
     expectLeftProvenance(captured.model.nativeLeft, false);
-    expectLeftProvenance(captured.model.capturedLeft, true);
+    expectLeftProvenance(captured.model.capturedLeft, false);
     expect(captured.value).toEqual(profile.expected);
     expect(captured.model.reason.stack).toBe(captured.model.actualError.stack);
     expect(captured.model.actualError).toBeInstanceOf(Error);
     expect(captured.model.reason).toBe(captured.model.reasonAgain);
     expect(captured.model.reason).toBe(captured.model.reasonGraph[0]);
     expect(captured.model.reason).toBe(captured.model.reasonGraph[1].reason);
-    const reasonGraph = captured.model.capturedReasonGraph;
-    expect(reasonGraph.nodes[reasonGraph.root.id].errorType).toBeUndefined();
-    expect(reasonGraph.nodes[reasonGraph.root.id].nullPrototype).toBe(true);
+    expect(captured.model.capturedReasonNullPrototype).toBe(true);
+    expect(captured.receiptBrands.right).toBe(false);
+    expect(captured.acceptedReceipts.right.reason).toEqual(captured.model.capturedReason);
+    expect(captured.acceptedReceipts.left.value).toEqual(profile.receipts.left.value);
     expect(captured.calls).toEqual(profile.expectedCalls);
     expect(captured.hostTrace).toEqual(profile.expectedHostTrace);
     expect(captured.acknowledgements).toEqual(profile.expectedAcks);
@@ -373,17 +382,19 @@ describe("O12 exact modeled Error proof projection", () => {
         : `preserves ${leftDomain} proof provenance with the complete right receipt`;
     let completedProof: Observation;
     it(title, async () => {
-      expect(captured.status).toBe("ok");
+      expect(captured.status, captured.error?.stack).toBe("ok");
       const before = serialize(captured.saved);
       const receiptBefore = serialize(captured.model.receiptSnapshot);
       const resumed = await observe("restore", projection, captured.saved, leftDomain);
       completedProof = resumed;
-      expect(resumed.status).toBe("ok");
+      expect(resumed.status, resumed.error?.stack).toBe("ok");
       expect(resumed.leftReceiptUnchanged).toBe(true);
       expectLeftProvenance(resumed.model.nativeLeft, false);
       expectLeftProvenance(resumed.model.suppliedLeft, leftDomain !== "raw-left");
+      expectLeftProvenance(resumed.receiptProvenance, leftDomain === "genuine-null-left");
       expect(resumed.model.leftUsesOriginalRecord).toBe(leftDomain === "raw-left");
       expect(resumed.model.receiptRecovery.value).toEqual(captured.value);
+      expect(resumed.model.receiptRecovery.acceptedReceipts).toEqual(captured.acceptedReceipts);
       expect(resumed.model.receiptRecovery.calls).toEqual([]);
       expect(resumed.model.receiptRecovery.requests).toEqual([]);
       for (const key of ["version", "sourceHash", "executionSemantics", "initialInputs", "replay", "promiseReplay"]) {
@@ -397,34 +408,13 @@ describe("O12 exact modeled Error proof projection", () => {
         resumed.model.decodedReasonGraph.nested.reason
       );
       expect(resumed.value).toEqual(profile.expected);
+      expect(resumed.receiptBrands.right).toBe(false);
       if (projection === "minimal") {
         expect(resumed.value.inputOutcomes[0].same).toBe(true);
         expect(resumed.value.trace[2][4]).toBe(true);
         const rejectedProof = resumed.proofs.find(
           (entry: Observation) => entry.proof.outcome.status === "rejected"
         );
-        const recorded = captured.completed.replay.calls.find(
-          (call: Observation) => call.id === rejectedProof.proof.callId
-        );
-        const expectedMinimalData = {
-          root: { tag: "ref", id: 0 },
-          nodes: [
-            {
-              kind: "object",
-              nullPrototype: false,
-              extensible: true,
-              properties: {
-                name: { value: "Error", configurable: true, enumerable: true, writable: true },
-                message: {
-                  value: "right input unavailable",
-                  configurable: true,
-                  enumerable: true,
-                  writable: true
-                }
-              }
-            }
-          ]
-        };
         expect(rejectedProof.modeledReasonIdentity).toBe(false);
         expect(rejectedProof.proof.outcome.reason).not.toBe(
           resumed.model.decodedReasonGraph.reason
@@ -434,21 +424,12 @@ describe("O12 exact modeled Error proof projection", () => {
           "name"
         ]);
         expect(Object.hasOwn(rejectedProof.proof.outcome.reason, "stack")).toBe(false);
-        expect(rejectedProof.encodedOutcome).toEqual(expectedMinimalData);
-        expect(Object.hasOwn(rejectedProof.encodedOutcome.nodes[0], "errorType")).toBe(false);
-        expect(Object.hasOwn(rejectedProof.encodedOutcome.nodes[0].properties, "stack")).toBe(
-          false
-        );
-        expect(rejectedProof.encodedOutcome).not.toEqual(recorded.outcome.data);
-        const expectedMinimalJournal = structuredClone(captured.completed.replay);
-        const expectedMinimalOutcome = expectedMinimalJournal.calls.find(
-          (call: Observation) => call.id === recorded.id
-        ).outcome.data;
-        delete expectedMinimalOutcome.nodes[0].properties.stack;
-        expectedMinimalOutcome.nodes[0].nullPrototype = false;
-        expect(expectedMinimalOutcome).toEqual(expectedMinimalData);
-        expect(resumed.completed.replay).toEqual(expectedMinimalJournal);
-        expect(resumed.completed.replay).not.toEqual(captured.completed.replay);
+        expect(rejectedProof.nullPrototype).toBe(false);
+        expect(rejectedProof.descriptors).toEqual({
+          name: {value: "Error", configurable: true, enumerable: true, writable: true},
+          message: {value: "right input unavailable", configurable: true, enumerable: true, writable: true}
+        });
+        expect(Object.hasOwn(rejectedProof.acceptedOutcome.reason, "stack")).toBe(false);
       }
       expect(resumed.calls).toEqual(profile.expectedCalls);
       expect(resumed.hostTrace).toEqual(profile.expectedHostTrace);
@@ -478,37 +459,24 @@ describe("O12 exact modeled Error proof projection", () => {
           if (projection === "complete") {
             expect(entry.proof.outcome.reason).toBe(resumed.model.decodedReasonGraph.reason);
             expect(entry.proof.outcome.reason.stack).toBe(captured.model.capturedReason.stack);
-            const recorded = captured.completed.replay.calls.find(
-              (call: Observation) => call.id === record.id
-            );
-            expect(entry.encodedOutcome).toEqual(recorded.outcome.data);
+            expect(entry.nullPrototype).toBe(true);
+            expect(entry.descriptors).toEqual(Object.getOwnPropertyDescriptors(captured.model.capturedReason));
           } else if (projection === "minimal") {
             expect(Object.keys(entry.proof.outcome.reason).sort()).toEqual(["message", "name"]);
           } else {
             expect(entry.proof.outcome.reason).toBe(resumed.model.reason);
             expect(entry.proof.outcome.reason.stack).toBe(captured.model.actualError.stack);
+            expect(entry.nullPrototype).toBe(false);
+            expect(entry.descriptors).toEqual(Object.getOwnPropertyDescriptors(captured.model.reason));
           }
         }
       }
       const calls = resumed.completed.replay.calls;
       expect(calls).toHaveLength(5);
       expect(calls.every((call: Observation) => call.lifecycle === "consumed")).toBe(true);
-      if (leftDomain === "raw-left") {
-        const expectedRawJournal = structuredClone(captured.completed.replay);
-        const expectedLeft = expectedRawJournal.calls.find(
-          (call: Observation) =>
-            call.moduleId === "<inputs>" &&
-            call.operation === JSON.stringify(["entryPointArgs", "0", "primary"])
-        ).outcome.data;
-        for (const nodeId of [0, 2, 3]) {
-          expect(expectedLeft.nodes[nodeId].kind).toBe("object");
-          expect(expectedLeft.nodes[nodeId].nullPrototype).toBe(true);
-          expectedLeft.nodes[nodeId].nullPrototype = false;
-        }
-        expect(resumed.completed.replay).toEqual(expectedRawJournal);
-        expect(resumed.completed.replay).not.toEqual(captured.completed.replay);
-      } else if (projection === "complete")
-        expect(resumed.completed.replay).toEqual(captured.completed.replay);
+      // Completed continuation journals retain call identities, not external receipt values.
+      expect(calls.every((call: Observation) => call.outcome === undefined)).toBe(true);
+      expect(resumed.completed.replay).toEqual(captured.completed.replay);
       expect(resumed.completed.initialInputs).toEqual(captured.saved.initialInputs);
       expect(captured.saved.execution).toBeDefined();
       expect(captured.saved.promiseReplay).toBeUndefined();
@@ -518,34 +486,37 @@ describe("O12 exact modeled Error proof projection", () => {
       expect(serialize(captured.model.receiptSnapshot).equals(receiptBefore)).toBe(true);
     });
 
-    // Genuine null input has the same completed journal as modeled-complete input.
-    if (leftDomain === "genuine-null-left") continue;
-
-    it(`${title}: completed replay`, async () => {
+    it(`${title}: completed restore`, async () => {
       expect(completedProof?.status).toBe("ok");
-      const completedReplay = await observe(
+      const completedRestore = await observe(
         "restore",
         projection,
         completedProof.completed,
         leftDomain
       );
-      expect(completedReplay.status).toBe("ok");
-      expect(completedReplay.value).toEqual(profile.expected);
-      expect(completedReplay.calls).toEqual([]);
-      expect(completedReplay.requests).toEqual([]);
-      expect(completedReplay.completed.replay).toEqual(completedProof.completed.replay);
-      expect(completedReplay.completed.promiseReplay).toEqual(completedProof.completed.promiseReplay);
+      expect(completedRestore.status, completedRestore.error?.stack).toBe("ok");
+      expect(completedRestore.value).toEqual(profile.expected);
+      expect(completedRestore.acceptedReceipts).toEqual(completedProof.acceptedReceipts);
+      expect(completedRestore.receiptBrands).toEqual(completedProof.receiptBrands);
+      expectLeftProvenance(completedRestore.receiptProvenance, leftDomain === "genuine-null-left");
+      expect(completedRestore.calls).toEqual([]);
+      expect(completedRestore.requests).toEqual([]);
+      expect(completedRestore.completed.replay).toEqual(completedProof.completed.replay);
+      expect(completedRestore.completed.promiseReplay).toEqual(completedProof.completed.promiseReplay);
     });
   }
 
   it("accepts aliased raw Error inputs while retaining the pending snapshot", async () => {
     const raw = await observe("raw");
-    expect(raw.status).toBe("ok");
+    expect(raw.status, raw.error?.stack).toBe("ok");
     expect(raw.value).toEqual(profile.expected);
     expect(raw.calls).toEqual(profile.expectedCalls);
     expect(raw.hostTrace).toEqual(profile.expectedHostTrace);
-    const reasonGraph = raw.model.capturedReasonGraph;
-    expect(reasonGraph.nodes[reasonGraph.root.id].errorType).toBe("Error");
+    expect(raw.receiptBrands.right).toBe(true);
+    expect(Object.values(raw.completed.heap).some((node: Observation) => node.errorType === "Error")).toBe(true);
+    expect(raw.acceptedReceipts.right.reason.name).toBe("Error");
+    expect(raw.acceptedReceipts.right.reason.message).toBe(raw.model.actualError.message);
+    expect(raw.acceptedReceipts.right.reason.stack).toBe(raw.model.capturedReason.stack);
     expect(raw.saved.executionSemantics).toBe("jobs-v9");
     expect(raw.model.actualError).toBeInstanceOf(Error);
     expect(raw.requests).toEqual([]);

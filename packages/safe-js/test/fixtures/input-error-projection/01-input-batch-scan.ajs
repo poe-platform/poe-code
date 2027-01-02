@@ -31,6 +31,8 @@ export default async fixture => {
   const readState = () => ({ initialBalance: initial.balance, currentBalance: current.balance, processed: [...processed] });
   const emissions = [];
   const inputOutcomes = [];
+  const receipts = {};
+  const receiptBrands = {};
   trace.push(["boundary", "both-pending"]);
   await boundary("both-pending");
   for (const key of fixture.order) {
@@ -40,10 +42,13 @@ export default async fixture => {
     let batch;
     try {
       batch = await pending;
+      receipts[key] = { status: "fulfilled", value: batch };
       const repeated = await alias;
       inputOutcomes.push({ key, status: "fulfilled", same: batch === repeated, batch: batch.name });
       trace.push(["fulfilled", key, batch.name, batch === repeated]);
     } catch (reason) {
+      receipts[key] = { status: "rejected", reason };
+      receiptBrands[key] = reason instanceof Error;
       let repeatedReason;
       try { await alias; } catch (repeated) { repeatedReason = repeated; }
       inputOutcomes.push({ key, status: "rejected", same: reason === repeatedReason, name: reason.name, message: reason.message });
@@ -75,11 +80,24 @@ export default async fixture => {
   const emptyUnseeded = await scan([], async state => state, undefined, false, false, "empty-unseeded");
   const emissionAliases = [];
   for (let index = 1; index < emissions.length; index++) emissionAliases.push(emissions[index - 1] === emissions[index]);
+  const receiptNodes = [receipts.left.value, receipts.left.value.events, ...receipts.left.value.events];
+  const receiptProvenance = {
+    nodes: receiptNodes,
+    prototypes: receiptNodes.map(node => Object.getPrototypeOf(node) === null ? "null"
+      : Object.getPrototypeOf(node) === Array.prototype ? "array"
+      : Object.getPrototypeOf(node) === Object.prototype ? "ordinary" : "other"),
+    extensible: receiptNodes.map(node => Object.isExtensible(node)),
+    keys: receiptNodes.map(node => Reflect.ownKeys(node)),
+    descriptors: receiptNodes.map(node => Object.getOwnPropertyDescriptors(node))
+  };
   return {
+    receiptProvenance,
     balance: current.balance,
     names: current.names,
     promiseAliases,
     inputOutcomes,
+    receipts,
+    receiptBrands,
     closure: readState(),
     emissionAliases,
     emissionBalances: emissions.map(item => item.balance),

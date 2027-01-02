@@ -188,8 +188,8 @@ pub(super) fn format(value: &E, spec: &str, locale: &Value, budget: &mut Budget)
         }
         body = localized;
     }
-    let negative =
-        negative && (body.chars().any(|c| c.is_ascii_digit() && c != '0') || sign == '+');
+    let negative = negative
+        && (x.is_infinite() || body.chars().any(|c| c.is_ascii_digit() && c != '0') || sign == '+');
     let mut prefix = if negative {
         if sign == '(' {
             "(".into()
@@ -278,5 +278,49 @@ fn significant(x: f64, precision: usize, scientific_allowed: bool) -> String {
     } else {
         let decimals = (precision as i32 - 1 - exp).clamp(0, 320) as usize;
         format!("{x:.decimals$}")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nonfinite_signs_preserve_numeric_format_and_locale_controls() {
+        let fixture = mcp_protocol_rust::json::parse(
+            include_bytes!("../test/format-infinity-reference.json"),
+            Default::default(),
+        )
+        .unwrap();
+        let Value::Array(cases) = fixture.get("cases").unwrap() else {
+            panic!()
+        };
+        let Value::Array(inputs) = fixture.get("inputs").unwrap() else {
+            panic!()
+        };
+        let mut failures = Vec::new();
+        for case in cases {
+            let spec = crate::value::text(case.get("format").unwrap());
+            let locale = case.get("locale").unwrap();
+            let Value::Array(expected) = case.get("expected").unwrap() else {
+                panic!()
+            };
+            for (input, expected) in inputs.iter().zip(expected) {
+                let actual = format(
+                    &E::Number(crate::value::number(input)),
+                    &spec,
+                    locale,
+                    &mut Budget::new(10_000, 1000),
+                )
+                .unwrap();
+                if actual.text() != crate::value::text(expected) {
+                    failures.push(format!(
+                        "{spec:?} / {input:?} / {locale:?}: {actual:?} != {expected:?}"
+                    ));
+                }
+            }
+        }
+        assert_eq!(cases.len(), 16);
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
 }

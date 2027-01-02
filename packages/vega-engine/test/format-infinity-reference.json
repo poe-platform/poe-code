@@ -1,0 +1,318 @@
+{
+  "reference": "Vega 6.5.0",
+  "inputs": [
+    "-Infinity",
+    "Infinity",
+    "NaN",
+    "-0",
+    -0.0001,
+    0,
+    1.25
+  ],
+  "cases": [
+    {
+      "locale": null,
+      "format": "",
+      "expected": [
+        "−Infinity",
+        "Infinity",
+        "NaN",
+        "0",
+        "−0.0001",
+        "0",
+        "1.25"
+      ]
+    },
+    {
+      "locale": null,
+      "format": ".6g",
+      "expected": [
+        "−Infinity",
+        "Infinity",
+        "NaN",
+        "0.00000",
+        "−0.000100000",
+        "0.00000",
+        "1.25000"
+      ]
+    },
+    {
+      "locale": null,
+      "format": ".2f",
+      "expected": [
+        "−Infinity",
+        "Infinity",
+        "NaN",
+        "0.00",
+        "0.00",
+        "0.00",
+        "1.25"
+      ]
+    },
+    {
+      "locale": null,
+      "format": "+.2f",
+      "expected": [
+        "−Infinity",
+        "+Infinity",
+        "+NaN",
+        "−0.00",
+        "−0.00",
+        "+0.00",
+        "+1.25"
+      ]
+    },
+    {
+      "locale": null,
+      "format": "(.2f",
+      "expected": [
+        "(Infinity)",
+        "Infinity",
+        "NaN",
+        "0.00",
+        "0.00",
+        "0.00",
+        "1.25"
+      ]
+    },
+    {
+      "locale": null,
+      "format": " $.2f",
+      "expected": [
+        "−$Infinity",
+        " $Infinity",
+        " $NaN",
+        " $0.00",
+        " $0.00",
+        " $0.00",
+        " $1.25"
+      ]
+    },
+    {
+      "locale": null,
+      "format": ">14.2f",
+      "expected": [
+        "     −Infinity",
+        "      Infinity",
+        "           NaN",
+        "          0.00",
+        "          0.00",
+        "          0.00",
+        "          1.25"
+      ]
+    },
+    {
+      "locale": null,
+      "format": "0=14.2f",
+      "expected": [
+        "−00000Infinity",
+        "000000Infinity",
+        "00000000000NaN",
+        "00000000000.00",
+        "00000000000.00",
+        "00000000000.00",
+        "00000000001.25"
+      ]
+    },
+    {
+      "locale": {
+        "decimal": ",",
+        "thousands": "_",
+        "grouping": [
+          3
+        ],
+        "currency": [
+          "€",
+          "!"
+        ],
+        "minus": "~",
+        "nan": "???"
+      },
+      "format": "",
+      "expected": [
+        "~Infinity",
+        "Infinity",
+        "???",
+        "0",
+        "~0,0001",
+        "0",
+        "1,25"
+      ]
+    },
+    {
+      "locale": {
+        "decimal": ",",
+        "thousands": "_",
+        "grouping": [
+          3
+        ],
+        "currency": [
+          "€",
+          "!"
+        ],
+        "minus": "~",
+        "nan": "???"
+      },
+      "format": ".6g",
+      "expected": [
+        "~Infinity",
+        "Infinity",
+        "???",
+        "0,00000",
+        "~0,000100000",
+        "0,00000",
+        "1,25000"
+      ]
+    },
+    {
+      "locale": {
+        "decimal": ",",
+        "thousands": "_",
+        "grouping": [
+          3
+        ],
+        "currency": [
+          "€",
+          "!"
+        ],
+        "minus": "~",
+        "nan": "???"
+      },
+      "format": ".2f",
+      "expected": [
+        "~Infinity",
+        "Infinity",
+        "???",
+        "0,00",
+        "0,00",
+        "0,00",
+        "1,25"
+      ]
+    },
+    {
+      "locale": {
+        "decimal": ",",
+        "thousands": "_",
+        "grouping": [
+          3
+        ],
+        "currency": [
+          "€",
+          "!"
+        ],
+        "minus": "~",
+        "nan": "???"
+      },
+      "format": "+.2f",
+      "expected": [
+        "~Infinity",
+        "+Infinity",
+        "+???",
+        "~0,00",
+        "~0,00",
+        "+0,00",
+        "+1,25"
+      ]
+    },
+    {
+      "locale": {
+        "decimal": ",",
+        "thousands": "_",
+        "grouping": [
+          3
+        ],
+        "currency": [
+          "€",
+          "!"
+        ],
+        "minus": "~",
+        "nan": "???"
+      },
+      "format": "(.2f",
+      "expected": [
+        "(Infinity)",
+        "Infinity",
+        "???",
+        "0,00",
+        "0,00",
+        "0,00",
+        "1,25"
+      ]
+    },
+    {
+      "locale": {
+        "decimal": ",",
+        "thousands": "_",
+        "grouping": [
+          3
+        ],
+        "currency": [
+          "€",
+          "!"
+        ],
+        "minus": "~",
+        "nan": "???"
+      },
+      "format": " $.2f",
+      "expected": [
+        "~€Infinity!",
+        " €Infinity!",
+        " €???!",
+        " €0,00!",
+        " €0,00!",
+        " €0,00!",
+        " €1,25!"
+      ]
+    },
+    {
+      "locale": {
+        "decimal": ",",
+        "thousands": "_",
+        "grouping": [
+          3
+        ],
+        "currency": [
+          "€",
+          "!"
+        ],
+        "minus": "~",
+        "nan": "???"
+      },
+      "format": ">14.2f",
+      "expected": [
+        "     ~Infinity",
+        "      Infinity",
+        "           ???",
+        "          0,00",
+        "          0,00",
+        "          0,00",
+        "          1,25"
+      ]
+    },
+    {
+      "locale": {
+        "decimal": ",",
+        "thousands": "_",
+        "grouping": [
+          3
+        ],
+        "currency": [
+          "€",
+          "!"
+        ],
+        "minus": "~",
+        "nan": "???"
+      },
+      "format": "0=14.2f",
+      "expected": [
+        "~00000Infinity",
+        "000000Infinity",
+        "00000000000???",
+        "00000000000,00",
+        "00000000000,00",
+        "00000000000,00",
+        "00000000001,25"
+      ]
+    }
+  ]
+}

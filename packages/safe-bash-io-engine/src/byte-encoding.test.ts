@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { decodeBytes, encodeBytes, writeEncodedBytes } from "./byte-encoding.js";
+import { decodeBytes, encodeBytes, indexOfBytes, writeEncodedBytes } from "./byte-encoding.js";
 
 test("Base64 input matches Node's permissive raw-byte decoding", () => {
   const inputs = ["", "A", "AA", "AAA", "AAAA", "Zg==ignored", "=Zg", "Z=g", " Z!m\n9\tv? ", "-_8=", "\xffZg\0"];
@@ -156,4 +156,24 @@ test("hex input stops at incomplete pairs and reads each code unit's low byte", 
   for (const text of ["aBcd0", "00ff!a", "1x23", "\u0141\u0131", "a".repeat(8192) + "zz"]) {
     assert.deepEqual(encodeBytes(text, "hex"), new Uint8Array(Buffer.from(text, "hex")));
   }
+});
+
+test("bounded hex writes stop at invalid pairs or the destination limit", () => {
+  for (const text of ["a", "00ff1", "ab!012", "Ā1Ａf", "ff".repeat(65536)]) {
+    const actual = new Uint8Array(6).fill(42);
+    const expected = Buffer.from(actual);
+    assert.equal(writeEncodedBytes(actual, text, 1, 3, "HEX"), expected.write(text, 1, 3, "hex"));
+    assert.deepEqual(actual, new Uint8Array(expected));
+  }
+});
+
+test("byte search handles overlapping candidates and bounded starts", () => {
+  const bytes = Uint8Array.of(9, 1, 1, 1, 2, 1, 9).subarray(1, 6);
+  const needle = Uint8Array.of(1, 1, 2);
+  assert.equal(indexOfBytes(bytes, needle, -1), 1);
+  assert.equal(indexOfBytes(bytes, needle, 2), -1);
+  assert.equal(indexOfBytes(bytes, needle, 0.5), -1);
+  assert.equal(indexOfBytes(bytes, new Uint8Array(), 5), 5);
+  assert.equal(indexOfBytes(bytes, new Uint8Array(), 6), -1);
+  assert.equal(indexOfBytes(bytes, Uint8Array.of(9)), -1);
 });

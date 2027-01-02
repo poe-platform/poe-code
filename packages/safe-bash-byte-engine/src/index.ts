@@ -24,7 +24,7 @@ export function bytesFrom(value: string | Uint8Array | readonly number[] | Array
 }
 export function concatBytes(parts: readonly Uint8Array[], size = parts.reduce((sum, part) => sum + part.length, 0)): Uint8Array {
  const out = new Uint8Array(size); let offset = 0;
- for (const part of parts) { const length = Math.min(part.length, size - offset); out.set(part.subarray(0, length), offset); offset += length; if (offset === size) break; }
+ for (const part of parts) { const length = Math.min(part.length, size - offset); out.set(length === part.length ? part : part.subarray(0, length), offset); offset += length; if (offset === size) break; }
  return out;
 }
 export function compareBytes(left: Uint8Array, right: Uint8Array): number {

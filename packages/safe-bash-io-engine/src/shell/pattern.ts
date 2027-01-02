@@ -610,7 +610,7 @@ export async function compilePatternBoundaries(pattern: string, work: StringWork
       while (true) {
         const advanced = stringCheckpoint(work);
         if (advanced) await advanced;
-        const point = position < value.length ? value.codePointAt(position)! : undefined;
+        const character = position < value.length ? String.fromCodePoint(value.codePointAt(position)!) : undefined;
         let diagonal = row[patternTokens.length]!;
         row[patternTokens.length] = (!suffix || position === value.length) && (!acceptEnd || acceptEnd(position)) ? position : -1;
         for (let index = patternTokens.length - 1; index >= 0; index--) {
@@ -620,10 +620,10 @@ export async function compilePatternBoundaries(pattern: string, work: StringWork
           const token = patternTokens[index]!;
           if (token.kind === "star") {
             const skip = row[index + 1]!;
-            const consume = point === undefined ? -1 : previous;
+            const consume = character === undefined ? -1 : previous;
             row[index] = skip < 0 ? consume : consume < 0 ? skip : shortest ? Math.min(skip, consume) : Math.max(skip, consume);
           } else {
-            const accepts = point !== undefined && token.kind !== "extglob" && acceptsSingleChar(token, String.fromCodePoint(point), ignoreCase);
+            const accepts = character !== undefined && token.kind !== "extglob" && acceptsSingleChar(token, character, ignoreCase);
             row[index] = accepts ? diagonal : -1;
           }
           diagonal = previous;

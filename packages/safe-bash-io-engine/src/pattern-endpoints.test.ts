@@ -17,3 +17,12 @@ for (const pattern of ["*a", "@(a|*a)"]) {
     }
   });
 }
+
+test("boundary matching skips surrogate interiors across multiple tokens", async () => {
+  const search = await compilePatternBoundaries("?*a", {
+    remaining: 1000, signal: new AbortController().signal,
+    exhausted() { assert.fail("unexpected work limit"); },
+  });
+  assert.deepEqual([...await search("😀aa")], [4, -1, 4, -1, -1]);
+  assert.deepEqual([...await search("😀aa", true)], [3, -1, 4, -1, -1]);
+});

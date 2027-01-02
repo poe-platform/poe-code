@@ -1254,12 +1254,14 @@ async function executeWcSlow(context: Parameters<CommandDefinition["execute"]>[0
             inWord = true;
           }
         };
-        const needsText = parsed.flags.has("w") || parsed.flags.has("m") || parsed.flags.has("L");
+        const needsWords = parsed.flags.has("w");
+        const hasL = parsed.flags.has("L");
+        const needsText = needsWords || parsed.flags.has("m") || hasL;
         const needsLines = parsed.flags.has("l");
         const utf8 = (needsText && !singleByte) ? wcUtf8(point => {
           if (point !== undefined) counts.m!++;
-          word(point !== undefined && wcSpace(point, posix), point !== undefined && point >= 32 && !(point >= 127 && point < 160));
-          if (parsed.flags.has("L") && point !== undefined) lineWidth(point);
+          if (needsWords) word(point !== undefined && wcSpace(point, posix), point !== undefined && point >= 32 && !(point >= 127 && point < 160));
+          if (hasL && point !== undefined) lineWidth(point);
         }) : undefined;
         try {
           if (shellValueText(name) !== "-" && !needsText && !needsLines) {
@@ -1287,7 +1289,6 @@ async function executeWcSlow(context: Parameters<CommandDefinition["execute"]>[0
               }
               continue;
             }
-            const hasL = parsed.flags.has("L");
             if (singleByte) {
               let l = counts.l!, w = counts.w!, maxL = counts.L!;
               for (let i = 0; i < chunk.length; i++) {

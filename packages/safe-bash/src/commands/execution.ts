@@ -528,6 +528,12 @@ export function evalSyncEnv(
   return undefined;
 }
 
+function trimTrailingSlashes(path: string): string {
+  let end = path.length;
+  while (end > 0 && path[end - 1] === "/") end--;
+  return path.slice(0, end);
+}
+
 const syncXargsDecoder = new TextDecoder("utf-8", { fatal: true });
 
 export function evalSyncXargs(
@@ -761,11 +767,11 @@ export function evalSyncXargs(
         if (args.length === 0 || args.some(arg => arg.startsWith("-"))) return undefined;
         return args.map(p => {
           if (!p) return ".";
-          const s = p.replace(/\/+$/, "");
+          const s = trimTrailingSlashes(p);
           if (!s) return "/";
           const sl = s.lastIndexOf("/");
           if (sl < 0) return ".";
-          const pref = s.slice(0, sl).replace(/\/+$/, "");
+          const pref = trimTrailingSlashes(s.slice(0, sl));
           return pref || "/";
         }).join("\n") + "\n";
       }
@@ -787,7 +793,7 @@ export function evalSyncXargs(
         if (!multi && ops.length === 2) suffix = ops.pop();
         return ops.map(p => {
           if (!p) return "";
-          const clean = p.replace(/\/+$/, "");
+          const clean = trimTrailingSlashes(p);
           if (!clean) return "/";
           const sl = clean.lastIndexOf("/");
           let base = sl < 0 ? clean : clean.slice(sl + 1);

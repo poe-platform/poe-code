@@ -25,3 +25,15 @@ test("wc -m counts split characters and newlines without requesting line totals"
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout.trim(), "3");
 });
+
+test("wc selects word, character and width counts across split UTF-8", async () => {
+  const input = Buffer.from("猫\té a\n");
+  for (const [flag, expected] of [["-w", "3"], ["-m", "6"], ["-L", "11"]] as const) {
+    const result = await run("wc", [flag], {
+      commands: streamCommands(),
+      stdin: (async function* () { for (const byte of input) yield Uint8Array.of(byte); })(),
+    });
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout.trim(), expected);
+  }
+});

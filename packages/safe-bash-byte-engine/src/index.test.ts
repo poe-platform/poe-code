@@ -23,3 +23,11 @@ test("Latin-1 decoding preserves all byte values across blocks and partial views
   }
   assert.deepEqual(bytes, original);
 });
+
+test("concatBytes respects view boundaries, truncation and padding", () => {
+ const part = Uint8Array.of(0, 1, 2, 3).subarray(1, 3);
+ const parts = [part, new Uint8Array(), part];
+ assert.deepEqual([...concatBytes(parts, 0)], []);
+ assert.deepEqual([...concatBytes(parts, 3)], [1, 2, 1]);
+ assert.deepEqual([...concatBytes(parts, 5)], [1, 2, 1, 2, 0]);
+});

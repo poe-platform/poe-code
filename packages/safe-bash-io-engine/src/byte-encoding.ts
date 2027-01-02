@@ -53,6 +53,10 @@ function hexDigit(code: number): number {
   return code >= 97 && code <= 102 ? code - 87 : -1;
 }
 
+function hexByte(value: string, offset: number): number {
+  return (hexDigit(value.charCodeAt(offset)) << 4) | hexDigit(value.charCodeAt(offset + 1));
+}
+
 export function encodeBytes(value: string | ArrayLike<number> | ArrayBufferLike, encodingOrOffset?: string | number, length?: number): Uint8Array {
   if (typeof value !== "string") {
     if (value instanceof ArrayBuffer || typeof SharedArrayBuffer !== "undefined" && value instanceof SharedArrayBuffer) {
@@ -70,9 +74,9 @@ export function encodeBytes(value: string | ArrayLike<number> | ArrayBufferLike,
   if (encoding === "hex") {
     const bytes: number[] = [];
     for (let i = 0; i + 1 < value.length; i += 2) {
-      const high = hexDigit(value.charCodeAt(i)), low = hexDigit(value.charCodeAt(i + 1));
-      if (high < 0 || low < 0) break;
-      bytes.push(high * 16 + low);
+      const byte = hexByte(value, i);
+      if (byte < 0) break;
+      bytes.push(byte);
     }
     return Uint8Array.from(bytes);
   }
@@ -133,7 +137,19 @@ export function compareByteArrays(left: Uint8Array, right: Uint8Array): number {
 
 export function indexOfBytes(bytes: Uint8Array, needle: Uint8Array | number, start = 0): number {
   if (typeof needle === "number") return bytes.indexOf(needle, start);
-  for (let i = Math.max(0, start); i <= bytes.length - needle.length; i++) { let matched = true; for (let j = 0; j < needle.length; j++) if (bytes[i + j] !== needle[j]) { matched = false; break; } if (matched) return i; }
+  const from = Math.max(0, start);
+  const last = bytes.length - needle.length;
+  if (!needle.length) return from <= last ? from : -1;
+  if (!Number.isInteger(from)) return -1;
+  for (let i = from; i <= last; i++) {
+    if (bytes[i] !== needle[0]) {
+      i = bytes.indexOf(needle[0]!, i + 1);
+      if (i < 0 || i > last) return -1;
+    }
+    let j = 1;
+    while (j < needle.length && bytes[i + j] === needle[j]) j++;
+    if (j === needle.length) return i;
+  }
   return -1;
 }
 
@@ -149,6 +165,16 @@ export function writeEncodedBytes(bytes: Uint8Array, text: string, offset = 0, l
     return count;
   }
   const target = bytes.subarray(offset, offset + length);
+  if (encoding === "hex") {
+    const limit = Math.min(target.length, text.length >>> 1);
+    let count = 0;
+    while (count < limit) {
+      const byte = hexByte(text, count * 2);
+      if (byte < 0) break;
+      target[count++] = byte;
+    }
+    return count;
+  }
   if (encoding === "utf8" || encoding === "utf-8") return encoder.encodeInto(text, target).written;
   if (["utf16le", "utf-16le", "ucs2", "ucs-2"].includes(encoding)) {
     const count = Math.min(text.length, Math.floor(target.length / 2));

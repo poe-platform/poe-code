@@ -247,3 +247,6 @@ Enable `--check-parameter-ranges=true` or SDK `checkParameterRanges: true` to
 report nonpositive primitive dimensions, invalid radii and singular scale
 values. These opt-in warnings leave the model unchanged, respect `--quiet`,
 and stop exports when combined with `--hardwarnings`.
+Warnings for negative `$fn` and `$fa`/`$fs` below `0.01` are always enabled on
+curved primitives, extrusions and imports. They also respect `--quiet` and
+`--hardwarnings`; scene quality is clamped while child scopes retain the input.

@@ -15,6 +15,33 @@ async function run(args: string[], source = "cube([2,3,4]);", options: OpenScadC
   return { ...result, fs, stdout: new Uint8Array(stdout.flatMap(x => [...x])), stderr: new TextDecoder().decode(new Uint8Array(stderr.flatMap(x => [...x]))) };
 }
 
+test.each([false, true])("reports tessellation warnings independently of range checks: %s", async checkParameterRanges => {
+  const result = await run(["model.scad", "-o", "out.csg"], "linear_extrude(2,$fn=-1){echo($fn);circle();}", { checkParameterRanges });
+  expect(result.exitCode).toBe(0);
+  expect(result.stderr.split("\n").filter(Boolean).map(line => line.split(" in file ")[0])).toEqual([
+    "WARNING: $fn negative - setting to 0", "ECHO: -1", "WARNING: $fn negative - setting to 0"
+  ]);
+  const output = new TextDecoder().decode(await readFuseFile(result.fs, "/out.csg"));
+  expect(output).toContain("$fn = 0");
+});
+
+test.each(["csg", "off", "png", "html"])("tessellation hardwarnings stop %s export", async format => {
+  const result = await run(["model.scad", "-o", "out." + format, "--hardwarnings"], "sphere($fn=-1);");
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain("WARNING: $fn negative - setting to 0");
+  await expect(readFuseFile(result.fs, "/out." + format)).rejects.toMatchObject({ code: "ENOENT" });
+});
+
+test("tessellation diagnostics respect quiet and output limits", async () => {
+  const source = "sphere($fn=-1);";
+  const quiet = await run(["model.scad", "-o", "out.csg", "--quiet"], source);
+  expect(quiet.exitCode).toBe(0);
+  expect(quiet.stderr).toBe("");
+  const limited = await run(["model.scad", "-o", "out.csg"], source, { limits: { maxOutputBytes: 16 } });
+  expect(limited.exitCode).toBe(1);
+  expect(limited.stderr).toContain("output byte limit");
+});
+
 test("exports roof solids, images, and standalone HTML", async () => {
   const result = await run(["model.scad", "-o", "roof.stl", "-o", "roof.png", "-o", "roof.html", "--imgsize=32,24"], 'roof()square(4);');
   expect(result.exitCode, result.stderr).toBe(0);

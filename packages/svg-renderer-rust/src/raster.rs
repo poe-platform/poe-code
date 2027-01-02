@@ -1452,7 +1452,8 @@ pub(crate) fn render_to(
     if !options.scale.is_finite() || options.scale <= 0.0 {
         return Err("SVG scale must be positive and finite");
     }
-    let root = xml::parse(svg)?;
+    let mut remaining = options.max_operations;
+    let root = xml::parse_with_budget(svg, &mut remaining)?;
     if root.name.rsplit(':').next() != Some("svg") {
         return Err("expected SVG root");
     }
@@ -1504,7 +1505,7 @@ pub(crate) fn render_to(
     }
     canvas.fonts = options.fonts;
     canvas.image_limit = options.max_pixels.min(32 * 1024 * 1024).saturating_mul(4);
-    canvas.work = options.max_operations;
+    canvas.work = remaining;
     fn collect<'a>(element: &'a Element, output: &mut HashMap<String, &'a Element>) {
         if let Some(id) = element.attribute("id") {
             output.insert(id.to_owned(), element);

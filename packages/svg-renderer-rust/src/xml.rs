@@ -275,6 +275,20 @@ pub fn parse(input: &str) -> Result<Element, &'static str> {
     if input.len() > 2 * 1024 * 1024 {
         return Err("SVG exceeds input budget");
     }
+    parse_with_budget(input, &mut (2 * 1024 * 1024))
+}
+
+/// Parse SVG against the caller's work allowance, including source scanning
+/// and allocation, while retaining XML depth, node and attribute limits.
+pub fn parse_with_budget(input: &str, remaining: &mut usize) -> Result<Element, &'static str> {
+    if input.len() > 64 * 1024 * 1024 {
+        return Err("SVG exceeds input budget");
+    }
+    if input.len() > *remaining {
+        *remaining = 0;
+        return Err("SVG operation limit exceeded");
+    }
+    *remaining -= input.len();
     let normalized;
     let input = if input.contains('\r') {
         normalized = input.replace("\r\n", "\n").replace('\r', "\n");

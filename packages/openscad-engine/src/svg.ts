@@ -78,7 +78,7 @@ export function* importSvg(asset: GeometryAsset, parameters: Readonly<Record<str
   }
   const regions: Region[]=[],active=new Set<XmlElement>();
   const selectedId=typeof parameters.id === "string" ? parameters.id : undefined,layer=typeof parameters.layer === "string" ? parameters.layer : undefined;
-  function* visit(node: XmlElement, parent: Transform, inherited: Record<string,string>, selected: boolean, referenced=false): Generator<void> {
+  function* visit(node: XmlElement, parent: Transform, inherited: Record<string,string>, idSelected: boolean, layerSelected: boolean, referenced=false): Generator<void> {
     if(budget.step())yield;
     if(active.has(node))throw new TypeError("Recursive SVG use reference");
     if(active.size>=512)throw new RangeError("SVG reference depth limit exceeded");
@@ -91,16 +91,17 @@ export function* importSvg(asset: GeometryAsset, parameters: Readonly<Record<str
       for(const declaration of (a.style??"").split(";")) {const colon=declaration.indexOf(":");if(colon>=0)style[declaration.slice(0,colon).trim()]=declaration.slice(colon+1).trim();}
       if(style.display==="none")return;
       const matrix=multiply(parent,transform(a.transform));
-      selected ||= selectedId!==undefined && a.id===selectedId || layer!==undefined && (a["inkscape:label"]===layer || a.id===layer);
+      idSelected ||= selectedId!==undefined && a.id===selectedId;
+      layerSelected ||= layer!==undefined && name==="g" && a["inkscape:groupmode"]==="layer" && a["inkscape:label"]===layer;
       if(name==="use") {
         const href=a.href??a["xlink:href"]??"";
         if(href && !href.startsWith("#"))throw new TypeError("SVG external use references are not supported");
         const reference=ids.get(href.slice(1));
-        if(reference)yield* visit(reference,multiply(matrix,[1,0,0,1,numeric(a.x),numeric(a.y)]),style,selected,true);
+        if(reference)yield* visit(reference,multiply(matrix,[1,0,0,1,numeric(a.x),numeric(a.y)]),style,idSelected,layerSelected,true);
         return;
       }
       let paths: SvgPath[]=[];
-      if(selected && style.visibility!=="hidden" && style.visibility!=="collapse") {
+      if(idSelected && layerSelected && style.visibility!=="hidden" && style.visibility!=="collapse") {
         if(name==="path") paths=yield* svgPath(a.d??"",quality,budget);
         else if(name==="polygon" || name==="polyline") {
           const input=new SvgNumbers(a.points??""),points: Vec2[]=[];
@@ -149,10 +150,10 @@ export function* importSvg(asset: GeometryAsset, parameters: Readonly<Record<str
           if(contours.length)regions.push(yield* booleanRegion("union",{dimension:2,contours},{dimension:2,contours:[]},budget));
         }
       }
-      for(const child of node.children)yield* visit(child,matrix,style,selected);
+      for(const child of node.children)yield* visit(child,matrix,style,idSelected,layerSelected);
     } finally {active.delete(node);}
   }
-  yield* visit(root,page,{},selectedId===undefined && layer===undefined);
+  yield* visit(root,page,{},selectedId===undefined,layer===undefined);
   const result=yield* unionRegions(regions,budget);
   if(parameters.center===true && result.contours.length) {
     const min: Vec2=[Infinity,Infinity],max: Vec2=[-Infinity,-Infinity];

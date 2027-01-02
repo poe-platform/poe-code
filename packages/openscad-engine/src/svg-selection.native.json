@@ -1,0 +1,133 @@
+{
+  "reference": "OpenSCAD 2026.11-RC1 Manifold, OFF exports recorded 2027-01-02",
+  "cases": [
+    {
+      "name": "rect id",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:inkscape=\"http://www.inkscape.org/namespaces/inkscape\" width=\"20mm\" height=\"10mm\" viewBox=\"0 0 20 10\"><rect id=\"chosen\" width=\"2\" height=\"3\"/></svg>",
+      "source": "linear_extrude(1)import(\"shape.svg\",layer=\"chosen\");",
+      "reference": {
+        "empty": true
+      }
+    },
+    {
+      "name": "group id",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:inkscape=\"http://www.inkscape.org/namespaces/inkscape\" width=\"20mm\" height=\"10mm\" viewBox=\"0 0 20 10\"><g id=\"chosen\"><rect width=\"2\" height=\"3\"/></g></svg>",
+      "source": "linear_extrude(1)import(\"shape.svg\",layer=\"chosen\");",
+      "reference": {
+        "empty": true
+      }
+    },
+    {
+      "name": "group label",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:inkscape=\"http://www.inkscape.org/namespaces/inkscape\" width=\"20mm\" height=\"10mm\" viewBox=\"0 0 20 10\"><g inkscape:label=\"chosen\"><rect width=\"2\" height=\"3\"/></g></svg>",
+      "source": "linear_extrude(1)import(\"shape.svg\",layer=\"chosen\");",
+      "reference": {
+        "empty": true
+      }
+    },
+    {
+      "name": "group layer id",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:inkscape=\"http://www.inkscape.org/namespaces/inkscape\" width=\"20mm\" height=\"10mm\" viewBox=\"0 0 20 10\"><g inkscape:groupmode=\"layer\" id=\"chosen\"><rect width=\"2\" height=\"3\"/></g></svg>",
+      "source": "linear_extrude(1)import(\"shape.svg\",layer=\"chosen\");",
+      "reference": {
+        "empty": true
+      }
+    },
+    {
+      "name": "rect label",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:inkscape=\"http://www.inkscape.org/namespaces/inkscape\" width=\"20mm\" height=\"10mm\" viewBox=\"0 0 20 10\"><rect inkscape:label=\"chosen\" width=\"2\" height=\"3\"/></svg>",
+      "source": "linear_extrude(1)import(\"shape.svg\",layer=\"chosen\");",
+      "reference": {
+        "empty": true
+      }
+    },
+    {
+      "name": "matching selectors",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:inkscape=\"http://www.inkscape.org/namespaces/inkscape\" width=\"20mm\" height=\"10mm\" viewBox=\"0 0 20 10\"><g inkscape:groupmode=\"layer\" inkscape:label=\"chosen\"><rect id=\"target\" width=\"2\" height=\"3\"/><rect x=\"5\" width=\"3\" height=\"4\"/></g></svg>",
+      "source": "linear_extrude(1)import(\"shape.svg\",id=\"target\",layer=\"chosen\");",
+      "reference": {
+        "dimension": 3,
+        "empty": false,
+        "volume": 6,
+        "area": 22,
+        "bounds": {
+          "min": [
+            0,
+            7,
+            0
+          ],
+          "max": [
+            2,
+            10,
+            1
+          ]
+        },
+        "vertices": 8,
+        "faces": 12,
+        "unbalancedEdges": 0,
+        "fanArea": 22,
+        "areaMethod": "rendered face triangulation"
+      }
+    },
+    {
+      "name": "disjoint selectors",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:inkscape=\"http://www.inkscape.org/namespaces/inkscape\" width=\"20mm\" height=\"10mm\" viewBox=\"0 0 20 10\"><g inkscape:groupmode=\"layer\" inkscape:label=\"chosen\"><rect width=\"2\" height=\"3\"/></g><rect id=\"target\" x=\"5\" width=\"3\" height=\"4\"/></svg>",
+      "source": "linear_extrude(1)import(\"shape.svg\",id=\"target\",layer=\"chosen\");",
+      "reference": {
+        "empty": true
+      }
+    },
+    {
+      "name": "missing layer with id",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:inkscape=\"http://www.inkscape.org/namespaces/inkscape\" width=\"20mm\" height=\"10mm\" viewBox=\"0 0 20 10\"><rect id=\"target\" x=\"5\" width=\"3\" height=\"4\"/></svg>",
+      "source": "linear_extrude(1)import(\"shape.svg\",id=\"target\",layer=\"missing\");",
+      "reference": {
+        "empty": true
+      }
+    },
+    {
+      "name": "id inside nested layer",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:inkscape=\"http://www.inkscape.org/namespaces/inkscape\" width=\"20mm\" height=\"10mm\" viewBox=\"0 0 20 10\"><g inkscape:groupmode=\"layer\" inkscape:label=\"parent\"><g inkscape:groupmode=\"layer\" inkscape:label=\"child\"><rect id=\"target\" width=\"2\" height=\"3\"/></g></g></svg>",
+      "source": "linear_extrude(1)import(\"shape.svg\",id=\"target\",layer=\"parent\");",
+      "reference": {
+        "dimension": 3,
+        "empty": false,
+        "volume": 6,
+        "area": 22,
+        "bounds": {
+          "min": [
+            0,
+            7,
+            0
+          ],
+          "max": [
+            2,
+            10,
+            1
+          ]
+        },
+        "vertices": 8,
+        "faces": 12,
+        "unbalancedEdges": 0,
+        "fanArea": 22,
+        "areaMethod": "rendered face triangulation"
+      }
+    },
+    {
+      "name": "empty layer",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:inkscape=\"http://www.inkscape.org/namespaces/inkscape\" width=\"20mm\" height=\"10mm\" viewBox=\"0 0 20 10\"><rect width=\"2\" height=\"3\"/></svg>",
+      "source": "linear_extrude(1)import(\"shape.svg\",layer=\"\");",
+      "reference": {
+        "empty": true
+      }
+    },
+    {
+      "name": "empty id",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:inkscape=\"http://www.inkscape.org/namespaces/inkscape\" width=\"20mm\" height=\"10mm\" viewBox=\"0 0 20 10\"><rect width=\"2\" height=\"3\"/></svg>",
+      "source": "linear_extrude(1)import(\"shape.svg\",id=\"\");",
+      "reference": {
+        "empty": true
+      }
+    }
+  ]
+}

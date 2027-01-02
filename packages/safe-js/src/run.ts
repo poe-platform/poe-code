@@ -757,12 +757,15 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
               pendingAwaits: sourceGraph === undefined ? [createPendingAwaitSnapshot(point)] : undefined, sourceHash});
             publishCheckpoint(capture, executionFrame);
           };
-          if (sourceType === "module") sourceGraph = new SourceModuleGraph({
-            scope: callerScope, modules: moduleEnvironment!, resolver: options.sourceResolver ?? (() => undefined),
-            jobs, budget, compilation, signal: options.signal, serializePreparation: true,
-            shouldCheckpoint: () => activeSnapshotScheduler.checkpointDue,
-            onYield: onRestoredYield, onCheckpointReady: () => requestCapture?.()
-          });
+          if (sourceType === "module") {
+            sourceGraph = new SourceModuleGraph({
+              scope: callerScope, modules: moduleEnvironment!, resolver: options.sourceResolver ?? (() => undefined),
+              jobs, budget, compilation, signal: options.signal, serializePreparation: true,
+              shouldCheckpoint: () => activeSnapshotScheduler.checkpointDue,
+              onYield: onRestoredYield, onCheckpointReady: () => requestCapture?.()
+            });
+            captureExecutionSnapshot = fallbackFailureSnapshot;
+          }
           if (durable && restoredSnapshot !== undefined) {
             hostCalls.resumeExecution();
             if (legacyInputs === undefined) for (const id of hostCalls.inputPromiseOrder()) prepareInputPromise(undefined, id);

@@ -21,6 +21,64 @@ pub fn render_request(request: &[u8]) -> Result<Vec<u8>, String> {
     View::default().render_request(request)
 }
 
+// Keep only the depth consumed by the default browser tooltip formatter. In
+// particular, an item-valued tooltip must not export its mark/scene graph.
+fn presentation_value(value: &R, depth: u8, budget: &mut Budget) -> Result<R, String> {
+    budget.charge(1)?;
+    match value {
+        R::Array(values) if depth < 2 => {
+            let values = values.borrow();
+            budget.items(values.values.len())?;
+            budget.charge(values.values.len())?;
+            Ok(R::array(
+                values
+                    .values
+                    .iter()
+                    .enumerate()
+                    .map(|(index, value)| {
+                        if values.holes.contains(&index) {
+                            Ok(R::Undefined)
+                        } else {
+                            presentation_value(value, 2, budget)
+                        }
+                    })
+                    .collect::<Result<_, _>>()?,
+            ))
+        }
+        R::Array(_) => Ok(R::string("[…]")),
+        R::Object(_) | R::Color(_) | R::Regex(_) | R::Accessor(_) | R::Set(_) if depth > 0 => {
+            Ok(R::string("{…}"))
+        }
+        R::Object(values) => {
+            let values = values.borrow();
+            budget.items(values.len())?;
+            budget.charge(values.len())?;
+            let values = values
+                .iter()
+                .map(|(key, value)| {
+                    budget.charge(key.len())?;
+                    Ok((key.clone(), presentation_value(value, 1, budget)?))
+                })
+                .collect::<Result<_, String>>()?;
+            Ok(R::Object(std::rc::Rc::new(std::cell::RefCell::new(values))))
+        }
+        R::Color(_) | R::Regex(_) | R::Accessor(_) | R::Set(_) => {
+            let values = value
+                .enumerable_fields(budget)?
+                .into_iter()
+                .map(|(key, value)| Ok((key, presentation_value(&value, 1, budget)?)))
+                .collect::<Result<_, String>>()?;
+            Ok(R::Object(std::rc::Rc::new(std::cell::RefCell::new(values))))
+        }
+        R::String(value) => {
+            budget.charge(value.len())?;
+            budget.items(value.len())?;
+            Ok(R::String(value.clone()))
+        }
+        _ => Ok(value.clone()),
+    }
+}
+
 fn sync_graph(
     context: &RenderContext,
     input_ids: &[u64],
@@ -293,6 +351,42 @@ impl View {
                     "remainingOperations",
                     Value::Number(budget.remaining as f64),
                 )?;
+                let output = mcp_protocol_rust::json::stringify(&response).into_bytes();
+                if output.len() > max_output {
+                    return Err("Vega output byte limit exceeded".into());
+                }
+                return Ok(output);
+            }
+            if text(action) == "presentation" {
+                let id = request.get("item").map(text).unwrap_or_default();
+                budget.charge(id.len())?;
+                let item = self
+                    .context
+                    .as_ref()
+                    .and_then(|context| context.scene.borrow().get(&id).cloned());
+                let mut values = vec![R::Undefined, R::Undefined];
+                if let Some(R::Object(fields)) = item {
+                    let fields = fields.borrow();
+                    budget.charge(fields.len())?;
+                    for (key, value) in fields.iter() {
+                        let index = if key.iter().copied().eq("tooltip".encode_utf16()) {
+                            0
+                        } else if key.iter().copied().eq("cursor".encode_utf16()) {
+                            1
+                        } else {
+                            continue;
+                        };
+                        values[index] = presentation_value(value, 0, &mut budget)?;
+                    }
+                }
+                let graph = crate::expression::transport::encode(&R::array(values), &mut budget)?;
+                let response = crate::value::object([
+                    ("graph".into(), graph),
+                    (
+                        "remainingOperations".into(),
+                        Value::Number(budget.remaining as f64),
+                    ),
+                ]);
                 let output = mcp_protocol_rust::json::stringify(&response).into_bytes();
                 if output.len() > max_output {
                     return Err("Vega output byte limit exceeded".into());
@@ -1944,5 +2038,140 @@ mod image_receipt_tests {
                 "{svg}"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod presentation_tests {
+    use super::*;
+    use crate::{
+        expression::transport::GraphTracker,
+        value::{object, string},
+    };
+
+    fn json(bytes: &[u8]) -> Value {
+        mcp_protocol_rust::json::parse(bytes, Default::default()).unwrap()
+    }
+    fn read(view: &mut View) -> R {
+        let bytes = view
+            .render_request(br#"{"action":"presentation","item":"$/0:0"}"#)
+            .unwrap();
+        let response = json(&bytes);
+        assert!(number(response.get("remainingOperations").unwrap()) < 10_000_000.);
+        GraphTracker::default()
+            .decode(
+                response.get("graph").unwrap(),
+                &mut Budget::new(100_000, 1000),
+            )
+            .unwrap()
+    }
+    #[test]
+    fn presentation_reads_current_item_before_pulse_and_after_encoder_failure() {
+        let fixture = json(include_bytes!("../test/tooltip-reference.json"));
+        let request = object([
+            ("spec".into(), fixture.get("timing").unwrap().clone()),
+            (
+                "options".into(),
+                object([
+                    ("format".into(), string("svg")),
+                    ("interactive".into(), Value::Bool(true)),
+                ]),
+            ),
+        ]);
+        let mut view = View::default();
+        view.render_request(mcp_protocol_rust::json::stringify(&request).as_bytes())
+            .unwrap();
+        assert_eq!(read(&mut view).get("0").unwrap().text(), "tip-0");
+        assert_eq!(read(&mut view).get("1").unwrap().text(), "pointer");
+        let event = br#"{"options":{"format":"svg","interactive":true,"event":{"type":"pointermove","inView":true,"item":{"id":"$/0:0","scope":"$"}}}}"#;
+        view.render_request(event).unwrap();
+        assert_eq!(read(&mut view).get("0").unwrap().text(), "tip-1");
+        view.render_request(br#"{"options":{"format":"svg","interactive":true}}"#)
+            .unwrap();
+        assert_eq!(read(&mut view).get("0").unwrap().text(), "tip-1");
+        assert!(
+            view.render_request(
+                br#"{"options":{"format":"svg","interactive":true,"signals":{"fail":true}}}"#
+            )
+            .is_err()
+        );
+        for expected in ["tip-2", "tip-3"] {
+            assert!(view.render_request(event).is_err());
+            let accepted = view.input_accepted;
+            let ids = view.input_ids.clone();
+            assert_eq!(read(&mut view).get("0").unwrap().text(), expected);
+            assert_eq!(view.input_accepted, accepted);
+            assert_eq!(view.input_ids, ids);
+        }
+    }
+    #[test]
+    fn presentation_is_shallow_ordered_typed_and_bounded() {
+        let mut view = View::default();
+        view.render_request(br#"{"spec":{"marks":[{"type":"rect","encode":{"update":{"width":{"value":20},"height":{"value":10}}}}]},"options":{"format":"svg","interactive":true}}"#).unwrap();
+        let mut item = view
+            .context
+            .as_ref()
+            .unwrap()
+            .scene
+            .borrow()
+            .get("$/0:0")
+            .unwrap()
+            .clone();
+        let date = R::Date(std::rc::Rc::new(std::cell::Cell::new(1577934245000.)));
+        let tooltip = R::object([
+            ("z".into(), date),
+            (
+                "a".into(),
+                R::array(vec![R::Null, R::array(vec![R::Number(2.)]), item.clone()]),
+            ),
+            ("tail".into(), item.clone()),
+        ]);
+        item.set_field("tooltip", tooltip, &mut Budget::new(1000, 100))
+            .unwrap();
+        let result = read(&mut view).get("0").unwrap();
+        let fields = result
+            .enumerable_fields(&mut Budget::new(1000, 100))
+            .unwrap();
+        assert_eq!(
+            fields
+                .iter()
+                .map(|(key, _)| String::from_utf16_lossy(key))
+                .collect::<Vec<_>>(),
+            ["z", "a", "tail"]
+        );
+        assert!(matches!(result.get("z"), Some(R::Date(v)) if v.get() == 1577934245000.));
+        assert!(matches!(result.field("a.0"), R::Null));
+        assert_eq!(result.field("a.1").text(), "[…]");
+        assert_eq!(result.field("a.2").text(), "{…}");
+        assert_eq!(result.field("tail").text(), "{…}");
+        // Cyclic item/mark graphs remain private; only selected display fields cross.
+        for (limit, value, error) in [
+            ("maxOperations", 1, "operation"),
+            ("maxItems", 1, "item"),
+            ("maxOutputBytes", 1, "output byte"),
+        ] {
+            let request = format!(
+                r#"{{"action":"presentation","item":"$/0:0","options":{{"limits":{{"{limit}":{value}}}}}}}"#
+            );
+            assert!(
+                view.render_request(request.as_bytes())
+                    .unwrap_err()
+                    .contains(error)
+            );
+        }
+        let missing = json(
+            &view
+                .render_request(br#"{"action":"presentation","item":"missing"}"#)
+                .unwrap(),
+        );
+        let missing = GraphTracker::default()
+            .decode(missing.get("graph").unwrap(), &mut Budget::new(1000, 100))
+            .unwrap();
+        assert!(matches!(missing.get("0"), Some(R::Undefined)));
+        assert!(matches!(missing.get("1"), Some(R::Undefined)));
+        assert_eq!(
+            read(&mut view).get("0").unwrap().field("tail").text(),
+            "{…}"
+        );
     }
 }

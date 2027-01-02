@@ -2732,7 +2732,6 @@ impl Renderer<'_> {
             ("strokeMiterLimit", "stroke-miterlimit"),
             ("strokeDashOffset", "stroke-dashoffset"),
             ("opacity", "opacity"),
-            ("cursor", "cursor"),
         ] {
             if let Some(value) = p.get(key) {
                 let value = if *value == Value::Null && matches!(key, "fill" | "stroke") {
@@ -3001,23 +3000,7 @@ impl Renderer<'_> {
         }
         self.paint(p)?;
         self.item_aria(kind, p)?;
-        if let Some(tooltip) = p.get("tooltip") {
-            self.push(&format!(
-                "><title>{}</title></{}>",
-                escape(&text(tooltip))?,
-                if kind == "rect" && !custom_corners {
-                    "rect"
-                } else if kind == "rule" {
-                    "line"
-                } else if kind == "image" {
-                    "image"
-                } else {
-                    "path"
-                }
-            ))
-        } else {
-            self.push("/>")
-        }
+        self.push("/>")
     }
 
     fn text(&mut self, p: &Properties) -> Result<(), String> {
@@ -14841,6 +14824,16 @@ mod tests {
                     crate::prepare::prepare(source, &Value::Null, &BTreeMap::new(), &mut budget)
                         .unwrap();
                 let output = render(source, &mut context, &mut budget).unwrap();
+                assert!(
+                    !output.contains("<title>"),
+                    "{:?} serialized tooltip",
+                    case.get("id")
+                );
+                assert!(
+                    !output.contains(" cursor=\""),
+                    "{:?} serialized cursor",
+                    case.get("id")
+                );
                 let root = svg_renderer_rust::xml::parse(&output).unwrap();
                 let container = tracked(&root).unwrap();
                 assert_eq!(

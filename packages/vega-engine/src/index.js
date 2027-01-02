@@ -368,6 +368,14 @@ export async function renderVega(spec,options={}) {
     runtime.lastInputGraph=undefined;
     runtime.needsRecovery=false;
   }
+  if(runtime.present&&options.event?.inView&&["pointermove","mouseout"].includes(options.event.type)){
+    const {status,bytes}=execute(runtime,{action:"presentation",item:options.event.item?.id,options:{limits}},limits);
+    if(status!==0)throw new Error(decoder.decode(bytes));
+    const result=JSON.parse(decoder.decode(bytes));
+    const fields=decodeGraph(result.graph,undefined,limits);
+    limits.maxOperations=result.remainingOperations;
+    runtime.present(options.event,fields);
+  }
   transport.invoke=(value,args)=>{
     if(!runtime.instance)throw new Error("Vega accessor requires an initialized runtime");
     const submitted=[];
@@ -609,7 +617,23 @@ async function interactive(spec,options,files,restoreState){
   const chart=document.getElementById("chart"),controls=document.getElementById("controls"),error=document.getElementById("error");
   const controller=new AbortController(),imageSeeds=Object.create(null);
   for(const key of Object.keys(files))if(key.startsWith("\0image:")){imageSeeds[key]=files[key];delete files[key];}
-  const view=createVegaView(spec,{...options,state:restoreState?options.state:undefined,runtime:{files:imageSeeds,embeddedFiles:files,container:chart},signal:controller.signal,readFile:async path=>{
+  let itemCursor=null;
+  const updateCursor=()=>{
+    const value=view.signal("cursor"),user=typeof value==="string"?value:value?.user??"default";
+    const fallback=value&&typeof value==="object"?value.item:itemCursor;
+    const cursor=user&&user!=="default"?user:fallback||user;
+    if(cursor==null)chart.style.removeProperty("cursor");else chart.style.cursor=cursor;
+  };
+  const view=createVegaView(spec,{...options,state:restoreState?options.state:undefined,runtime:{files:imageSeeds,embeddedFiles:files,container:chart,present(event,[tooltip,cursor]){
+    if(!event.inView)return;
+    if(event.type==="pointermove"){itemCursor=cursor||null;updateCursor();}
+    if(!["pointermove","mouseout"].includes(event.type)||tooltip==null)return;
+    const value=event.type==="pointermove"&&tooltip||null;
+    const scalar=value=>Array.isArray(value)?"[…]":value!==null&&typeof value==="object"&&!(value instanceof Date)?"{…}":value;
+    const array=value=>"["+value.map(scalar).join(", ")+"]";
+    const title=value==null?"":Array.isArray(value)?array(value):typeof value==="object"&&!(value instanceof Date)?Object.keys(value).map(key=>key+": "+(Array.isArray(value[key])?array(value[key]):scalar(value[key]))).join("\n"):String(value);
+    chart.setAttribute("title",title);
+  }},signal:controller.signal,readFile:async path=>{
     const base=options.baseURL??"/";
     const name=Object.keys(files).find(name=>{
       if(name.startsWith("\0data:")||name.startsWith("\0image:"))return false;
@@ -663,6 +687,7 @@ async function interactive(spec,options,files,restoreState){
       }
       return {listeners:state.listeners,timers:state.timers,containerResize:state.containerResize};
     }catch(reason){forcePaused=true;if(current===revision)error.textContent=String(reason);}
+    finally{if(current===revision)updateCursor();}
   };
   const initial=await refresh()??options.state;
   let observer;
@@ -688,7 +713,7 @@ async function interactive(spec,options,files,restoreState){
   }
   window.addEventListener("pagehide",()=>{disposed=true;observer?.disconnect();controller.abort();cancelAnimationFrame(forceFrame);for(const timer of timers)clearInterval(timer);for(const {timer} of debounceTimers.values())clearTimeout(timer);},{once:true});
   scheduleForce();
-  const listeners=initial?.listeners??{};
+  const listeners={pointermove:false,mouseout:false,...initial?.listeners};
   for(const [type,consume] of Object.entries(listeners)) {
     const receive=event=>{
       const target=event.target instanceof Element?event.target:null;

@@ -166,6 +166,21 @@ export function* layoutText(parameters: TextParameters, font: OpenTypeFont, step
     for (let i = clusters.length - 1; i >= 0; i--) for (const character of clusters[i]!) { if (step()) yield; characters.push(character); }
   }
   characters = yield* normalizeText(characters.join(""), font, step, allocate);
+  if (script === 0x6b6e6461) {
+    // Kannada vowel components occupy separate positions around subscripts.
+    const split: string[] = [];
+    allocate(characters.length);
+    for (const character of characters) {
+      if (step()) yield;
+      const pieces = character === "\u0cc0" ? ["\u0cbf", "\u0cd5"]
+        : character === "\u0cc7" ? ["\u0cc6", "\u0cd5"]
+        : character === "\u0cc8" ? ["\u0cc6", "\u0cd6"]
+        : character === "\u0cca" ? ["\u0cc6", "\u0cc2"]
+        : character === "\u0ccb" ? ["\u0cc6", "\u0cc2", "\u0cd5"] : [character];
+      allocate(pieces.length - 1); split.push(...pieces);
+    }
+    characters = split;
+  }
   if (script === 0x74656c75) {
     // Telugu AI combines an above-base vowel with its length mark.
     const split: string[] = [];

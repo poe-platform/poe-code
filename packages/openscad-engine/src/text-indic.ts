@@ -10,13 +10,15 @@ export const indicBlocks: Readonly<Record<number, number>> = {
   0x67757275: 0xa00, // Gurmukhi
   0x67756a72: 0xa80, // Gujarati
   0x74616d6c: 0xb80, // Tamil
-  0x74656c75: 0xc00 // Telugu
+  0x74656c75: 0xc00, // Telugu
+  0x6b6e6461: 0xc80 // Kannada
 };
 
-// Shaping follows the OpenType dev2, bng2, gur2, gjr2, tml2 and tel2 models.
+// Shaping follows the OpenType dev2, bng2, gur2, gjr2, tml2, tel2 and knd2 models.
 // https://learn.microsoft.com/en-us/typography/script-development/devanagari
 // https://learn.microsoft.com/en-us/typography/script-development/bengali
 // https://learn.microsoft.com/en-us/typography/script-development/telugu
+// https://learn.microsoft.com/en-us/typography/script-development/kannada
 function category(code: number): string {
   let lower = 0, upper = categories.length;
   while (lower < upper) {
@@ -44,7 +46,7 @@ export function* shapeIndic(glyphs: GlyphPosition[], substitution: GlyphSubstitu
   const block = indicBlocks[script]!;
   const halantCode = block + 0x4d;
   const ra = (code: number | undefined): boolean => script !== 0x67757275 && script !== 0x74616d6c && (code === block + 0x30 || script === 0x62656e67 && code === 0x9f0);
-  const prebase = (code: number): boolean => script === 0x74656c75 ? false : script === 0x74616d6c ? code >= 0xbc6 && code <= 0xbc8
+  const prebase = (code: number): boolean => script === 0x74656c75 || script === 0x6b6e6461 ? false : script === 0x74616d6c ? code >= 0xbc6 && code <= 0xbc8
     : code === block + 0x3f || script === 0x62656e67 && (code === 0x9c7 || code === 0x9c8);
   allocate(glyphs.length);
   const source = glyphs.slice(); glyphs.length = 0;
@@ -87,6 +89,12 @@ export function* shapeIndic(glyphs: GlyphPosition[], substitution: GlyphSubstitu
     if (brokenPrefix || !baseCharacter(first) && initialCategory && initialCategory !== "Number" && initialCategory !== "Avagraha" && initialCategory !== "Modifying_Letter") {
       const id = glyphId(0x25cc);
       if (id) { allocate(10); syllable.unshift({ id, x: 0, y: 0, advanceX: 0, advanceY: 0, indic: { code: 0x25cc } }); }
+    }
+    // Kannada Ra+halant+ZWJ suppresses reph while keeping the following
+    // halant+consonant available for a subscript form.
+    if (script === 0x6b6e6461 && syllable[0]?.indic?.code === 0xcb0
+      && syllable[1]?.indic?.code === halantCode && syllable[2]?.joinControl === 0x200d) {
+      [syllable[1], syllable[2]] = [syllable[2]!, syllable[1]!];
     }
     if (substitution) yield* substitution.apply(syllable, vertical, step, allocate, script, language, [0x63636d70, 0x6c6f636c]);
     let base = -1, seenBelow = false;
@@ -137,6 +145,7 @@ export function* shapeIndic(glyphs: GlyphPosition[], substitution: GlyphSubstitu
       const code = glyph.indic!.code;
       (prebase(code) ? matras : script === 0x74616d6c && code === 0xbc0
         || script === 0x74656c75 && category(code) === "Vowel_Dependent" && code !== 0xc43 && code !== 0xc44
+        || script === 0x6b6e6461 && category(code) === "Vowel_Dependent" && ![0xcc3, 0xcc4, 0xcd5, 0xcd6].includes(code)
         ? above : rest).push(glyph);
     }
     // Tamil places successive left vowels nearest the start and above vowels
@@ -148,8 +157,9 @@ export function* shapeIndic(glyphs: GlyphPosition[], substitution: GlyphSubstitu
     for (let i = 0; i <= rest.length; i++) {
       if (step()) yield;
       if (i === prefix) for (const glyph of matras) { if (step()) yield; syllable.push(glyph); }
-      // Telugu vowels precede subscript consonants; vocalic R and RR follow them.
-      if (!placedAbove && (script === 0x74656c75 ? i > 0 && rest[i - 1]!.indic!.base
+      // These Telugu and Kannada vowels belong immediately after the base,
+      // before subscript consonants and the remaining vowel components.
+      if (!placedAbove && (script === 0x74656c75 || script === 0x6b6e6461 ? i > 0 && rest[i - 1]!.indic!.base
         : i === rest.length || category(rest[i]!.indic!.code) === "Vowel_Dependent"
         || i === rest.length - 1 && rest[i]!.indic!.code === halantCode)) {
         for (const glyph of above) { if (step()) yield; syllable.push(glyph); }

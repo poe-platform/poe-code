@@ -64,7 +64,16 @@ pub fn text(value: &Value) -> String {
             }
             result
         }
-        Value::Number(value) => value.to_string(),
+        Value::Number(value) => {
+            let result = value.to_string();
+            if let Some(dot) = result.find('.') {
+                // Keep shortest precision, but round decimal ties to even like JavaScript.
+                let precision = result.len() - dot - 1;
+                format!("{value:.precision$}")
+            } else {
+                result
+            }
+        }
         Value::String(value) => String::from_utf16_lossy(value),
         Value::Array(values) => values
             .iter()

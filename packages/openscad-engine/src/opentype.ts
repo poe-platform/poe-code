@@ -229,11 +229,11 @@ export class OpenTypeFont {
     return this.view.getUint16(this.table("hmtx", 4) + Math.min(glyph, this.metricsCount - 1) * 4);
   }
 
-  private *advanceVariation(glyph: number, step: () => boolean): Generator<void, number> {
-    const table = this.tables.get("HVAR");
+  private *advanceVariation(name: "HVAR" | "VVAR", glyph: number, step: () => boolean): Generator<void, number> {
+    const table = this.tables.get(name);
     if (!table || !this.instance) return 0;
     const v = new DataView(this.bytes.buffer, this.bytes.byteOffset + table.offset, table.length);
-    if (table.length < 20 || v.getUint32(0) !== 0x10000) throw new TypeError("invalid font advance variations");
+    if (table.length < (name === "HVAR" ? 20 : 24) || v.getUint32(0) !== 0x10000) throw new TypeError("invalid font advance variations");
     const store = v.getUint32(4), map = v.getUint32(8);
     let outer = 0, inner = glyph;
     if (map) {
@@ -307,9 +307,12 @@ export class OpenTypeFont {
     const [minX, , , maxY] = bounds ?? [0, 0, 0, 0];
     if (this.verticalMetricsCount && glyph < this.glyphCount) {
       const base = this.table("vmtx", 0), count = this.verticalMetricsCount;
-      const advance = this.view.getUint16(base + Math.min(glyph, count - 1) * 4);
+      const advance = this.view.getUint16(base + Math.min(glyph, count - 1) * 4) + (yield* this.advanceVariation("VVAR", glyph, step));
       const bearing = this.view.getInt16(base + (glyph < count ? glyph * 4 + 2 : count * 4 + (glyph - count) * 2));
-      return { advance: metric(advance), originX: metric(this.advance(glyph) / 2), originY: metric(maxY + bearing) };
+      const horizontalAdvance = this.advance(glyph) + (yield* this.advanceVariation("HVAR", glyph, step));
+      // FT positions vertical glyphs using half the scaled horizontal advance;
+      // bearings are scaled separately before their sum forms the origin.
+      return { advance: metric(advance), originX: Math.trunc(metric(horizontalAdvance) / 2), originY: metric(maxY) + metric(bearing) };
     }
     const delta = yield* this.metricVariations(step);
     return { advance: metric(this.verticalAdvance + delta.ascent - delta.descent), originX: metric(minX), originY: metric(maxY) };
@@ -347,7 +350,7 @@ export class OpenTypeFont {
     for (const glyph of glyphs) {
       if (step()) yield;
       glyph.advance = this.instance && !this.cff ? glyphAdvance(this.bytes, glyph.id, step, this.instance) / scale
-        : Math.round((this.advance(glyph.id) + (yield* this.advanceVariation(glyph.id, step))) * scale) / scale;
+        : Math.round((this.advance(glyph.id) + (yield* this.advanceVariation("HVAR", glyph.id, step))) * scale) / scale;
       // Unicode mark classes are a fallback only when GDEF supplies none.
       glyph.mark = !!(layout?.isMark(glyph.id) || !glyphClasses && glyph.mark) && !glyph.indic?.spacing;
       if (glyph.mark && !vertical) glyph.advanceX -= glyph.advance;

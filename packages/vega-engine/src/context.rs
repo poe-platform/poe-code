@@ -280,6 +280,16 @@ impl RenderContext {
         let first = args.first().unwrap_or(&R::Undefined);
         let second = args.get(1).unwrap_or(&R::Undefined);
         match name {
+            "invert" if !matches!(second, R::Array(_)) => {
+                first.coercion_work(budget)?;
+                let name = first.text();
+                if !self.projections.contains_key(&name)
+                    && let Some(scale) = self.scales.get(&name)
+                {
+                    second.coercion_work(budget)?;
+                    return Ok(Some(R::Number(scale.invert(second.number(), budget)?)));
+                }
+            }
             "scale" => {
                 let name = first.text();
                 if let Some(projection) = self.projections.get(&name) {
@@ -716,6 +726,105 @@ mod tests {
     fn parse(source: &str) -> Value {
         mcp_protocol_rust::json::parse(source.as_bytes(), Default::default()).unwrap()
     }
+    #[test]
+    fn scalar_inverse_coercion_matches_recorded_runtime_values() {
+        let fixture = parse(include_str!("../test/inverse-scalar-reference.json"));
+        let Value::Array(cases) = fixture.get("cases").unwrap() else {
+            panic!()
+        };
+        let Value::Array(inputs) = fixture.get("inputs").unwrap() else {
+            panic!()
+        };
+        let mut failures = Vec::new();
+        for case in cases {
+            let mut context = RenderContext::default();
+            context.scales.insert(
+                "s".into(),
+                crate::scale::Scale::new(case.get("scale").unwrap()).unwrap(),
+            );
+            let Value::Array(expected) = case.get("expected").unwrap() else {
+                panic!()
+            };
+            for (input, expected) in inputs.iter().zip(expected) {
+                let source = format!("invert('s',{})", text(input));
+                let actual = context
+                    .evaluate(&source, &R::Undefined, &mut Budget::new(100_000, 1000))
+                    .unwrap();
+                let expected = number(expected);
+                let value = actual.number();
+                if !matches!(actual, R::Number(_))
+                    || !(value == expected
+                        || value.is_nan() && expected.is_nan()
+                        || value.is_finite()
+                            && expected.is_finite()
+                            && (value - expected).abs() <= 1e-10 * expected.abs().max(1.))
+                {
+                    failures.push(format!(
+                        "{} / {source}: {actual:?} != {expected}",
+                        text(case.get("name").unwrap())
+                    ));
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn scalar_inverse_omission_cycles_and_coercion_budgets() {
+        let mut context = RenderContext::default();
+        context.scales.insert(
+            "s".into(),
+            crate::scale::Scale::new(&parse(r#"{"domain":[2,8],"range":[0,100],"zero":false}"#))
+                .unwrap(),
+        );
+        let mut cycle = R::object([]);
+        cycle
+            .set_field("self", cycle.clone(), &mut Budget::new(1000, 100))
+            .unwrap();
+        for args in [
+            vec![R::string("s")],
+            vec![R::string("s"), R::Undefined],
+            vec![R::string("s"), cycle.clone()],
+        ] {
+            assert!(
+                context
+                    .call_runtime("invert", &args, &mut Budget::new(100, 0))
+                    .unwrap()
+                    .unwrap()
+                    .number()
+                    .is_nan()
+            );
+        }
+        cycle
+            .set_field("self", R::Null, &mut Budget::new(1000, 100))
+            .unwrap();
+        let args = [R::string("s"), R::string(format!("{}25", " ".repeat(128)))];
+        assert!(
+            context
+                .call_runtime("invert", &args, &mut Budget::new(100, 0))
+                .unwrap_err()
+                .contains("operation limit")
+        );
+        let mut budget = Budget::new(1000, 0);
+        assert_eq!(
+            context.call_runtime("invert", &args, &mut budget).unwrap(),
+            Some(R::Number(3.5))
+        );
+        let used = 1000 - budget.remaining;
+        assert_eq!(
+            context
+                .call_runtime("invert", &args, &mut Budget::new(used, 0))
+                .unwrap(),
+            Some(R::Number(3.5))
+        );
+        assert!(
+            context
+                .call_runtime("invert", &args, &mut Budget::new(used - 1, 0))
+                .unwrap_err()
+                .contains("operation limit")
+        );
+    }
+
     #[test]
     fn non_growing_scale_results_preserve_undefined_null_and_known_values() {
         let fixture = parse(include_str!("../test/scale-undefined-reference.json"));

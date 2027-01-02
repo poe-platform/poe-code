@@ -7539,9 +7539,13 @@ impl Renderer<'_> {
                     if lower.is_empty() {
                         continue;
                     }
-                    d.push('L');
-                    d.push_str(&lower[1..]);
-                    d.push('Z');
+                    if interpolation.ends_with("-closed") {
+                        d.push_str(&lower);
+                    } else {
+                        d.push('L');
+                        d.push_str(&lower[1..]);
+                        d.push('Z');
+                    }
                 }
                 self.path_bound(&d, first, [0., 0.], 0., [1., 1.])?;
                 combined.push_str(&d);
@@ -8688,8 +8692,7 @@ mod tests {
             let expected = text(paths[0].get("d").unwrap());
             let kind = text(control.get("type").unwrap());
             let upper = if kind == "area" {
-                // Closed-area contour joining is a separate known mismatch.
-                // Check each recorded contour here, without changing its assembly.
+                // Check alpha math for each contour independently of area assembly.
                 let split = expected[1..].find(['L', 'M']).unwrap() + 1;
                 let lower = format!("M{}", expected[split + 1..].trim_end_matches('Z'));
                 if curve_path(&baseline, &variant, tension).unwrap() != lower {
@@ -8784,6 +8787,81 @@ mod tests {
             }
         }
         assert_eq!(count, 11);
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn closed_area_contours_match_recorded_paths() {
+        let fixture = spec(include_str!("../test/closed-area-reference.json"));
+        let Value::Array(cases) = fixture.get("cases").unwrap() else {
+            panic!()
+        };
+        let mut failures = Vec::new();
+        let mut count = 0;
+        let mut areas = 0;
+        for case in cases {
+            let name = text(case.get("name").unwrap());
+            let source = case.get("spec").unwrap();
+            let mut budget = Budget::new(1_000_000, 100_000);
+            let mut context =
+                crate::prepare::prepare(source, &Value::Null, &BTreeMap::new(), &mut budget)
+                    .unwrap();
+            let Value::Array(states) = case.get("states").unwrap() else {
+                panic!()
+            };
+            for state in states {
+                let label = format!("{name} {}", text(state.get("name").unwrap()));
+                let Value::Object(signals) = state.get("signals").unwrap() else {
+                    panic!()
+                };
+                for (key, value) in signals {
+                    let key = String::from_utf16_lossy(key);
+                    let value = runtime(value.clone());
+                    context.signals.insert(key.clone(), value.clone());
+                    context
+                        .state
+                        .as_ref()
+                        .unwrap()
+                        .borrow_mut()
+                        .signals
+                        .entry("$".into())
+                        .or_default()
+                        .insert(key, value);
+                }
+                crate::prepare::refresh(&mut context, source, &mut budget).unwrap();
+                count += 1;
+                areas += usize::from(case.get("type") == Some(&literal("area")));
+                let output = match render(source, &mut context, &mut budget) {
+                    Ok(output) => output,
+                    Err(error) => {
+                        failures.push(format!("{label}: {error}"));
+                        continue;
+                    }
+                };
+                let expected = state.get("expected").unwrap();
+                let Value::Array(paths) = expected.get("paths").unwrap() else {
+                    panic!()
+                };
+                assert_eq!(output.matches("<path d=").count(), paths.len(), "{label}");
+                for path in paths {
+                    let d = text(path.get("d").unwrap());
+                    if !output.contains(&format!("d=\"{d}\"")) {
+                        failures.push(format!("{label}: contour commands differ"));
+                    }
+                }
+                let Value::Array(size) = expected.get("size").unwrap() else {
+                    panic!()
+                };
+                if !output.contains(&format!(
+                    "width=\"{}\" height=\"{}\"",
+                    number(&size[0]),
+                    number(&size[1])
+                )) {
+                    failures.push(format!("{label}: viewport differs"));
+                }
+            }
+        }
+        assert_eq!((count, areas), (21, 14));
         assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
 

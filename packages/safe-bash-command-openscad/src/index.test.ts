@@ -15,6 +15,15 @@ async function run(args: string[], source = "cube([2,3,4]);", options: OpenScadC
   return { ...result, fs, stdout: new Uint8Array(stdout.flatMap(x => [...x])), stderr: new TextDecoder().decode(new Uint8Array(stderr.flatMap(x => [...x]))) };
 }
 
+test("exports intersecting twisted walls within the caller's operation budget", async () => {
+  const source = "module tube(r){linear_extrude(10,twist=180,slices=8)translate([3,0])circle(r,$fn=8);}difference(){union(){tube(4);rotate(120)tube(4);}union(){tube(3);rotate(120)tube(3);}}";
+  const result = await run(["model.scad", "-o", "walls.off"], source, { limits: { maxOperations: 500_000 } });
+  expect(result.exitCode, result.stderr).toBe(0);
+  const mesh = await buildGeometry((await evaluateScad('import("/walls.off");')).scene, { readFile: filename => readFuseFile(result.fs, filename) });
+  if (mesh?.dimension !== 3) throw new Error("Expected twisted walls");
+  expect(Math.abs(meshVolume(mesh) / 311.00761461665576 - 1)).toBeLessThan(1e-5);
+});
+
 test.each([false, true])("reports tessellation warnings independently of range checks: %s", async checkParameterRanges => {
   const result = await run(["model.scad", "-o", "out.csg"], "linear_extrude(2,$fn=-1){echo($fn);circle();}", { checkParameterRanges });
   expect(result.exitCode).toBe(0);

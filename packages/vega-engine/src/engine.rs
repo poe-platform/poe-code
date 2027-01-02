@@ -1245,13 +1245,14 @@ mod tests {
             ..Options::default()
         };
         // Chrome SVG/Canvas, bold 13px Liberation Sans, default font-kerning:auto.
-        for (word, width) in [
-            ("AV", 17.09423828125),
-            ("A ", 13.),
-            ("A title", 36.11181640625),
-            ("A title AV", 56.81787109375),
-            ("WA", 20.94091796875),
-            ("W A", 25.27001953125),
+        // SVG drops the final space for anchoring; the same space before C survives.
+        for (word, width, anchor_width) in [
+            ("AV", 17.09423828125, 17.09423828125),
+            ("A ", 13., 9.38818359375),
+            ("A title", 36.11181640625, 36.11181640625),
+            ("A title AV", 56.81787109375, 56.81787109375),
+            ("WA", 20.94091796875, 20.94091796875),
+            ("W A", 25.27001953125, 25.27001953125),
         ] {
             let svg = format!(
                 "<svg width='120' height='30'><text x='10' y='20' font-size='13' font-weight='bold'>{word}<tspan fill='red'>C</tspan></text></svg>"
@@ -1275,7 +1276,7 @@ mod tests {
             );
             let positioned = format!(
                 "<svg width='120' height='30'><text x='{}' y='20' font-size='13' font-weight='bold'>{word}</text></svg>",
-                100. - width
+                100. - anchor_width
             );
             assert!(
                 render(&anchored, options()).unwrap().rgba

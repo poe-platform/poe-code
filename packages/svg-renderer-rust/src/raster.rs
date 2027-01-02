@@ -726,6 +726,118 @@ impl Canvas<'_> {
             .ok_or("SVG operation limit exceeded")?;
         Ok(())
     }
+    fn text_space(
+        &mut self,
+        e: &Element,
+        mut preserve: bool,
+        displayed: bool,
+    ) -> Result<(bool, bool), &'static str> {
+        self.charge(1 + e.name.len() + e.attributes.len())?;
+        let mut display = true;
+        let mut style = None;
+        for (key, value) in &e.attributes {
+            self.charge(key.len() + value.len())?;
+            match key.as_str() {
+                "xml:space" => match value.as_str() {
+                    "preserve" => preserve = true,
+                    "default" => preserve = false,
+                    _ => {}
+                },
+                "display" => display = value != "none",
+                "style" if style.is_none() => style = Some(value.as_str()),
+                _ => {}
+            }
+        }
+        if let Some(style) = style {
+            self.charge(style.len())?;
+            for declaration in style.split(';') {
+                if let Some((key, value)) = declaration.split_once(':') {
+                    match (key.trim(), value.trim()) {
+                        ("white-space", "normal" | "nowrap") => preserve = false,
+                        ("white-space", "pre") => preserve = true,
+                        ("display", value) => display = value != "none",
+                        _ => {}
+                    }
+                }
+            }
+        }
+        Ok((preserve, displayed && display))
+    }
+
+    fn normalize_text(
+        &mut self,
+        e: &mut Element,
+        preserve: bool,
+        displayed: bool,
+    ) -> Result<(), &'static str> {
+        let (preserve, displayed) = self.text_space(e, preserve, displayed)?;
+        if matches!(e.name.rsplit(':').next(), Some("text" | "tspan")) {
+            let mut state = (false, None);
+            self.normalize_text_content(e, preserve, displayed, &mut state)?;
+            if let Some(text) = state.1 {
+                self.charge(1)?;
+                text.pop();
+            }
+        } else {
+            for node in &mut e.children {
+                match node {
+                    Node::Element(child) => self.normalize_text(child, preserve, displayed)?,
+                    Node::Text(_) => self.charge(1)?,
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn normalize_text_content<'t>(
+        &mut self,
+        e: &'t mut Element,
+        preserve: bool,
+        displayed: bool,
+        state: &mut (bool, Option<&'t mut String>),
+    ) -> Result<(), &'static str> {
+        for node in &mut e.children {
+            match node {
+                Node::Element(child) => {
+                    let (preserve, displayed) = self.text_space(child, preserve, displayed)?;
+                    self.normalize_text_content(child, preserve, displayed, state)?;
+                }
+                Node::Text(text) => {
+                    // Charge the scan and replacement capacity before suppressing any text.
+                    self.charge(1 + text.len() * if displayed { 2 } else { 1 })?;
+                    if !displayed {
+                        text.clear();
+                        continue;
+                    }
+                    let mut normalized = String::with_capacity(text.len());
+                    let mut space = state.1.is_some();
+                    let mut trailing_here = false;
+                    for ch in text.chars() {
+                        let whitespace = matches!(ch, ' ' | '\t' | '\n' | '\r');
+                        if !preserve && whitespace {
+                            if state.0 && !space {
+                                normalized.push(' ');
+                                space = true;
+                                trailing_here = true;
+                            }
+                        } else {
+                            normalized.push(if whitespace { ' ' } else { ch });
+                            state.0 = true;
+                            state.1 = None;
+                            space = false;
+                            trailing_here = false;
+                        }
+                    }
+                    *text = normalized;
+                    if trailing_here {
+                        // Keep the original span's positioning for the surviving space.
+                        state.1 = Some(text);
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
     fn layer(
         &mut self,
         opacity: f64,
@@ -2079,7 +2191,7 @@ pub(crate) fn render_to(
         return Err("SVG scale must be positive and finite");
     }
     let mut remaining = options.max_operations;
-    let root = xml::parse_with_budget(svg, &mut remaining)?;
+    let mut root = xml::parse_with_budget(svg, &mut remaining)?;
     if root.name.rsplit(':').next() != Some("svg") {
         return Err("expected SVG root");
     }
@@ -2143,6 +2255,7 @@ pub(crate) fn render_to(
             }
         }
     }
+    canvas.normalize_text(&mut root, false, true)?;
     collect(&root, &mut canvas.definitions);
     let mut paint = Paint::default();
     paint.matrix.a = options.scale;

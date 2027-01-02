@@ -3703,18 +3703,14 @@ impl Renderer<'_> {
         cfg: &Properties,
         scale: &crate::scale::Scale,
     ) -> Result<String, String> {
-        let kind = string(
-            cfg,
-            "formatType",
-            if matches!(scale.kind.as_str(), "time" | "utc") {
-                &scale.kind
-            } else {
-                "number"
-            },
-        );
-        if !matches!(kind.as_str(), "number" | "time" | "utc") {
-            return Err(format!("Unsupported Vega guide format type: {kind}"));
-        }
+        let requested = string(cfg, "formatType", "");
+        let kind = if scale.kind == "time" || requested == "time" {
+            "time"
+        } else if scale.kind == "utc" || requested == "utc" {
+            "utc"
+        } else {
+            "number"
+        };
         if kind == "number" {
             if matches!(scale.kind.as_str(), "ordinal" | "band" | "point")
                 && cfg.get("format").is_none()
@@ -14273,6 +14269,102 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    #[test]
+    fn guide_format_type_matches_recorded_scale_precedence_and_fallback() {
+        fn labels(element: &svg_renderer_rust::xml::Element, values: &mut Vec<Value>) {
+            use svg_renderer_rust::xml::Node;
+            if element.name == "text" {
+                values.push(literal(
+                    &element
+                        .children
+                        .iter()
+                        .filter_map(|child| match child {
+                            Node::Text(value) => Some(value.as_str()),
+                            _ => None,
+                        })
+                        .collect::<String>(),
+                ));
+            }
+            for child in &element.children {
+                if let Node::Element(child) = child {
+                    labels(child, values);
+                }
+            }
+        }
+        let fixture = spec(include_str!("../test/guide-format-type-reference.json"));
+        let Value::Array(cases) = fixture.get("cases").unwrap() else {
+            panic!()
+        };
+        let mut failures = Vec::new();
+        for case in cases {
+            for (role, omitted) in [("axis", "legends"), ("legend", "axes")] {
+                let mut source = case.get("spec").unwrap().clone();
+                let Value::Object(fields) = &mut source else {
+                    panic!()
+                };
+                fields.retain(|(key, _)| String::from_utf16_lossy(key) != omitted);
+                let mut budget = Budget::new(1_000_000, 100_000);
+                let mut context =
+                    crate::prepare::prepare(&source, &Value::Null, &BTreeMap::new(), &mut budget)
+                        .unwrap();
+                let result = render(&source, &mut context, &mut budget);
+                let expected = case
+                    .get("expected")
+                    .unwrap()
+                    .get(role)
+                    .unwrap()
+                    .get("labels")
+                    .unwrap();
+                match result {
+                    Ok(output) => {
+                        let mut values = Vec::new();
+                        labels(
+                            &svg_renderer_rust::xml::parse(&output).unwrap(),
+                            &mut values,
+                        );
+                        let actual = Value::Array(values);
+                        if &actual != expected {
+                            failures.push(format!(
+                                "{} {role}: {actual:?} != {expected:?}",
+                                text(case.get("name").unwrap())
+                            ));
+                        }
+                    }
+                    Err(error) => failures.push(format!(
+                        "{} {role}: {error}",
+                        text(case.get("name").unwrap())
+                    )),
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+        // Unknown formatType falls back to the scale; malformed format specifiers
+        // still fail in the selected formatter.
+        for (scale, kind, format, error) in [
+            ("linear", "number", r#""not a format""#, "Invalid format:"),
+            ("linear", "invalid", r#""not a format""#, "Invalid format:"),
+            (
+                "time",
+                "time",
+                "7",
+                "Invalid Vega time multi-format specifier",
+            ),
+        ] {
+            let source = spec(&format!(
+                r#"{{"scales":[{{"name":"x","type":"{scale}","domain":[0,1],"range":[0,100]}}],"axes":[{{"scale":"x","orient":"bottom","values":[0,1],"formatType":"{kind}","format":{format}}}]}}"#
+            ));
+            let mut budget = Budget::new(1_000_000, 100_000);
+            let mut context =
+                crate::prepare::prepare(&source, &Value::Null, &BTreeMap::new(), &mut budget)
+                    .unwrap();
+            assert!(
+                render(&source, &mut context, &mut budget)
+                    .unwrap_err()
+                    .starts_with(error)
+            );
         }
     }
 

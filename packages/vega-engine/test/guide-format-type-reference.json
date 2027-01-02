@@ -1,0 +1,1325 @@
+{
+  "reference": "Vega 6.5.0 Chrome SVG; UTC timezone, German locale; recorded 2027-01-02. Axis and legend run separately for each case.",
+  "cases": [
+    {
+      "name": "linear-number",
+      "spec": {
+        "width": 350,
+        "height": 70,
+        "padding": 15,
+        "config": {
+          "locale": {
+            "number": {
+              "decimal": ",",
+              "thousands": ".",
+              "grouping": [
+                3
+              ],
+              "currency": [
+                "",
+                "\u00a0\u20ac"
+              ]
+            },
+            "time": {
+              "dateTime": "%A, der %e. %B %Y, %X",
+              "date": "%d.%m.%Y",
+              "time": "%H:%M:%S",
+              "periods": [
+                "AM",
+                "PM"
+              ],
+              "days": [
+                "Sonntag",
+                "Montag",
+                "Dienstag",
+                "Mittwoch",
+                "Donnerstag",
+                "Freitag",
+                "Samstag"
+              ],
+              "shortDays": [
+                "So",
+                "Mo",
+                "Di",
+                "Mi",
+                "Do",
+                "Fr",
+                "Sa"
+              ],
+              "months": [
+                "Januar",
+                "Februar",
+                "M\u00e4rz",
+                "April",
+                "Mai",
+                "Juni",
+                "Juli",
+                "August",
+                "September",
+                "Oktober",
+                "November",
+                "Dezember"
+              ],
+              "shortMonths": [
+                "Jan",
+                "Feb",
+                "Mrz",
+                "Apr",
+                "Mai",
+                "Jun",
+                "Jul",
+                "Aug",
+                "Sep",
+                "Okt",
+                "Nov",
+                "Dez"
+              ]
+            }
+          }
+        },
+        "scales": [
+          {
+            "name": "axisScale",
+            "type": "linear",
+            "domain": [
+              0,
+              2500
+            ],
+            "range": "width",
+            "zero": false,
+            "nice": false
+          },
+          {
+            "name": "legendScale",
+            "type": "linear",
+            "domain": [
+              0,
+              2500
+            ],
+            "range": [
+              30,
+              160
+            ],
+            "zero": false,
+            "nice": false
+          }
+        ],
+        "axes": [
+          {
+            "scale": "axisScale",
+            "orient": "bottom",
+            "values": [
+              0,
+              1250,
+              2500
+            ],
+            "formatType": "number",
+            "format": ",.1f",
+            "labelOverlap": false,
+            "labelLimit": 1000,
+            "encode": {
+              "labels": {
+                "name": "labels"
+              }
+            }
+          }
+        ],
+        "legends": [
+          {
+            "size": "legendScale",
+            "type": "symbol",
+            "values": [
+              0,
+              1250,
+              2500
+            ],
+            "formatType": "number",
+            "format": ",.1f",
+            "labelOverlap": false,
+            "labelLimit": 1000,
+            "encode": {
+              "labels": {
+                "name": "labels"
+              }
+            }
+          }
+        ]
+      },
+      "expected": {
+        "axis": {
+          "labels": [
+            "0,0",
+            "1.250,0",
+            "2.500,0"
+          ],
+          "error": null,
+          "loggedErrors": []
+        },
+        "legend": {
+          "labels": [
+            "0,0",
+            "1.250,0",
+            "2.500,0"
+          ],
+          "error": null,
+          "loggedErrors": []
+        }
+      }
+    },
+    {
+      "name": "linear-time",
+      "spec": {
+        "width": 350,
+        "height": 70,
+        "padding": 15,
+        "config": {
+          "locale": {
+            "number": {
+              "decimal": ",",
+              "thousands": ".",
+              "grouping": [
+                3
+              ],
+              "currency": [
+                "",
+                "\u00a0\u20ac"
+              ]
+            },
+            "time": {
+              "dateTime": "%A, der %e. %B %Y, %X",
+              "date": "%d.%m.%Y",
+              "time": "%H:%M:%S",
+              "periods": [
+                "AM",
+                "PM"
+              ],
+              "days": [
+                "Sonntag",
+                "Montag",
+                "Dienstag",
+                "Mittwoch",
+                "Donnerstag",
+                "Freitag",
+                "Samstag"
+              ],
+              "shortDays": [
+                "So",
+                "Mo",
+                "Di",
+                "Mi",
+                "Do",
+                "Fr",
+                "Sa"
+              ],
+              "months": [
+                "Januar",
+                "Februar",
+                "M\u00e4rz",
+                "April",
+                "Mai",
+                "Juni",
+                "Juli",
+                "August",
+                "September",
+                "Oktober",
+                "November",
+                "Dezember"
+              ],
+              "shortMonths": [
+                "Jan",
+                "Feb",
+                "Mrz",
+                "Apr",
+                "Mai",
+                "Jun",
+                "Jul",
+                "Aug",
+                "Sep",
+                "Okt",
+                "Nov",
+                "Dez"
+              ]
+            }
+          }
+        },
+        "scales": [
+          {
+            "name": "axisScale",
+            "type": "linear",
+            "domain": [
+              1583020800000,
+              1583193600000
+            ],
+            "range": "width",
+            "zero": false,
+            "nice": false
+          },
+          {
+            "name": "legendScale",
+            "type": "linear",
+            "domain": [
+              1583020800000,
+              1583193600000
+            ],
+            "range": [
+              30,
+              160
+            ],
+            "zero": false,
+            "nice": false
+          }
+        ],
+        "axes": [
+          {
+            "scale": "axisScale",
+            "orient": "bottom",
+            "values": [
+              1583020800000,
+              1583107200000,
+              1583193600000
+            ],
+            "formatType": "time",
+            "format": "%a %d %b",
+            "labelOverlap": false,
+            "labelLimit": 1000,
+            "encode": {
+              "labels": {
+                "name": "labels"
+              }
+            }
+          }
+        ],
+        "legends": [
+          {
+            "size": "legendScale",
+            "type": "symbol",
+            "values": [
+              1583020800000,
+              1583107200000,
+              1583193600000
+            ],
+            "formatType": "time",
+            "format": "%a %d %b",
+            "labelOverlap": false,
+            "labelLimit": 1000,
+            "encode": {
+              "labels": {
+                "name": "labels"
+              }
+            }
+          }
+        ]
+      },
+      "expected": {
+        "axis": {
+          "labels": [
+            "So 01 Mrz",
+            "Mo 02 Mrz",
+            "Di 03 Mrz"
+          ],
+          "error": null,
+          "loggedErrors": []
+        },
+        "legend": {
+          "labels": [
+            "So 01 Mrz",
+            "Mo 02 Mrz",
+            "Di 03 Mrz"
+          ],
+          "error": null,
+          "loggedErrors": []
+        }
+      }
+    },
+    {
+      "name": "linear-utc",
+      "spec": {
+        "width": 350,
+        "height": 70,
+        "padding": 15,
+        "config": {
+          "locale": {
+            "number": {
+              "decimal": ",",
+              "thousands": ".",
+              "grouping": [
+                3
+              ],
+              "currency": [
+                "",
+                "\u00a0\u20ac"
+              ]
+            },
+            "time": {
+              "dateTime": "%A, der %e. %B %Y, %X",
+              "date": "%d.%m.%Y",
+              "time": "%H:%M:%S",
+              "periods": [
+                "AM",
+                "PM"
+              ],
+              "days": [
+                "Sonntag",
+                "Montag",
+                "Dienstag",
+                "Mittwoch",
+                "Donnerstag",
+                "Freitag",
+                "Samstag"
+              ],
+              "shortDays": [
+                "So",
+                "Mo",
+                "Di",
+                "Mi",
+                "Do",
+                "Fr",
+                "Sa"
+              ],
+              "months": [
+                "Januar",
+                "Februar",
+                "M\u00e4rz",
+                "April",
+                "Mai",
+                "Juni",
+                "Juli",
+                "August",
+                "September",
+                "Oktober",
+                "November",
+                "Dezember"
+              ],
+              "shortMonths": [
+                "Jan",
+                "Feb",
+                "Mrz",
+                "Apr",
+                "Mai",
+                "Jun",
+                "Jul",
+                "Aug",
+                "Sep",
+                "Okt",
+                "Nov",
+                "Dez"
+              ]
+            }
+          }
+        },
+        "scales": [
+          {
+            "name": "axisScale",
+            "type": "linear",
+            "domain": [
+              1583020800000,
+              1583193600000
+            ],
+            "range": "width",
+            "zero": false,
+            "nice": false
+          },
+          {
+            "name": "legendScale",
+            "type": "linear",
+            "domain": [
+              1583020800000,
+              1583193600000
+            ],
+            "range": [
+              30,
+              160
+            ],
+            "zero": false,
+            "nice": false
+          }
+        ],
+        "axes": [
+          {
+            "scale": "axisScale",
+            "orient": "bottom",
+            "values": [
+              1583020800000,
+              1583107200000,
+              1583193600000
+            ],
+            "formatType": "utc",
+            "format": "%a %d %b",
+            "labelOverlap": false,
+            "labelLimit": 1000,
+            "encode": {
+              "labels": {
+                "name": "labels"
+              }
+            }
+          }
+        ],
+        "legends": [
+          {
+            "size": "legendScale",
+            "type": "symbol",
+            "values": [
+              1583020800000,
+              1583107200000,
+              1583193600000
+            ],
+            "formatType": "utc",
+            "format": "%a %d %b",
+            "labelOverlap": false,
+            "labelLimit": 1000,
+            "encode": {
+              "labels": {
+                "name": "labels"
+              }
+            }
+          }
+        ]
+      },
+      "expected": {
+        "axis": {
+          "labels": [
+            "So 01 Mrz",
+            "Mo 02 Mrz",
+            "Di 03 Mrz"
+          ],
+          "error": null,
+          "loggedErrors": []
+        },
+        "legend": {
+          "labels": [
+            "So 01 Mrz",
+            "Mo 02 Mrz",
+            "Di 03 Mrz"
+          ],
+          "error": null,
+          "loggedErrors": []
+        }
+      }
+    },
+    {
+      "name": "linear-invalid",
+      "spec": {
+        "width": 350,
+        "height": 70,
+        "padding": 15,
+        "config": {
+          "locale": {
+            "number": {
+              "decimal": ",",
+              "thousands": ".",
+              "grouping": [
+                3
+              ],
+              "currency": [
+                "",
+                "\u00a0\u20ac"
+              ]
+            },
+            "time": {
+              "dateTime": "%A, der %e. %B %Y, %X",
+              "date": "%d.%m.%Y",
+              "time": "%H:%M:%S",
+              "periods": [
+                "AM",
+                "PM"
+              ],
+              "days": [
+                "Sonntag",
+                "Montag",
+                "Dienstag",
+                "Mittwoch",
+                "Donnerstag",
+                "Freitag",
+                "Samstag"
+              ],
+              "shortDays": [
+                "So",
+                "Mo",
+                "Di",
+                "Mi",
+                "Do",
+                "Fr",
+                "Sa"
+              ],
+              "months": [
+                "Januar",
+                "Februar",
+                "M\u00e4rz",
+                "April",
+                "Mai",
+                "Juni",
+                "Juli",
+                "August",
+                "September",
+                "Oktober",
+                "November",
+                "Dezember"
+              ],
+              "shortMonths": [
+                "Jan",
+                "Feb",
+                "Mrz",
+                "Apr",
+                "Mai",
+                "Jun",
+                "Jul",
+                "Aug",
+                "Sep",
+                "Okt",
+                "Nov",
+                "Dez"
+              ]
+            }
+          }
+        },
+        "scales": [
+          {
+            "name": "axisScale",
+            "type": "linear",
+            "domain": [
+              0,
+              2500
+            ],
+            "range": "width",
+            "zero": false,
+            "nice": false
+          },
+          {
+            "name": "legendScale",
+            "type": "linear",
+            "domain": [
+              0,
+              2500
+            ],
+            "range": [
+              30,
+              160
+            ],
+            "zero": false,
+            "nice": false
+          }
+        ],
+        "axes": [
+          {
+            "scale": "axisScale",
+            "orient": "bottom",
+            "values": [
+              0,
+              1250,
+              2500
+            ],
+            "formatType": "invalid",
+            "format": ",.1f",
+            "labelOverlap": false,
+            "labelLimit": 1000,
+            "encode": {
+              "labels": {
+                "name": "labels"
+              }
+            }
+          }
+        ],
+        "legends": [
+          {
+            "size": "legendScale",
+            "type": "symbol",
+            "values": [
+              0,
+              1250,
+              2500
+            ],
+            "formatType": "invalid",
+            "format": ",.1f",
+            "labelOverlap": false,
+            "labelLimit": 1000,
+            "encode": {
+              "labels": {
+                "name": "labels"
+              }
+            }
+          }
+        ]
+      },
+      "expected": {
+        "axis": {
+          "labels": [
+            "0,0",
+            "1.250,0",
+            "2.500,0"
+          ],
+          "error": null,
+          "loggedErrors": []
+        },
+        "legend": {
+          "labels": [
+            "0,0",
+            "1.250,0",
+            "2.500,0"
+          ],
+          "error": null,
+          "loggedErrors": []
+        }
+      }
+    },
+    {
+      "name": "time-number",
+      "spec": {
+        "width": 350,
+        "height": 70,
+        "padding": 15,
+        "config": {
+          "locale": {
+            "number": {
+              "decimal": ",",
+              "thousands": ".",
+              "grouping": [
+                3
+              ],
+              "currency": [
+                "",
+                "\u00a0\u20ac"
+              ]
+            },
+            "time": {
+              "dateTime": "%A, der %e. %B %Y, %X",
+              "date": "%d.%m.%Y",
+              "time": "%H:%M:%S",
+              "periods": [
+                "AM",
+                "PM"
+              ],
+              "days": [
+                "Sonntag",
+                "Montag",
+                "Dienstag",
+                "Mittwoch",
+                "Donnerstag",
+                "Freitag",
+                "Samstag"
+              ],
+              "shortDays": [
+                "So",
+                "Mo",
+                "Di",
+                "Mi",
+                "Do",
+                "Fr",
+                "Sa"
+              ],
+              "months": [
+                "Januar",
+                "Februar",
+                "M\u00e4rz",
+                "April",
+                "Mai",
+                "Juni",
+                "Juli",
+                "August",
+                "September",
+                "Oktober",
+                "November",
+                "Dezember"
+              ],
+              "shortMonths": [
+                "Jan",
+                "Feb",
+                "Mrz",
+                "Apr",
+                "Mai",
+                "Jun",
+                "Jul",
+                "Aug",
+                "Sep",
+                "Okt",
+                "Nov",
+                "Dez"
+              ]
+            }
+          }
+        },
+        "scales": [
+          {
+            "name": "axisScale",
+            "type": "time",
+            "domain": [
+              1583020800000,
+              1583193600000
+            ],
+            "range": "width",
+            "zero": false,
+            "nice": false
+          },
+          {
+            "name": "legendScale",
+            "type": "time",
+            "domain": [
+              1583020800000,
+              1583193600000
+            ],
+            "range": [
+              30,
+              160
+            ],
+            "zero": false,
+            "nice": false
+          }
+        ],
+        "axes": [
+          {
+            "scale": "axisScale",
+            "orient": "bottom",
+            "values": [
+              1583020800000,
+              1583107200000,
+              1583193600000
+            ],
+            "formatType": "number",
+            "format": ",.1f",
+            "labelOverlap": false,
+            "labelLimit": 1000,
+            "encode": {
+              "labels": {
+                "name": "labels"
+              }
+            }
+          }
+        ],
+        "legends": [
+          {
+            "size": "legendScale",
+            "type": "symbol",
+            "values": [
+              1583020800000,
+              1583107200000,
+              1583193600000
+            ],
+            "formatType": "number",
+            "format": ",.1f",
+            "labelOverlap": false,
+            "labelLimit": 1000,
+            "encode": {
+              "labels": {
+                "name": "labels"
+              }
+            }
+          }
+        ]
+      },
+      "expected": {
+        "axis": {
+          "labels": [
+            ",.1f",
+            ",.1f",
+            ",.1f"
+          ],
+          "error": null,
+          "loggedErrors": []
+        },
+        "legend": {
+          "labels": [
+            ",.1f",
+            ",.1f",
+            ",.1f"
+          ],
+          "error": null,
+          "loggedErrors": []
+        }
+      }
+    },
+    {
+      "name": "time-time",
+      "spec": {
+        "width": 350,
+        "height": 70,
+        "padding": 15,
+        "config": {
+          "locale": {
+            "number": {
+              "decimal": ",",
+              "thousands": ".",
+              "grouping": [
+                3
+              ],
+              "currency": [
+                "",
+                "\u00a0\u20ac"
+              ]
+            },
+            "time": {
+              "dateTime": "%A, der %e. %B %Y, %X",
+              "date": "%d.%m.%Y",
+              "time": "%H:%M:%S",
+              "periods": [
+                "AM",
+                "PM"
+              ],
+              "days": [
+                "Sonntag",
+                "Montag",
+                "Dienstag",
+                "Mittwoch",
+                "Donnerstag",
+                "Freitag",
+                "Samstag"
+              ],
+              "shortDays": [
+                "So",
+                "Mo",
+                "Di",
+                "Mi",
+                "Do",
+                "Fr",
+                "Sa"
+              ],
+              "months": [
+                "Januar",
+                "Februar",
+                "M\u00e4rz",
+                "April",
+                "Mai",
+                "Juni",
+                "Juli",
+                "August",
+                "September",
+                "Oktober",
+                "November",
+                "Dezember"
+              ],
+              "shortMonths": [
+                "Jan",
+                "Feb",
+                "Mrz",
+                "Apr",
+                "Mai",
+                "Jun",
+                "Jul",
+                "Aug",
+                "Sep",
+                "Okt",
+                "Nov",
+                "Dez"
+              ]
+            }
+          }
+        },
+        "scales": [
+          {
+            "name": "axisScale",
+            "type": "time",
+            "domain": [
+              1583020800000,
+              1583193600000
+            ],
+            "range": "width",
+            "zero": false,
+            "nice": false
+          },
+          {
+            "name": "legendScale",
+            "type": "time",
+            "domain": [
+              1583020800000,
+              1583193600000
+            ],
+            "range": [
+              30,
+              160
+            ],
+            "zero": false,
+            "nice": false
+          }
+        ],
+        "axes": [
+          {
+            "scale": "axisScale",
+            "orient": "bottom",
+            "values": [
+              1583020800000,
+              1583107200000,
+              1583193600000
+            ],
+            "formatType": "time",
+            "format": "%a %d %b",
+            "labelOverlap": false,
+            "labelLimit": 1000,
+            "encode": {
+              "labels": {
+                "name": "labels"
+              }
+            }
+          }
+        ],
+        "legends": [
+          {
+            "size": "legendScale",
+            "type": "symbol",
+            "values": [
+              1583020800000,
+              1583107200000,
+              1583193600000
+            ],
+            "formatType": "time",
+            "format": "%a %d %b",
+            "labelOverlap": false,
+            "labelLimit": 1000,
+            "encode": {
+              "labels": {
+                "name": "labels"
+              }
+            }
+          }
+        ]
+      },
+      "expected": {
+        "axis": {
+          "labels": [
+            "So 01 Mrz",
+            "Mo 02 Mrz",
+            "Di 03 Mrz"
+          ],
+          "error": null,
+          "loggedErrors": []
+        },
+        "legend": {
+          "labels": [
+            "So 01 Mrz",
+            "Mo 02 Mrz",
+            "Di 03 Mrz"
+          ],
+          "error": null,
+          "loggedErrors": []
+        }
+      }
+    },
+    {
+      "name": "time-utc",
+      "spec": {
+        "width": 350,
+        "height": 70,
+        "padding": 15,
+        "config": {
+          "locale": {
+            "number": {
+              "decimal": ",",
+              "thousands": ".",
+              "grouping": [
+                3
+              ],
+              "currency": [
+                "",
+                "\u00a0\u20ac"
+              ]
+            },
+            "time": {
+              "dateTime": "%A, der %e. %B %Y, %X",
+              "date": "%d.%m.%Y",
+              "time": "%H:%M:%S",
+              "periods": [
+                "AM",
+                "PM"
+              ],
+              "days": [
+                "Sonntag",
+                "Montag",
+                "Dienstag",
+                "Mittwoch",
+                "Donnerstag",
+                "Freitag",
+                "Samstag"
+              ],
+              "shortDays": [
+                "So",
+                "Mo",
+                "Di",
+                "Mi",
+                "Do",
+                "Fr",
+                "Sa"
+              ],
+              "months": [
+                "Januar",
+                "Februar",
+                "M\u00e4rz",
+                "April",
+                "Mai",
+                "Juni",
+                "Juli",
+                "August",
+                "September",
+                "Oktober",
+                "November",
+                "Dezember"
+              ],
+              "shortMonths": [
+                "Jan",
+                "Feb",
+                "Mrz",
+                "Apr",
+                "Mai",
+                "Jun",
+                "Jul",
+                "Aug",
+                "Sep",
+                "Okt",
+                "Nov",
+                "Dez"
+              ]
+            }
+          }
+        },
+        "scales": [
+          {
+            "name": "axisScale",
+            "type": "time",
+            "domain": [
+              1583020800000,
+              1583193600000
+            ],
+            "range": "width",
+            "zero": false,
+            "nice": false
+          },
+          {
+            "name": "legendScale",
+            "type": "time",
+            "domain": [
+              1583020800000,
+              1583193600000
+            ],
+            "range": [
+              30,
+              160
+            ],
+            "zero": false,
+            "nice": false
+          }
+        ],
+        "axes": [
+          {
+            "scale": "axisScale",
+            "orient": "bottom",
+            "values": [
+              1583020800000,
+              1583107200000,
+              1583193600000
+            ],
+            "formatType": "utc",
+            "format": "%a %d %b",
+            "labelOverlap": false,
+            "labelLimit": 1000,
+            "encode": {
+              "labels": {
+                "name": "labels"
+              }
+            }
+          }
+        ],
+        "legends": [
+          {
+            "size": "legendScale",
+            "type": "symbol",
+            "values": [
+              1583020800000,
+              1583107200000,
+              1583193600000
+            ],
+            "formatType": "utc",
+            "format": "%a %d %b",
+            "labelOverlap": false,
+            "labelLimit": 1000,
+            "encode": {
+              "labels": {
+                "name": "labels"
+              }
+            }
+          }
+        ]
+      },
+      "expected": {
+        "axis": {
+          "labels": [
+            "So 01 Mrz",
+            "Mo 02 Mrz",
+            "Di 03 Mrz"
+          ],
+          "error": null,
+          "loggedErrors": []
+        },
+        "legend": {
+          "labels": [
+            "So 01 Mrz",
+            "Mo 02 Mrz",
+            "Di 03 Mrz"
+          ],
+          "error": null,
+          "loggedErrors": []
+        }
+      }
+    },
+    {
+      "name": "time-invalid",
+      "spec": {
+        "width": 350,
+        "height": 70,
+        "padding": 15,
+        "config": {
+          "locale": {
+            "number": {
+              "decimal": ",",
+              "thousands": ".",
+              "grouping": [
+                3
+              ],
+              "currency": [
+                "",
+                "\u00a0\u20ac"
+              ]
+            },
+            "time": {
+              "dateTime": "%A, der %e. %B %Y, %X",
+              "date": "%d.%m.%Y",
+              "time": "%H:%M:%S",
+              "periods": [
+                "AM",
+                "PM"
+              ],
+              "days": [
+                "Sonntag",
+                "Montag",
+                "Dienstag",
+                "Mittwoch",
+                "Donnerstag",
+                "Freitag",
+                "Samstag"
+              ],
+              "shortDays": [
+                "So",
+                "Mo",
+                "Di",
+                "Mi",
+                "Do",
+                "Fr",
+                "Sa"
+              ],
+              "months": [
+                "Januar",
+                "Februar",
+                "M\u00e4rz",
+                "April",
+                "Mai",
+                "Juni",
+                "Juli",
+                "August",
+                "September",
+                "Oktober",
+                "November",
+                "Dezember"
+              ],
+              "shortMonths": [
+                "Jan",
+                "Feb",
+                "Mrz",
+                "Apr",
+                "Mai",
+                "Jun",
+                "Jul",
+                "Aug",
+                "Sep",
+                "Okt",
+                "Nov",
+                "Dez"
+              ]
+            }
+          }
+        },
+        "scales": [
+          {
+            "name": "axisScale",
+            "type": "time",
+            "domain": [
+              1583020800000,
+              1583193600000
+            ],
+            "range": "width",
+            "zero": false,
+            "nice": false
+          },
+          {
+            "name": "legendScale",
+            "type": "time",
+            "domain": [
+              1583020800000,
+              1583193600000
+            ],
+            "range": [
+              30,
+              160
+            ],
+            "zero": false,
+            "nice": false
+          }
+        ],
+        "axes": [
+          {
+            "scale": "axisScale",
+            "orient": "bottom",
+            "values": [
+              1583020800000,
+              1583107200000,
+              1583193600000
+            ],
+            "formatType": "invalid",
+            "format": "%a %d %b",
+            "labelOverlap": false,
+            "labelLimit": 1000,
+            "encode": {
+              "labels": {
+                "name": "labels"
+              }
+            }
+          }
+        ],
+        "legends": [
+          {
+            "size": "legendScale",
+            "type": "symbol",
+            "values": [
+              1583020800000,
+              1583107200000,
+              1583193600000
+            ],
+            "formatType": "invalid",
+            "format": "%a %d %b",
+            "labelOverlap": false,
+            "labelLimit": 1000,
+            "encode": {
+              "labels": {
+                "name": "labels"
+              }
+            }
+          }
+        ]
+      },
+      "expected": {
+        "axis": {
+          "labels": [
+            "So 01 Mrz",
+            "Mo 02 Mrz",
+            "Di 03 Mrz"
+          ],
+          "error": null,
+          "loggedErrors": []
+        },
+        "legend": {
+          "labels": [
+            "So 01 Mrz",
+            "Mo 02 Mrz",
+            "Di 03 Mrz"
+          ],
+          "error": null,
+          "loggedErrors": []
+        }
+      }
+    }
+  ]
+}

@@ -308,6 +308,7 @@ export function createClassConstructor(
         }
         const result = await executeClosure(constructorNode, args, state.thisValue, {
           ...invocationContext,
+          callee: constructor,
           compilation: invocation?.compilation ?? context.compilation,
           callStack: [...(invocation?.stack ?? context.callStack)],
           functionEnvironment: {newTarget, homeObject: prototype, construction, argumentsAccessor}

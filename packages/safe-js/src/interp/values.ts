@@ -3425,7 +3425,9 @@ function* copyToSandboxNode(
     const realmRestricted = budget === undefined ? undefined : restrictedArgumentsAccessors.get(budget.realm);
     const copy = createSandboxArguments([], unrestrictedArgumentObjects.has(value) ? {callee: undefined} : undefined,
       cloneSandboxCollections ? originalIterator ?? realmIterator : realmIterator ?? originalIterator,
-      cloneSandboxCollections ? originalRestricted ?? realmRestricted : realmRestricted ?? originalRestricted);
+      cloneSandboxCollections ? originalRestricted ?? realmRestricted : realmRestricted ?? originalRestricted,
+      cloneSandboxCollections && hasExplicitSandboxPrototype(value) ? getSandboxPrototype(value) :
+        budget === undefined ? undefined : getSandboxPrototype({}, budget));
     state.seen.set(value, copy);
     (yield copySandboxArgumentPropertiesOperation(value, copy, (entry, key) =>
       copyToSandboxNode(entry, state, joinPath(path, key), cloneSandboxCollections, depth + 1)

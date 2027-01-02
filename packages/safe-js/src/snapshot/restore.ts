@@ -1536,8 +1536,12 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
           ? [key, {...descriptor, value: nativeIterator}] : [key, descriptor]);
       restorePropertyDescriptors(args, {...serialized.state.properties, properties}, entry =>
         entry === nativeIterator ? getArrayValuesIntrinsic(state.budget) ?? Array.prototype.values : deserializeValue(entry as SerializedSnapshotValue, state));
-      if (serialized.state.prototype !== undefined)
-        setSandboxPrototype(args, deserializeValue(serialized.state.prototype, state) as object | null, state.budget);
+      if (serialized.state.prototype !== undefined) {
+        const reference = serialized.state.prototype;
+        const prototypeNode = isSerializedReferenceValue(reference) ? state.heap[String(reference.id)] : undefined;
+        const budget = prototypeNode?.kind === "intrinsic" ? initializeIntrinsicRealm(state, prototypeNode.realm ?? 0) : state.budget;
+        setSandboxPrototype(args, deserializeValue(reference, state) as object | null, budget);
+      }
       if (serialized.state.privateElements !== undefined)
         privateElements.set(args, restorePrivateElements(serialized.state.privateElements, entry => deserializeValue(entry, state) as SandboxValue));
       const mapping = mappedArgumentStates.get(args)!;
@@ -1560,8 +1564,12 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
           restrictedArgumentsAccessors.get(state.budget.realm)), "callee")!;
       Object.defineProperties(args, descriptors);
       markDescriptorObject(args);
-      if (serialized.state.prototype !== undefined)
-        setSandboxPrototype(args, deserializeValue(serialized.state.prototype, state) as object | null, state.budget);
+      if (serialized.state.prototype !== undefined) {
+        const reference = serialized.state.prototype;
+        const prototypeNode = isSerializedReferenceValue(reference) ? state.heap[String(reference.id)] : undefined;
+        const budget = prototypeNode?.kind === "intrinsic" ? initializeIntrinsicRealm(state, prototypeNode.realm ?? 0) : state.budget;
+        setSandboxPrototype(args, deserializeValue(reference, state) as object | null, budget);
+      }
       if (serialized.state.privateElements !== undefined)
         privateElements.set(args, restorePrivateElements(serialized.state.privateElements, entry => deserializeValue(entry, state) as SandboxValue));
       if (!serialized.state.properties.extensible) Object.preventExtensions(args);

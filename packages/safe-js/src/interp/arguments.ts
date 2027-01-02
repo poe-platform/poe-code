@@ -3,7 +3,7 @@ import type { SandboxClosure, SandboxObject, SandboxValue } from "./values.js";
 import {accessorAdapter} from "./accessors.js";
 import { getIntrinsicIdentity } from "./intrinsics.js";
 import { internalSymbols } from "./internal-symbols.js";
-import { hasOwnPropertyBrand } from "./object-model.js";
+import { hasOwnPropertyBrand, storePrototype } from "./object-model.js";
 import type { Scope } from "./scope.js";
 import { runDataCopy, type DataCopyOperation } from "./data-copy.js";
 
@@ -16,7 +16,7 @@ export const mappedArgumentStates = new WeakMap<SandboxArguments, { scope: Scope
 export const unrestrictedArgumentObjects = new WeakSet<object>();
 
 export function createMappedSandboxArguments(
-  values: readonly SandboxValue[], names: readonly string[], scope: Scope, callee: SandboxValue, iterator?: SandboxValue
+  values: readonly SandboxValue[], names: readonly string[], scope: Scope, callee: SandboxValue, iterator?: SandboxValue, prototype?: object | null
 ): SandboxArguments {
   const target = createSandboxArguments(values, {callee}, iterator);
   const parameters = new Map<string, string>();
@@ -63,10 +63,11 @@ export function createMappedSandboxArguments(
   });
   mappedArgumentStates.set(result, {scope, parameters});
   unrestrictedArgumentObjects.add(result);
+  if (prototype !== undefined) storePrototype(result, prototype, true);
   return result;
 }
 
-export function createSandboxArguments(values: readonly SandboxValue[], unrestricted?: {callee: SandboxValue}, iterator?: SandboxValue, restricted?: SandboxClosure): SandboxArguments {
+export function createSandboxArguments(values: readonly SandboxValue[], unrestricted?: {callee: SandboxValue}, iterator?: SandboxValue, restricted?: SandboxClosure, prototype?: object | null): SandboxArguments {
   const result = (unrestricted === undefined && restricted === undefined ? (function () {
     return arguments;
   })() : Object.defineProperties({}, {
@@ -82,6 +83,7 @@ export function createSandboxArguments(values: readonly SandboxValue[], unrestri
   result.length = values.length;
   if (iterator !== undefined) Object.defineProperty(result, Symbol.iterator, {value: iterator});
   Object.defineProperty(result, sandboxArgumentsBrand, { value: true });
+  if (prototype !== undefined) storePrototype(result, prototype, true);
   if (unrestricted !== undefined) unrestrictedArgumentObjects.add(result);
   return result as unknown as SandboxArguments;
 }

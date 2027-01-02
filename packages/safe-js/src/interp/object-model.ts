@@ -1,4 +1,5 @@
 import { assertSandboxDataDepth } from "../graph-depth.js";
+import { isSandboxArguments } from "./arguments.js";
 import { guestProxyStates } from "./guest-proxy.js";
 import { getGeneratorProperties } from "./generator-properties.js";
 import { asyncFunctionPrototypes } from "./generator-prototypes.js";
@@ -106,7 +107,8 @@ const trackedPrototypes = new WeakMap<object, { current: object | null }>();
 // Identity tokens cannot overflow or retain subscribers and their owning budgets.
 let intrinsicMutationToken = {};
 
-export function storePrototype(value: object, prototype: object | null): void {
+export function storePrototype(value: object, prototype: object | null, initial = false): void {
+  if (initial && prototype !== null) defaultPrototypeLinks.set(value, prototype);
   prototypes.set(value, prototype);
   const tracked = trackedPrototypes.get(value);
   if (tracked !== undefined && tracked.current !== prototype) {
@@ -918,8 +920,7 @@ export function getSandboxDataProperty(
 export function createOrdinaryObject(prototype: object | null, properties: SandboxObject = {}): SandboxObject {
   const value = nativeIntrinsicObjectHas(properties) && runResources.getStore()?.nativeDataResults !== true
     ? createIntrinsicObject({...properties}) : {...properties};
-  storePrototype(value, prototype);
-  if (prototype !== null) defaultPrototypeLinks.set(value, prototype);
+  storePrototype(value, prototype, true);
   return value;
 }
 
@@ -1011,7 +1012,9 @@ export function hasGuestObjectState(value: object): boolean {
       if (intrinsicConstructors.get(owner)?.() !== true) return true;
     }
   }
-  if (isSandboxBox(value) || isSandboxDate(value) || isSandboxTemporalInstant(value) || isSandboxTemporalDuration(value) || isSandboxTemporalPlainTime(value) || isSandboxTemporalPlainDateTime(value) || isSandboxTemporalPlainDate(value) || isSandboxTemporalPlainMonthDay(value) || isSandboxTemporalPlainYearMonth(value) || isSandboxTemporalZonedDateTime(value)) return false;
+  // Arguments have their own descriptor-preserving data copier. Restoring their
+  // non-enumerable intrinsic descriptors does not make them executable state.
+  if (isSandboxArguments(value) || isSandboxBox(value) || isSandboxDate(value) || isSandboxTemporalInstant(value) || isSandboxTemporalDuration(value) || isSandboxTemporalPlainTime(value) || isSandboxTemporalPlainDateTime(value) || isSandboxTemporalPlainDate(value) || isSandboxTemporalPlainMonthDay(value) || isSandboxTemporalPlainYearMonth(value) || isSandboxTemporalZonedDateTime(value)) return false;
   if (Array.isArray(value) && descriptorObjects.has(value)) {
     return Object.getOwnPropertyNames(value).some(key => {
       const descriptor = Object.getOwnPropertyDescriptor(value,key)!;

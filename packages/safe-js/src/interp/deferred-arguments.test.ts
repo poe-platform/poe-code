@@ -334,3 +334,18 @@ it.each(["iterator", "brand"] as const)(
     }
   }
 );
+
+
+it("retains the creation prototype before and after arguments materialization", () => {
+  const prototype = {payload: "retained"};
+  const scope = new Scope();
+  scope.declareDeferredArguments("arguments", "let", ["value"], undefined, undefined, prototype);
+  const roots = scope.retainedDataRoots();
+  const expected = measureSandboxData([argumentsApi.createSandboxArguments(["value"], undefined, undefined, undefined, prototype)]);
+  expect(measureSandboxData(roots)).toBe(expected);
+  prototype.payload += "more";
+  expect(measureSandboxData(roots)).toBe(expected + 4);
+  scope.lookup("arguments");
+  expect(measureSandboxData(roots)).toBe(expected + 4);
+  expect(measureSandboxData([...roots, prototype])).toBe(expected + 4);
+});

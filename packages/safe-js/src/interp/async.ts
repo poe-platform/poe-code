@@ -871,6 +871,8 @@ export async function createClosureScope(
     }));
   const mapped = needsArguments && functionStrictness.get(node) === false
     && node.params.every(param => param.type === "Identifier");
+  const argumentsPrototype = needsArguments
+    ? getFunctionRealmPrototype(context.callee, "Object", getSandboxPrototype({}, context.budget)) : undefined;
   if (resumed === undefined && node.type !== "ArrowFunctionExpression") {
     if (functionStrictness.get(node) === false) {
       if (thisValue === null || thisValue === undefined)
@@ -890,8 +892,8 @@ export async function createClosureScope(
         const kind = functionStrictness.get(node) === false && !separateParameters ? "var" : "let";
         const restricted = context.functionEnvironment?.argumentsAccessor ?? restrictedArgumentsAccessors.get(context.budget.realm);
         if (context.scriptScope !== undefined || context.moduleInstantiated !== undefined)
-          scope.declareDeferredArguments("arguments", kind, args, getArrayValuesIntrinsic(context.budget), restricted);
-        else scope.declare("arguments", kind, createSandboxArguments(args, undefined, getArrayValuesIntrinsic(context.budget), restricted));
+          scope.declareDeferredArguments("arguments", kind, args, getArrayValuesIntrinsic(context.budget), restricted, argumentsPrototype);
+        else scope.declare("arguments", kind, createSandboxArguments(args, undefined, getArrayValuesIntrinsic(context.budget), restricted, argumentsPrototype));
       }
     }
   }
@@ -908,7 +910,7 @@ export async function createClosureScope(
   await bindParameters(node.params, args, scope, context, evaluateNode, separateParameters ? "let" : "var", parameters, resumingParameters);
   if (mapped) scope.declare("arguments", "var", createMappedSandboxArguments(
     args, node.params.map(param => {if (param.type !== "Identifier") throw new TypeError("Invalid mapped parameter."); return param.name;}),
-    scope, context.callee, getArrayValuesIntrinsic(context.budget)
+    scope, context.callee, getArrayValuesIntrinsic(context.budget), argumentsPrototype
   ));
   const bodyScope = hasParameterExpressions
     ? scope.child({}, { functionBoundary: true })

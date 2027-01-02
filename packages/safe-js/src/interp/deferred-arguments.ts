@@ -23,14 +23,16 @@ export class DeferredArguments {
     iterator: symbol;
     iteratorValue: SandboxValue;
     restricted?: SandboxClosure;
+    prototype?: object | null;
   };
 
-  constructor(values: readonly SandboxValue[], iteratorValue?: SandboxValue, restricted?: SandboxClosure) {
+  constructor(values: readonly SandboxValue[], iteratorValue?: SandboxValue, restricted?: SandboxClosure, prototype?: object | null) {
     const captured: SandboxValue[] = setPrototypeOf([], null);
     const references: SandboxValue[] = setPrototypeOf([], null);
     // Object unit and length property. Symbol properties use the fresh internal
     // symbol registry during measurement. Native callee accessors have no charge;
     // guest accessors retain their creating realm's intrinsic.
+    if (prototype !== undefined && prototype !== null) references[references.length] = prototype as SandboxValue;
     let units = 8;
     let eligible = true;
     for (let index = 0; index < values.length; index++) {
@@ -54,7 +56,8 @@ export class DeferredArguments {
       units,
       iterator,
       iteratorValue,
-      restricted
+      restricted,
+      prototype
     });
     scopeDataRoots.set(this.root, {
       arguments: {
@@ -70,7 +73,7 @@ export class DeferredArguments {
     this.#resolving = true;
     try {
       const snapshot = this.#snapshot!;
-      const value = createSandboxArguments(snapshot.values, undefined, snapshot.iteratorValue, snapshot.restricted);
+      const value = createSandboxArguments(snapshot.values, undefined, snapshot.iteratorValue, snapshot.restricted, snapshot.prototype);
       if (value.length !== snapshot.length) value.length = snapshot.length;
       this.#value = value;
       this.#snapshot = undefined;

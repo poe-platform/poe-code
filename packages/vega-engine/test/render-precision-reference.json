@@ -1,0 +1,26 @@
+[
+  {
+    "name": "relative command arithmetic",
+    "source": "M16777216 10l1 1l-16777176 10",
+    "control": "M16777216 10L16777216 11L40 21",
+    "style": "native"
+  },
+  {
+    "name": "trailing decimal point stops the numeric prefix",
+    "source": "M10 10L30 10L1. 20L60 20",
+    "control": "M10 10L30 10",
+    "style": "native"
+  },
+  {
+    "name": "leading zero multiplier overflow stops the numeric prefix",
+    "source": "M10 10L30 10L000000000000000000000000000000000000000000000000.5 20L60 20",
+    "control": "M10 10L30 10",
+    "style": "native"
+  },
+  {
+    "name": "handwritten prefix companion",
+    "source": "M10 10L30 10L1. 20L60 20",
+    "control": "M10 10L30 10",
+    "style": "handwritten"
+  }
+]

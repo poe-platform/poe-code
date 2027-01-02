@@ -4877,8 +4877,8 @@ impl Renderer<'_> {
                     escape(&description)?
                 ))?;
             }
-            let values = if let Some(Value::Array(values)) = cfg.get("values") {
-                values.clone()
+            let (values, admitted_count) = if let Some(Value::Array(values)) = cfg.get("values") {
+                (values.clone(), None)
             } else {
                 guide_ticks(
                     scale,
@@ -4887,7 +4887,15 @@ impl Renderer<'_> {
                     10,
                     self.budget,
                 )?
-                    .0
+            };
+            let log_limit = if scale.kind == "log"
+                && scale.bins.is_none()
+                && !matches!(string(&cfg, "formatType", "").as_str(), "time" | "utc")
+            {
+                self.budget.charge(1)?;
+                admitted_count.map(|count| (scale.base * count / values.len() as f64).max(1.))
+            } else {
+                None
             };
             self.budget.items(values.len())?;
             let tick_band = cfg.get("tickBand").map(text);
@@ -4959,6 +4967,24 @@ impl Renderer<'_> {
                         ("label".into(), literal("")),
                     ])
                 } else {
+                    // Validate and format before suppressing minor labels. All guide
+                    // parts retain this same datum, including its blank label.
+                    let mut label = self.guide_label(value, &cfg, scale)?;
+                    if let Some(limit) = log_limit {
+                        self.budget.charge(1)?;
+                        let value = number(value);
+                        let mut coefficient = value
+                            / scale
+                                .base
+                                .powf((value.ln() / scale.base.ln() + 0.5).floor());
+                        if coefficient * scale.base < scale.base - 0.5 {
+                            coefficient *= scale.base;
+                        }
+                        let visible = coefficient <= limit;
+                        if !visible {
+                            label.clear();
+                        }
+                    }
                     crate::value::object([
                         ("value".into(), value.clone()),
                         (
@@ -4968,10 +4994,7 @@ impl Renderer<'_> {
                             ),
                         ),
                         ("tickIndex".into(), Value::Number(tick_index as f64)),
-                        (
-                            "label".into(),
-                            literal(&self.guide_label(value, &cfg, scale)?),
-                        ),
+                        ("label".into(), literal(&label)),
                     ])
                 };
                 let key = mcp_protocol_rust::json::stringify(datum.get("value").unwrap_or(&datum));
@@ -10325,6 +10348,156 @@ mod tests {
             assert!(!context.mark_membership.borrow().contains_key(&id));
             assert!(!context.scene.borrow().contains_key(&id));
         }
+    }
+
+    #[test]
+    fn log_axis_masks_minor_text_and_preserves_shared_tick_data() {
+        let fixture = spec(include_str!("../test/log-axis-mask-reference.json"));
+        let Value::Array(cases) = fixture.get("cases").unwrap() else {
+            panic!()
+        };
+        let mut failures = Vec::new();
+        let mut states = 0;
+        for case in cases {
+            let name = text(case.get("name").unwrap());
+            let source = case.get("spec").unwrap();
+            let Value::Array(steps) = case.get("states").unwrap() else {
+                panic!()
+            };
+            let mut budget = Budget::new(20_000_000, 100_000);
+            let mut context =
+                crate::prepare::prepare(source, &Value::Null, &BTreeMap::new(), &mut budget)
+                    .unwrap();
+            let mut previous = BTreeMap::<String, (E, E)>::new();
+            for step in steps {
+                states += 1;
+                let step_name = text(step.get("name").unwrap());
+                let Value::Object(signals) = step.get("signals").unwrap() else {
+                    panic!()
+                };
+                let Value::Array(force) = step.get("force").unwrap() else {
+                    panic!()
+                };
+                for (key, value) in signals {
+                    let key = String::from_utf16_lossy(key);
+                    let mut state = context.state.as_ref().unwrap().borrow_mut();
+                    state
+                        .signals
+                        .get_mut("$")
+                        .unwrap()
+                        .insert(key.clone(), runtime(value.clone()));
+                    if force.iter().any(|name| text(name) == key) {
+                        state.force_signal("$", &key);
+                    }
+                }
+                crate::prepare::refresh(&mut context, source, &mut budget).unwrap();
+                render(source, &mut context, &mut budget).unwrap();
+                let Value::Array(expected) = step.get("items").unwrap() else {
+                    panic!()
+                };
+                let labels = context.data("labels").unwrap_or_default();
+                assert_eq!(labels.len(), expected.len(), "{name}/{step_name}: labels");
+                for part in ["ticks", "grid"] {
+                    let items = context.data(part).unwrap_or_default();
+                    assert_eq!(items.len(), expected.len(), "{name}/{step_name}: {part}");
+                    for label in labels {
+                        let item = items
+                            .iter()
+                            .find(|item| item.field("datum.value") == label.field("datum.value"))
+                            .unwrap();
+                        assert_eq!(
+                            item.field("datum"),
+                            label.field("datum"),
+                            "{name}/{step_name}: shared {part} datum"
+                        );
+                    }
+                }
+                let mut next = BTreeMap::new();
+                for (item, row) in labels.iter().zip(expected) {
+                    let value = item.field("datum.value").number();
+                    let expected_value = number(row.get("value").unwrap());
+                    assert!(
+                        (value - expected_value).abs() <= 1e-12 * expected_value.abs().max(1.),
+                        "{name}/{step_name}: value {value} != {expected_value}"
+                    );
+                    for (actual, field) in [
+                        (item.field("datum.label"), "label"),
+                        (item.field("text"), "text"),
+                        (item.field("opacity"), "opacity"),
+                    ] {
+                        let expected = row
+                            .get(field)
+                            .map(|v| runtime(v.clone()))
+                            .unwrap_or(E::Undefined);
+                        if actual != expected {
+                            failures.push(format!(
+                                "{name}/{step_name} {value}.{field}: {actual:?} != {expected:?}"
+                            ));
+                        }
+                    }
+                    let key = item.field("datum.value").text();
+                    if let Some((old_item, old_datum)) = previous.get(&key) {
+                        for (actual, field) in [
+                            (item == old_item, "sameItem"),
+                            (item.field("datum") == *old_datum, "sameDatum"),
+                        ] {
+                            assert_eq!(
+                                row.get(field),
+                                Some(&Value::Bool(actual)),
+                                "{name}/{step_name}: {value}.{field}"
+                            );
+                        }
+                    }
+                    next.insert(key, (item.clone(), item.field("datum")));
+                }
+                previous = next;
+            }
+        }
+        assert_eq!(states, 41);
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn log_axis_mask_obeys_budget_and_validates_fully_masked_format() {
+        let source = spec(
+            r#"{"width":360,"height":40,"scales":[{"name":"s","type":"log","base":4,"domain":[3,48],"range":[0,360]}],"axes":[{"scale":"s","orient":"bottom","grid":true,"tickCount":5,"labelOverlap":false,"encode":{"labels":{"name":"labels"}}}]}"#,
+        );
+        let mut measured = 0;
+        for pass in 0..2 {
+            let limits = if pass == 0 {
+                vec![100_000]
+            } else {
+                vec![0, measured / 2, measured - 1, measured]
+            };
+            for operations in limits {
+                let mut budget = Budget::new(100_000, 1000);
+                let mut context =
+                    crate::prepare::prepare(&source, &Value::Null, &BTreeMap::new(), &mut budget)
+                        .unwrap();
+                budget.remaining = operations;
+                let result = render(&source, &mut context, &mut budget);
+                if pass == 0 {
+                    result.unwrap();
+                    measured = operations - budget.remaining;
+                } else if operations < measured {
+                    assert!(result.unwrap_err().contains("operation limit exceeded"));
+                } else {
+                    result.unwrap();
+                    assert_eq!(context.data("labels").unwrap().len(), 7);
+                }
+            }
+        }
+        let source = spec(
+            r#"{"scales":[{"name":"s","type":"log","base":4,"domain":[-48,-3],"range":[0,360]}],"axes":[{"scale":"s","orient":"bottom","format":"bad"}]}"#,
+        );
+        let mut budget = Budget::new(100_000, 1000);
+        let mut context =
+            crate::prepare::prepare(&source, &Value::Null, &BTreeMap::new(), &mut budget).unwrap();
+        assert!(
+            render(&source, &mut context, &mut budget)
+                .unwrap_err()
+                .starts_with("Invalid format:")
+        );
     }
 
     #[test]

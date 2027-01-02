@@ -1,0 +1,4035 @@
+{
+  "reference": "Vega6.5.0",
+  "cases": [
+    {
+      "name": "retained",
+      "spec": {
+        "width": 360,
+        "height": 65,
+        "padding": 25,
+        "autosize": "none",
+        "signals": [
+          {
+            "name": "base",
+            "value": 4
+          },
+          {
+            "name": "domain",
+            "value": [
+              3,
+              48
+            ]
+          },
+          {
+            "name": "count",
+            "value": 5
+          },
+          {
+            "name": "step",
+            "value": 0
+          },
+          {
+            "name": "pattern",
+            "value": ","
+          },
+          {
+            "name": "tick",
+            "value": 0
+          }
+        ],
+        "scales": [
+          {
+            "name": "s",
+            "type": "log",
+            "base": {
+              "signal": "base"
+            },
+            "domain": {
+              "signal": "domain"
+            },
+            "range": [
+              0,
+              360
+            ]
+          }
+        ],
+        "axes": [
+          {
+            "scale": "s",
+            "orient": "bottom",
+            "grid": true,
+            "tickCount": {
+              "signal": "count"
+            },
+            "tickMinStep": {
+              "signal": "step"
+            },
+            "format": {
+              "signal": "pattern"
+            },
+            "labelOverlap": false,
+            "encode": {
+              "labels": {
+                "name": "labels"
+              },
+              "ticks": {
+                "name": "ticks"
+              },
+              "grid": {
+                "name": "grid"
+              }
+            }
+          }
+        ]
+      },
+      "states": [
+        {
+          "name": "initial",
+          "signals": {},
+          "force": [],
+          "items": [
+            {
+              "value": 3,
+              "label": "",
+              "text": "",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 4,
+              "label": "4",
+              "text": "4",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 8,
+              "label": "8",
+              "text": "8",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 12,
+              "label": "",
+              "text": "",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 16,
+              "label": "16",
+              "text": "16",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 32,
+              "label": "32",
+              "text": "32",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 48,
+              "label": "",
+              "text": "",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            }
+          ],
+          "counts": {
+            "labels": 7,
+            "ticks": 7,
+            "grid": 7
+          },
+          "errors": []
+        },
+        {
+          "name": "unchanged",
+          "signals": {},
+          "force": [],
+          "items": [
+            {
+              "value": 3,
+              "label": "",
+              "text": "",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 4,
+              "label": "4",
+              "text": "4",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 8,
+              "label": "8",
+              "text": "8",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 12,
+              "label": "",
+              "text": "",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 16,
+              "label": "16",
+              "text": "16",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 32,
+              "label": "32",
+              "text": "32",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 48,
+              "label": "",
+              "text": "",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            }
+          ],
+          "counts": {
+            "labels": 7,
+            "ticks": 7,
+            "grid": 7
+          },
+          "errors": []
+        },
+        {
+          "name": "unrelated",
+          "signals": {
+            "tick": 1
+          },
+          "force": [],
+          "items": [
+            {
+              "value": 3,
+              "label": "",
+              "text": "",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 4,
+              "label": "4",
+              "text": "4",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 8,
+              "label": "8",
+              "text": "8",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 12,
+              "label": "",
+              "text": "",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 16,
+              "label": "16",
+              "text": "16",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 32,
+              "label": "32",
+              "text": "32",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 48,
+              "label": "",
+              "text": "",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            }
+          ],
+          "counts": {
+            "labels": 7,
+            "ticks": 7,
+            "grid": 7
+          },
+          "errors": []
+        },
+        {
+          "name": "forced-equal",
+          "signals": {
+            "count": 5
+          },
+          "force": [
+            "count"
+          ],
+          "items": [
+            {
+              "value": 3,
+              "label": "",
+              "text": "",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 4,
+              "label": "4",
+              "text": "4",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 8,
+              "label": "8",
+              "text": "8",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 12,
+              "label": "",
+              "text": "",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 16,
+              "label": "16",
+              "text": "16",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 32,
+              "label": "32",
+              "text": "32",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 48,
+              "label": "",
+              "text": "",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            }
+          ],
+          "counts": {
+            "labels": 7,
+            "ticks": 7,
+            "grid": 7
+          },
+          "errors": []
+        },
+        {
+          "name": "count10",
+          "signals": {
+            "count": 10
+          },
+          "force": [],
+          "items": [
+            {
+              "value": 3,
+              "label": "3",
+              "text": "3",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 4,
+              "label": "4",
+              "text": "4",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 8,
+              "label": "8",
+              "text": "8",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 12,
+              "label": "12",
+              "text": "12",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 16,
+              "label": "16",
+              "text": "16",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 32,
+              "label": "32",
+              "text": "32",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 48,
+              "label": "48",
+              "text": "48",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            }
+          ],
+          "counts": {
+            "labels": 7,
+            "ticks": 7,
+            "grid": 7
+          },
+          "errors": []
+        },
+        {
+          "name": "base2",
+          "signals": {
+            "base": 2
+          },
+          "force": [],
+          "items": [
+            {
+              "value": 5,
+              "label": "5",
+              "text": "5",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 10,
+              "label": "10",
+              "text": "10",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 15,
+              "label": "15",
+              "text": "15",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 20,
+              "label": "20",
+              "text": "20",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 25,
+              "label": "25",
+              "text": "25",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 30,
+              "label": "30",
+              "text": "30",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 35,
+              "label": "35",
+              "text": "35",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 40,
+              "label": "40",
+              "text": "40",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 45,
+              "label": "45",
+              "text": "45",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            }
+          ],
+          "counts": {
+            "labels": 9,
+            "ticks": 9,
+            "grid": 9
+          },
+          "errors": []
+        },
+        {
+          "name": "number-format",
+          "signals": {
+            "pattern": ".1f"
+          },
+          "force": [],
+          "items": [
+            {
+              "value": 5,
+              "label": "5.0",
+              "text": "5.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 10,
+              "label": "10.0",
+              "text": "10.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 15,
+              "label": "15.0",
+              "text": "15.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 20,
+              "label": "20.0",
+              "text": "20.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 25,
+              "label": "25.0",
+              "text": "25.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 30,
+              "label": "30.0",
+              "text": "30.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 35,
+              "label": "35.0",
+              "text": "35.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 40,
+              "label": "40.0",
+              "text": "40.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 45,
+              "label": "45.0",
+              "text": "45.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            }
+          ],
+          "counts": {
+            "labels": 9,
+            "ticks": 9,
+            "grid": 9
+          },
+          "errors": []
+        },
+        {
+          "name": "negative",
+          "signals": {
+            "domain": [
+              -48,
+              -3
+            ]
+          },
+          "force": [],
+          "items": [
+            {
+              "value": -45,
+              "label": "",
+              "text": "",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": -40,
+              "label": "",
+              "text": "",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": -35,
+              "label": "",
+              "text": "",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": -30,
+              "label": "",
+              "text": "",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": -25,
+              "label": "",
+              "text": "",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": -20,
+              "label": "",
+              "text": "",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": -15,
+              "label": "",
+              "text": "",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": -10,
+              "label": "",
+              "text": "",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": -5,
+              "label": "",
+              "text": "",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            }
+          ],
+          "counts": {
+            "labels": 9,
+            "ticks": 9,
+            "grid": 9
+          },
+          "errors": []
+        },
+        {
+          "name": "reversed",
+          "signals": {
+            "domain": [
+              48,
+              3
+            ]
+          },
+          "force": [],
+          "items": [
+            {
+              "value": 45,
+              "label": "45.0",
+              "text": "45.0",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 40,
+              "label": "40.0",
+              "text": "40.0",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 35,
+              "label": "35.0",
+              "text": "35.0",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 30,
+              "label": "30.0",
+              "text": "30.0",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 25,
+              "label": "25.0",
+              "text": "25.0",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 20,
+              "label": "20.0",
+              "text": "20.0",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 15,
+              "label": "15.0",
+              "text": "15.0",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 10,
+              "label": "10.0",
+              "text": "10.0",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 5,
+              "label": "5.0",
+              "text": "5.0",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            }
+          ],
+          "counts": {
+            "labels": 9,
+            "ticks": 9,
+            "grid": 9
+          },
+          "errors": []
+        },
+        {
+          "name": "unchanged final",
+          "signals": {},
+          "force": [],
+          "items": [
+            {
+              "value": 45,
+              "label": "45.0",
+              "text": "45.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 40,
+              "label": "40.0",
+              "text": "40.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 35,
+              "label": "35.0",
+              "text": "35.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 30,
+              "label": "30.0",
+              "text": "30.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 25,
+              "label": "25.0",
+              "text": "25.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 20,
+              "label": "20.0",
+              "text": "20.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 15,
+              "label": "15.0",
+              "text": "15.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 10,
+              "label": "10.0",
+              "text": "10.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 5,
+              "label": "5.0",
+              "text": "5.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            }
+          ],
+          "counts": {
+            "labels": 9,
+            "ticks": 9,
+            "grid": 9
+          },
+          "errors": []
+        }
+      ]
+    },
+    {
+      "name": "explicit-positive",
+      "spec": {
+        "width": 360,
+        "height": 65,
+        "padding": 25,
+        "autosize": "none",
+        "signals": [
+          {
+            "name": "base",
+            "value": 4
+          },
+          {
+            "name": "domain",
+            "value": [
+              3,
+              48
+            ]
+          },
+          {
+            "name": "count",
+            "value": 5
+          },
+          {
+            "name": "step",
+            "value": 0
+          },
+          {
+            "name": "pattern",
+            "value": ","
+          },
+          {
+            "name": "tick",
+            "value": 0
+          }
+        ],
+        "scales": [
+          {
+            "name": "s",
+            "type": "log",
+            "base": {
+              "signal": "base"
+            },
+            "domain": {
+              "signal": "domain"
+            },
+            "range": [
+              0,
+              360
+            ]
+          }
+        ],
+        "axes": [
+          {
+            "scale": "s",
+            "orient": "bottom",
+            "grid": true,
+            "tickCount": {
+              "signal": "count"
+            },
+            "tickMinStep": {
+              "signal": "step"
+            },
+            "format": {
+              "signal": "pattern"
+            },
+            "labelOverlap": false,
+            "encode": {
+              "labels": {
+                "name": "labels"
+              },
+              "ticks": {
+                "name": "ticks"
+              },
+              "grid": {
+                "name": "grid"
+              }
+            },
+            "values": [
+              3,
+              4,
+              8,
+              12,
+              16,
+              32,
+              48
+            ]
+          }
+        ]
+      },
+      "states": [
+        {
+          "name": "initial",
+          "signals": {
+            "count": 10
+          },
+          "force": [],
+          "items": [
+            {
+              "value": 3,
+              "label": "3",
+              "text": "3",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 4,
+              "label": "4",
+              "text": "4",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 8,
+              "label": "8",
+              "text": "8",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 12,
+              "label": "12",
+              "text": "12",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 16,
+              "label": "16",
+              "text": "16",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 32,
+              "label": "32",
+              "text": "32",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 48,
+              "label": "48",
+              "text": "48",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            }
+          ],
+          "counts": {
+            "labels": 7,
+            "ticks": 7,
+            "grid": 7
+          },
+          "errors": []
+        },
+        {
+          "name": "format",
+          "signals": {
+            "pattern": ".1f"
+          },
+          "force": [],
+          "items": [
+            {
+              "value": 3,
+              "label": "3.0",
+              "text": "3.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 4,
+              "label": "4.0",
+              "text": "4.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 8,
+              "label": "8.0",
+              "text": "8.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 12,
+              "label": "12.0",
+              "text": "12.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 16,
+              "label": "16.0",
+              "text": "16.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 32,
+              "label": "32.0",
+              "text": "32.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 48,
+              "label": "48.0",
+              "text": "48.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            }
+          ],
+          "counts": {
+            "labels": 7,
+            "ticks": 7,
+            "grid": 7
+          },
+          "errors": []
+        },
+        {
+          "name": "unchanged",
+          "signals": {},
+          "force": [],
+          "items": [
+            {
+              "value": 3,
+              "label": "3.0",
+              "text": "3.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 4,
+              "label": "4.0",
+              "text": "4.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 8,
+              "label": "8.0",
+              "text": "8.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 12,
+              "label": "12.0",
+              "text": "12.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 16,
+              "label": "16.0",
+              "text": "16.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 32,
+              "label": "32.0",
+              "text": "32.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 48,
+              "label": "48.0",
+              "text": "48.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            }
+          ],
+          "counts": {
+            "labels": 7,
+            "ticks": 7,
+            "grid": 7
+          },
+          "errors": []
+        }
+      ]
+    },
+    {
+      "name": "explicit-negative",
+      "spec": {
+        "width": 360,
+        "height": 65,
+        "padding": 25,
+        "autosize": "none",
+        "signals": [
+          {
+            "name": "base",
+            "value": 4
+          },
+          {
+            "name": "domain",
+            "value": [
+              3,
+              48
+            ]
+          },
+          {
+            "name": "count",
+            "value": 5
+          },
+          {
+            "name": "step",
+            "value": 0
+          },
+          {
+            "name": "pattern",
+            "value": ","
+          },
+          {
+            "name": "tick",
+            "value": 0
+          }
+        ],
+        "scales": [
+          {
+            "name": "s",
+            "type": "log",
+            "base": {
+              "signal": "base"
+            },
+            "domain": {
+              "signal": "domain"
+            },
+            "range": [
+              0,
+              360
+            ]
+          }
+        ],
+        "axes": [
+          {
+            "scale": "s",
+            "orient": "bottom",
+            "grid": true,
+            "tickCount": {
+              "signal": "count"
+            },
+            "tickMinStep": {
+              "signal": "step"
+            },
+            "format": {
+              "signal": "pattern"
+            },
+            "labelOverlap": false,
+            "encode": {
+              "labels": {
+                "name": "labels"
+              },
+              "ticks": {
+                "name": "ticks"
+              },
+              "grid": {
+                "name": "grid"
+              }
+            },
+            "values": [
+              -48,
+              -32,
+              -16,
+              -12,
+              -8,
+              -4,
+              -3
+            ]
+          }
+        ]
+      },
+      "states": [
+        {
+          "name": "initial",
+          "signals": {
+            "domain": [
+              -48,
+              -3
+            ],
+            "count": 10
+          },
+          "force": [],
+          "items": [
+            {
+              "value": -48,
+              "label": "−48",
+              "text": "−48",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": -32,
+              "label": "−32",
+              "text": "−32",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": -16,
+              "label": "−16",
+              "text": "−16",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": -12,
+              "label": "−12",
+              "text": "−12",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": -8,
+              "label": "−8",
+              "text": "−8",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": -4,
+              "label": "−4",
+              "text": "−4",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": -3,
+              "label": "−3",
+              "text": "−3",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            }
+          ],
+          "counts": {
+            "labels": 7,
+            "ticks": 7,
+            "grid": 7
+          },
+          "errors": []
+        },
+        {
+          "name": "format",
+          "signals": {
+            "pattern": ".1f"
+          },
+          "force": [],
+          "items": [
+            {
+              "value": -48,
+              "label": "−48.0",
+              "text": "−48.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": -32,
+              "label": "−32.0",
+              "text": "−32.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": -16,
+              "label": "−16.0",
+              "text": "−16.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": -12,
+              "label": "−12.0",
+              "text": "−12.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": -8,
+              "label": "−8.0",
+              "text": "−8.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": -4,
+              "label": "−4.0",
+              "text": "−4.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": -3,
+              "label": "−3.0",
+              "text": "−3.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            }
+          ],
+          "counts": {
+            "labels": 7,
+            "ticks": 7,
+            "grid": 7
+          },
+          "errors": []
+        },
+        {
+          "name": "unchanged",
+          "signals": {},
+          "force": [],
+          "items": [
+            {
+              "value": -48,
+              "label": "−48.0",
+              "text": "−48.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": -32,
+              "label": "−32.0",
+              "text": "−32.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": -16,
+              "label": "−16.0",
+              "text": "−16.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": -12,
+              "label": "−12.0",
+              "text": "−12.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": -8,
+              "label": "−8.0",
+              "text": "−8.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": -4,
+              "label": "−4.0",
+              "text": "−4.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": -3,
+              "label": "−3.0",
+              "text": "−3.0",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            }
+          ],
+          "counts": {
+            "labels": 7,
+            "ticks": 7,
+            "grid": 7
+          },
+          "errors": []
+        }
+      ]
+    },
+    {
+      "name": "formatType-time",
+      "spec": {
+        "width": 360,
+        "height": 65,
+        "padding": 25,
+        "autosize": "none",
+        "signals": [
+          {
+            "name": "base",
+            "value": 4
+          },
+          {
+            "name": "domain",
+            "value": [
+              3,
+              48
+            ]
+          },
+          {
+            "name": "count",
+            "value": 5
+          },
+          {
+            "name": "step",
+            "value": 0
+          },
+          {
+            "name": "pattern",
+            "value": ","
+          },
+          {
+            "name": "tick",
+            "value": 0
+          }
+        ],
+        "scales": [
+          {
+            "name": "s",
+            "type": "log",
+            "base": {
+              "signal": "base"
+            },
+            "domain": {
+              "signal": "domain"
+            },
+            "range": [
+              0,
+              360
+            ]
+          }
+        ],
+        "axes": [
+          {
+            "scale": "s",
+            "orient": "bottom",
+            "grid": true,
+            "tickCount": {
+              "signal": "count"
+            },
+            "tickMinStep": {
+              "signal": "step"
+            },
+            "format": "%L",
+            "labelOverlap": false,
+            "encode": {
+              "labels": {
+                "name": "labels"
+              },
+              "ticks": {
+                "name": "ticks"
+              },
+              "grid": {
+                "name": "grid"
+              }
+            },
+            "formatType": "time"
+          }
+        ]
+      },
+      "states": [
+        {
+          "name": "initial",
+          "signals": {},
+          "force": [],
+          "items": [
+            {
+              "value": 3,
+              "label": "003",
+              "text": "003",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 4,
+              "label": "004",
+              "text": "004",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 8,
+              "label": "008",
+              "text": "008",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 12,
+              "label": "012",
+              "text": "012",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 16,
+              "label": "016",
+              "text": "016",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 32,
+              "label": "032",
+              "text": "032",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 48,
+              "label": "048",
+              "text": "048",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            }
+          ],
+          "counts": {
+            "labels": 7,
+            "ticks": 7,
+            "grid": 7
+          },
+          "errors": []
+        },
+        {
+          "name": "base2",
+          "signals": {
+            "base": 2
+          },
+          "force": [],
+          "items": [
+            {
+              "value": 4,
+              "label": "004",
+              "text": "004",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 8,
+              "label": "008",
+              "text": "008",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 16,
+              "label": "016",
+              "text": "016",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 32,
+              "label": "032",
+              "text": "032",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            }
+          ],
+          "counts": {
+            "labels": 4,
+            "ticks": 4,
+            "grid": 4
+          },
+          "errors": []
+        },
+        {
+          "name": "count2",
+          "signals": {
+            "count": 2
+          },
+          "force": [],
+          "items": [
+            {
+              "value": 4,
+              "label": "004",
+              "text": "004",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 16,
+              "label": "016",
+              "text": "016",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            }
+          ],
+          "counts": {
+            "labels": 2,
+            "ticks": 2,
+            "grid": 2
+          },
+          "errors": []
+        }
+      ]
+    },
+    {
+      "name": "formatType-utc",
+      "spec": {
+        "width": 360,
+        "height": 65,
+        "padding": 25,
+        "autosize": "none",
+        "signals": [
+          {
+            "name": "base",
+            "value": 4
+          },
+          {
+            "name": "domain",
+            "value": [
+              3,
+              48
+            ]
+          },
+          {
+            "name": "count",
+            "value": 5
+          },
+          {
+            "name": "step",
+            "value": 0
+          },
+          {
+            "name": "pattern",
+            "value": ","
+          },
+          {
+            "name": "tick",
+            "value": 0
+          }
+        ],
+        "scales": [
+          {
+            "name": "s",
+            "type": "log",
+            "base": {
+              "signal": "base"
+            },
+            "domain": {
+              "signal": "domain"
+            },
+            "range": [
+              0,
+              360
+            ]
+          }
+        ],
+        "axes": [
+          {
+            "scale": "s",
+            "orient": "bottom",
+            "grid": true,
+            "tickCount": {
+              "signal": "count"
+            },
+            "tickMinStep": {
+              "signal": "step"
+            },
+            "format": "%L",
+            "labelOverlap": false,
+            "encode": {
+              "labels": {
+                "name": "labels"
+              },
+              "ticks": {
+                "name": "ticks"
+              },
+              "grid": {
+                "name": "grid"
+              }
+            },
+            "formatType": "utc"
+          }
+        ]
+      },
+      "states": [
+        {
+          "name": "initial",
+          "signals": {},
+          "force": [],
+          "items": [
+            {
+              "value": 3,
+              "label": "003",
+              "text": "003",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 4,
+              "label": "004",
+              "text": "004",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 8,
+              "label": "008",
+              "text": "008",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 12,
+              "label": "012",
+              "text": "012",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 16,
+              "label": "016",
+              "text": "016",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 32,
+              "label": "032",
+              "text": "032",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 48,
+              "label": "048",
+              "text": "048",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            }
+          ],
+          "counts": {
+            "labels": 7,
+            "ticks": 7,
+            "grid": 7
+          },
+          "errors": []
+        },
+        {
+          "name": "base2",
+          "signals": {
+            "base": 2
+          },
+          "force": [],
+          "items": [
+            {
+              "value": 4,
+              "label": "004",
+              "text": "004",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 8,
+              "label": "008",
+              "text": "008",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 16,
+              "label": "016",
+              "text": "016",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 32,
+              "label": "032",
+              "text": "032",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            }
+          ],
+          "counts": {
+            "labels": 4,
+            "ticks": 4,
+            "grid": 4
+          },
+          "errors": []
+        },
+        {
+          "name": "count2",
+          "signals": {
+            "count": 2
+          },
+          "force": [],
+          "items": [
+            {
+              "value": 4,
+              "label": "004",
+              "text": "004",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 16,
+              "label": "016",
+              "text": "016",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            }
+          ],
+          "counts": {
+            "labels": 2,
+            "ticks": 2,
+            "grid": 2
+          },
+          "errors": []
+        }
+      ]
+    },
+    {
+      "name": "bins",
+      "spec": {
+        "width": 360,
+        "height": 65,
+        "padding": 25,
+        "autosize": "none",
+        "signals": [
+          {
+            "name": "base",
+            "value": 4
+          },
+          {
+            "name": "domain",
+            "value": [
+              3,
+              48
+            ]
+          },
+          {
+            "name": "count",
+            "value": 5
+          },
+          {
+            "name": "step",
+            "value": 0
+          },
+          {
+            "name": "pattern",
+            "value": ","
+          },
+          {
+            "name": "tick",
+            "value": 0
+          }
+        ],
+        "scales": [
+          {
+            "name": "s",
+            "type": "log",
+            "base": {
+              "signal": "base"
+            },
+            "domain": {
+              "signal": "domain"
+            },
+            "range": [
+              0,
+              360
+            ],
+            "bins": [
+              3,
+              4,
+              8,
+              12,
+              16,
+              32,
+              48
+            ]
+          }
+        ],
+        "axes": [
+          {
+            "scale": "s",
+            "orient": "bottom",
+            "grid": true,
+            "tickCount": {
+              "signal": "count"
+            },
+            "tickMinStep": {
+              "signal": "step"
+            },
+            "format": {
+              "signal": "pattern"
+            },
+            "labelOverlap": false,
+            "encode": {
+              "labels": {
+                "name": "labels"
+              },
+              "ticks": {
+                "name": "ticks"
+              },
+              "grid": {
+                "name": "grid"
+              }
+            }
+          }
+        ]
+      },
+      "states": [
+        {
+          "name": "initial",
+          "signals": {
+            "count": 3
+          },
+          "force": [],
+          "items": [
+            {
+              "value": 3,
+              "label": "3",
+              "text": "3",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 4,
+              "label": "4",
+              "text": "4",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 8,
+              "label": "8",
+              "text": "8",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 12,
+              "label": "12",
+              "text": "12",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 16,
+              "label": "16",
+              "text": "16",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 32,
+              "label": "32",
+              "text": "32",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 48,
+              "label": "48",
+              "text": "48",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            }
+          ],
+          "counts": {
+            "labels": 7,
+            "ticks": 7,
+            "grid": 7
+          },
+          "errors": []
+        },
+        {
+          "name": "span-cap",
+          "signals": {
+            "step": 10
+          },
+          "force": [],
+          "items": [
+            {
+              "value": 3,
+              "label": "3",
+              "text": "3",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 8,
+              "label": "8",
+              "text": "8",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 16,
+              "label": "16",
+              "text": "16",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 48,
+              "label": "48",
+              "text": "48",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            }
+          ],
+          "counts": {
+            "labels": 4,
+            "ticks": 4,
+            "grid": 4
+          },
+          "errors": []
+        },
+        {
+          "name": "restore",
+          "signals": {
+            "step": 0,
+            "count": 10
+          },
+          "force": [],
+          "items": [
+            {
+              "value": 3,
+              "label": "3",
+              "text": "3",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 8,
+              "label": "8",
+              "text": "8",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 16,
+              "label": "16",
+              "text": "16",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 48,
+              "label": "48",
+              "text": "48",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 4,
+              "label": "4",
+              "text": "4",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 12,
+              "label": "12",
+              "text": "12",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 32,
+              "label": "32",
+              "text": "32",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            }
+          ],
+          "counts": {
+            "labels": 7,
+            "ticks": 7,
+            "grid": 7
+          },
+          "errors": []
+        },
+        {
+          "name": "unchanged",
+          "signals": {},
+          "force": [],
+          "items": [
+            {
+              "value": 3,
+              "label": "3",
+              "text": "3",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 8,
+              "label": "8",
+              "text": "8",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 16,
+              "label": "16",
+              "text": "16",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 48,
+              "label": "48",
+              "text": "48",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 4,
+              "label": "4",
+              "text": "4",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 12,
+              "label": "12",
+              "text": "12",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 32,
+              "label": "32",
+              "text": "32",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            }
+          ],
+          "counts": {
+            "labels": 7,
+            "ticks": 7,
+            "grid": 7
+          },
+          "errors": []
+        }
+      ]
+    },
+    {
+      "name": "custom-text",
+      "spec": {
+        "width": 360,
+        "height": 65,
+        "padding": 25,
+        "autosize": "none",
+        "signals": [
+          {
+            "name": "base",
+            "value": 4
+          },
+          {
+            "name": "domain",
+            "value": [
+              3,
+              48
+            ]
+          },
+          {
+            "name": "count",
+            "value": 5
+          },
+          {
+            "name": "step",
+            "value": 0
+          },
+          {
+            "name": "pattern",
+            "value": ","
+          },
+          {
+            "name": "tick",
+            "value": 0
+          }
+        ],
+        "scales": [
+          {
+            "name": "s",
+            "type": "log",
+            "base": {
+              "signal": "base"
+            },
+            "domain": {
+              "signal": "domain"
+            },
+            "range": [
+              0,
+              360
+            ]
+          }
+        ],
+        "axes": [
+          {
+            "scale": "s",
+            "orient": "bottom",
+            "grid": true,
+            "tickCount": {
+              "signal": "count"
+            },
+            "tickMinStep": {
+              "signal": "step"
+            },
+            "format": {
+              "signal": "pattern"
+            },
+            "labelOverlap": false,
+            "encode": {
+              "labels": {
+                "name": "labels",
+                "update": {
+                  "text": {
+                    "signal": "datum.value"
+                  }
+                }
+              },
+              "ticks": {
+                "name": "ticks"
+              },
+              "grid": {
+                "name": "grid"
+              }
+            }
+          }
+        ]
+      },
+      "states": [
+        {
+          "name": "initial",
+          "signals": {},
+          "force": [],
+          "items": [
+            {
+              "value": 3,
+              "label": "",
+              "text": 3,
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 4,
+              "label": "4",
+              "text": 4,
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 8,
+              "label": "8",
+              "text": 8,
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 12,
+              "label": "",
+              "text": 12,
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 16,
+              "label": "16",
+              "text": 16,
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 32,
+              "label": "32",
+              "text": 32,
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 48,
+              "label": "",
+              "text": 48,
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            }
+          ],
+          "counts": {
+            "labels": 7,
+            "ticks": 7,
+            "grid": 7
+          },
+          "errors": []
+        },
+        {
+          "name": "unchanged",
+          "signals": {},
+          "force": [],
+          "items": [
+            {
+              "value": 3,
+              "label": "",
+              "text": 3,
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 4,
+              "label": "4",
+              "text": 4,
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 8,
+              "label": "8",
+              "text": 8,
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 12,
+              "label": "",
+              "text": 12,
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 16,
+              "label": "16",
+              "text": 16,
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 32,
+              "label": "32",
+              "text": 32,
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 48,
+              "label": "",
+              "text": 48,
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            }
+          ],
+          "counts": {
+            "labels": 7,
+            "ticks": 7,
+            "grid": 7
+          },
+          "errors": []
+        },
+        {
+          "name": "base2",
+          "signals": {
+            "base": 2
+          },
+          "force": [],
+          "items": [
+            {
+              "value": 4,
+              "label": "4",
+              "text": 4,
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 8,
+              "label": "8",
+              "text": 8,
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 16,
+              "label": "16",
+              "text": 16,
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 32,
+              "label": "32",
+              "text": 32,
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            }
+          ],
+          "counts": {
+            "labels": 4,
+            "ticks": 4,
+            "grid": 4
+          },
+          "errors": []
+        }
+      ]
+    },
+    {
+      "name": "vertical",
+      "spec": {
+        "width": 360,
+        "height": 65,
+        "padding": 25,
+        "autosize": "none",
+        "signals": [
+          {
+            "name": "base",
+            "value": 4
+          },
+          {
+            "name": "domain",
+            "value": [
+              3,
+              48
+            ]
+          },
+          {
+            "name": "count",
+            "value": 5
+          },
+          {
+            "name": "step",
+            "value": 0
+          },
+          {
+            "name": "pattern",
+            "value": ","
+          },
+          {
+            "name": "tick",
+            "value": 0
+          }
+        ],
+        "scales": [
+          {
+            "name": "s",
+            "type": "log",
+            "base": {
+              "signal": "base"
+            },
+            "domain": {
+              "signal": "domain"
+            },
+            "range": [
+              65,
+              0
+            ]
+          }
+        ],
+        "axes": [
+          {
+            "scale": "s",
+            "orient": "left",
+            "grid": true,
+            "tickCount": {
+              "signal": "count"
+            },
+            "tickMinStep": {
+              "signal": "step"
+            },
+            "format": {
+              "signal": "pattern"
+            },
+            "labelOverlap": false,
+            "encode": {
+              "labels": {
+                "name": "labels"
+              },
+              "ticks": {
+                "name": "ticks"
+              },
+              "grid": {
+                "name": "grid"
+              }
+            }
+          }
+        ]
+      },
+      "states": [
+        {
+          "name": "initial",
+          "signals": {},
+          "force": [],
+          "items": [
+            {
+              "value": 3,
+              "label": "",
+              "text": "",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 4,
+              "label": "4",
+              "text": "4",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 8,
+              "label": "8",
+              "text": "8",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 12,
+              "label": "",
+              "text": "",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 16,
+              "label": "16",
+              "text": "16",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 32,
+              "label": "32",
+              "text": "32",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 48,
+              "label": "",
+              "text": "",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            }
+          ],
+          "counts": {
+            "labels": 7,
+            "ticks": 7,
+            "grid": 7
+          },
+          "errors": []
+        },
+        {
+          "name": "unchanged",
+          "signals": {},
+          "force": [],
+          "items": [
+            {
+              "value": 3,
+              "label": "",
+              "text": "",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 4,
+              "label": "4",
+              "text": "4",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 8,
+              "label": "8",
+              "text": "8",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 12,
+              "label": "",
+              "text": "",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 16,
+              "label": "16",
+              "text": "16",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 32,
+              "label": "32",
+              "text": "32",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 48,
+              "label": "",
+              "text": "",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            }
+          ],
+          "counts": {
+            "labels": 7,
+            "ticks": 7,
+            "grid": 7
+          },
+          "errors": []
+        },
+        {
+          "name": "base2",
+          "signals": {
+            "base": 2
+          },
+          "force": [],
+          "items": [
+            {
+              "value": 4,
+              "label": "4",
+              "text": "4",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 8,
+              "label": "8",
+              "text": "8",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 16,
+              "label": "16",
+              "text": "16",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 32,
+              "label": "32",
+              "text": "32",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            }
+          ],
+          "counts": {
+            "labels": 4,
+            "ticks": 4,
+            "grid": 4
+          },
+          "errors": []
+        }
+      ]
+    },
+    {
+      "name": "fractional-base",
+      "spec": {
+        "width": 360,
+        "height": 65,
+        "padding": 25,
+        "autosize": "none",
+        "signals": [
+          {
+            "name": "base",
+            "value": 4
+          },
+          {
+            "name": "domain",
+            "value": [
+              3,
+              48
+            ]
+          },
+          {
+            "name": "count",
+            "value": 5
+          },
+          {
+            "name": "step",
+            "value": 0
+          },
+          {
+            "name": "pattern",
+            "value": ","
+          },
+          {
+            "name": "tick",
+            "value": 0
+          }
+        ],
+        "scales": [
+          {
+            "name": "s",
+            "type": "log",
+            "base": {
+              "signal": "base"
+            },
+            "domain": {
+              "signal": "domain"
+            },
+            "range": [
+              0,
+              360
+            ]
+          }
+        ],
+        "axes": [
+          {
+            "scale": "s",
+            "orient": "bottom",
+            "grid": true,
+            "tickCount": {
+              "signal": "count"
+            },
+            "tickMinStep": {
+              "signal": "step"
+            },
+            "format": {
+              "signal": "pattern"
+            },
+            "labelOverlap": false,
+            "encode": {
+              "labels": {
+                "name": "labels"
+              },
+              "ticks": {
+                "name": "ticks"
+              },
+              "grid": {
+                "name": "grid"
+              }
+            }
+          }
+        ]
+      },
+      "states": [
+        {
+          "name": "initial",
+          "signals": {
+            "base": 2.5
+          },
+          "force": [],
+          "items": [
+            {
+              "value": 6.25,
+              "label": "6.25",
+              "text": "6.25",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 15.625,
+              "label": "15.625",
+              "text": "15.625",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 39.0625,
+              "label": "39.0625",
+              "text": "39.0625",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            }
+          ],
+          "counts": {
+            "labels": 3,
+            "ticks": 3,
+            "grid": 3
+          },
+          "errors": []
+        },
+        {
+          "name": "base-e",
+          "signals": {
+            "base": 2.718281828459045
+          },
+          "force": [],
+          "items": [
+            {
+              "value": 7.38905609893065,
+              "label": "7.38905609893",
+              "text": "7.38905609893",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 20.085536923187668,
+              "label": "20.0855369232",
+              "text": "20.0855369232",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            }
+          ],
+          "counts": {
+            "labels": 2,
+            "ticks": 2,
+            "grid": 2
+          },
+          "errors": []
+        },
+        {
+          "name": "unchanged",
+          "signals": {},
+          "force": [],
+          "items": [
+            {
+              "value": 7.38905609893065,
+              "label": "7.38905609893",
+              "text": "7.38905609893",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 20.085536923187668,
+              "label": "20.0855369232",
+              "text": "20.0855369232",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            }
+          ],
+          "counts": {
+            "labels": 2,
+            "ticks": 2,
+            "grid": 2
+          },
+          "errors": []
+        }
+      ]
+    },
+    {
+      "name": "unknown-formatType",
+      "spec": {
+        "width": 360,
+        "height": 65,
+        "padding": 25,
+        "autosize": "none",
+        "signals": [
+          {
+            "name": "base",
+            "value": 4
+          },
+          {
+            "name": "domain",
+            "value": [
+              3,
+              48
+            ]
+          },
+          {
+            "name": "count",
+            "value": 5
+          },
+          {
+            "name": "step",
+            "value": 0
+          },
+          {
+            "name": "pattern",
+            "value": ","
+          },
+          {
+            "name": "tick",
+            "value": 0
+          }
+        ],
+        "scales": [
+          {
+            "name": "s",
+            "type": "log",
+            "base": {
+              "signal": "base"
+            },
+            "domain": {
+              "signal": "domain"
+            },
+            "range": [
+              0,
+              360
+            ]
+          }
+        ],
+        "axes": [
+          {
+            "scale": "s",
+            "orient": "bottom",
+            "grid": true,
+            "tickCount": {
+              "signal": "count"
+            },
+            "tickMinStep": {
+              "signal": "step"
+            },
+            "format": {
+              "signal": "pattern"
+            },
+            "labelOverlap": false,
+            "encode": {
+              "labels": {
+                "name": "labels"
+              },
+              "ticks": {
+                "name": "ticks"
+              },
+              "grid": {
+                "name": "grid"
+              }
+            },
+            "formatType": "nonsense"
+          }
+        ]
+      },
+      "states": [
+        {
+          "name": "initial",
+          "signals": {},
+          "force": [],
+          "items": [
+            {
+              "value": 3,
+              "label": "",
+              "text": "",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 4,
+              "label": "4",
+              "text": "4",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 8,
+              "label": "8",
+              "text": "8",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 12,
+              "label": "",
+              "text": "",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 16,
+              "label": "16",
+              "text": "16",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 32,
+              "label": "32",
+              "text": "32",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 48,
+              "label": "",
+              "text": "",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            }
+          ],
+          "counts": {
+            "labels": 7,
+            "ticks": 7,
+            "grid": 7
+          },
+          "errors": []
+        },
+        {
+          "name": "unchanged",
+          "signals": {},
+          "force": [],
+          "items": [
+            {
+              "value": 3,
+              "label": "",
+              "text": "",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 4,
+              "label": "4",
+              "text": "4",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 8,
+              "label": "8",
+              "text": "8",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 12,
+              "label": "",
+              "text": "",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 16,
+              "label": "16",
+              "text": "16",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 32,
+              "label": "32",
+              "text": "32",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 48,
+              "label": "",
+              "text": "",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            }
+          ],
+          "counts": {
+            "labels": 7,
+            "ticks": 7,
+            "grid": 7
+          },
+          "errors": []
+        },
+        {
+          "name": "base2",
+          "signals": {
+            "base": 2
+          },
+          "force": [],
+          "items": [
+            {
+              "value": 4,
+              "label": "4",
+              "text": "4",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 8,
+              "label": "8",
+              "text": "8",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 16,
+              "label": "16",
+              "text": "16",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 32,
+              "label": "32",
+              "text": "32",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": false,
+              "sharedTick": true,
+              "sharedGrid": true
+            }
+          ],
+          "counts": {
+            "labels": 4,
+            "ticks": 4,
+            "grid": 4
+          },
+          "errors": []
+        }
+      ]
+    },
+    {
+      "name": "count-zero",
+      "spec": {
+        "width": 360,
+        "height": 65,
+        "padding": 25,
+        "autosize": "none",
+        "signals": [
+          {
+            "name": "base",
+            "value": 4
+          },
+          {
+            "name": "domain",
+            "value": [
+              3,
+              48
+            ]
+          },
+          {
+            "name": "count",
+            "value": 5
+          },
+          {
+            "name": "step",
+            "value": 0
+          },
+          {
+            "name": "pattern",
+            "value": ","
+          },
+          {
+            "name": "tick",
+            "value": 0
+          }
+        ],
+        "scales": [
+          {
+            "name": "s",
+            "type": "log",
+            "base": {
+              "signal": "base"
+            },
+            "domain": {
+              "signal": "domain"
+            },
+            "range": [
+              0,
+              360
+            ]
+          }
+        ],
+        "axes": [
+          {
+            "scale": "s",
+            "orient": "bottom",
+            "grid": true,
+            "tickCount": {
+              "signal": "count"
+            },
+            "tickMinStep": {
+              "signal": "step"
+            },
+            "format": {
+              "signal": "pattern"
+            },
+            "labelOverlap": false,
+            "encode": {
+              "labels": {
+                "name": "labels"
+              },
+              "ticks": {
+                "name": "ticks"
+              },
+              "grid": {
+                "name": "grid"
+              }
+            }
+          }
+        ]
+      },
+      "states": [
+        {
+          "name": "initial",
+          "signals": {
+            "count": 0
+          },
+          "force": [],
+          "items": [],
+          "counts": {
+            "labels": 0,
+            "ticks": 0,
+            "grid": 0
+          },
+          "errors": []
+        },
+        {
+          "name": "count5",
+          "signals": {
+            "count": 5
+          },
+          "force": [],
+          "items": [
+            {
+              "value": 3,
+              "label": "",
+              "text": "",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 4,
+              "label": "4",
+              "text": "4",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 8,
+              "label": "8",
+              "text": "8",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 12,
+              "label": "",
+              "text": "",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 16,
+              "label": "16",
+              "text": "16",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 32,
+              "label": "32",
+              "text": "32",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 48,
+              "label": "",
+              "text": "",
+              "opacity": 1,
+              "sameItem": null,
+              "sameDatum": null,
+              "sharedTick": true,
+              "sharedGrid": true
+            }
+          ],
+          "counts": {
+            "labels": 7,
+            "ticks": 7,
+            "grid": 7
+          },
+          "errors": []
+        },
+        {
+          "name": "unchanged",
+          "signals": {},
+          "force": [],
+          "items": [
+            {
+              "value": 3,
+              "label": "",
+              "text": "",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 4,
+              "label": "4",
+              "text": "4",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 8,
+              "label": "8",
+              "text": "8",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 12,
+              "label": "",
+              "text": "",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 16,
+              "label": "16",
+              "text": "16",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 32,
+              "label": "32",
+              "text": "32",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            },
+            {
+              "value": 48,
+              "label": "",
+              "text": "",
+              "opacity": 1,
+              "sameItem": true,
+              "sameDatum": true,
+              "sharedTick": true,
+              "sharedGrid": true
+            }
+          ],
+          "counts": {
+            "labels": 7,
+            "ticks": 7,
+            "grid": 7
+          },
+          "errors": []
+        }
+      ]
+    }
+  ]
+}

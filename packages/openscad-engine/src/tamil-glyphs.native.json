@@ -1,0 +1,93 @@
+{
+  "reference": "HarfBuzz 15.0.0; Tamil horizontal shaping, default ignorables removed",
+  "cases": [
+    {
+      "file": "NotoSansTamil",
+      "text": "ஃெ",
+      "ids": [
+        5,
+        46,
+        243
+      ]
+    },
+    {
+      "file": "NotoSansTamil",
+      "text": "ாீ",
+      "ids": [
+        243,
+        43,
+        41
+      ]
+    },
+    {
+      "file": "NotoSansTamil",
+      "text": "ெை",
+      "ids": [
+        48,
+        46,
+        243
+      ]
+    },
+    {
+      "file": "NotoSansTamil",
+      "text": "௧ெ",
+      "ids": [
+        46,
+        56
+      ]
+    },
+    {
+      "file": "NotoSerifTamil",
+      "text": "ஃெ",
+      "ids": [
+        209,
+        42,
+        39
+      ]
+    },
+    {
+      "file": "NotoSerifTamil",
+      "text": "ாீ",
+      "ids": [
+        39,
+        69,
+        5
+      ]
+    },
+    {
+      "file": "NotoSerifTamil",
+      "text": "ெை",
+      "ids": [
+        7,
+        42,
+        39
+      ]
+    },
+    {
+      "file": "NotoSerifTamil",
+      "text": "௧ெ",
+      "ids": [
+        42,
+        128
+      ]
+    },
+    {
+      "file": "NotoSansTamil",
+      "text": "ீ்",
+      "ids": [
+        243,
+        43,
+        52
+      ]
+    },
+    {
+      "file": "NotoSerifTamil",
+      "text": "ீ்",
+      "ids": [
+        39,
+        69,
+        60
+      ]
+    }
+  ]
+}

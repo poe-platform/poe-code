@@ -140,6 +140,18 @@ export function* layoutText(parameters: TextParameters, font: OpenTypeFont, step
     for (let i = clusters.length - 1; i >= 0; i--) for (const character of clusters[i]!) { if (step()) yield; characters.push(character); }
   }
   characters = yield* normalizeText(characters.join(""), font, step, allocate);
+  if (script === 0x74616d6c) {
+    // Tamil O, OO and AU surround their base with separate vowel components.
+    const split: string[] = [];
+    allocate(characters.length);
+    for (const character of characters) {
+      if (step()) yield;
+      if (character === "\u0bca" || character === "\u0bcb" || character === "\u0bcc") {
+        allocate(1); split.push(character === "\u0bcb" ? "\u0bc7" : "\u0bc6", character === "\u0bcc" ? "\u0bd7" : "\u0bbe");
+      } else split.push(character);
+    }
+    characters = split;
+  }
   if (script === 0x62656e67) {
     // Bengali O and AU have both pre-base and post-base vowel components.
     const split: string[] = [];

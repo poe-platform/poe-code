@@ -8,10 +8,11 @@ export const indicBlocks: Readonly<Record<number, number>> = {
   0x64657661: 0x900, // Devanagari
   0x62656e67: 0x980, // Bengali
   0x67757275: 0xa00, // Gurmukhi
-  0x67756a72: 0xa80 // Gujarati
+  0x67756a72: 0xa80, // Gujarati
+  0x74616d6c: 0xb80 // Tamil
 };
 
-// Shaping follows the OpenType dev2, bng2, gur2 and gjr2 models.
+// Shaping follows the OpenType dev2, bng2, gur2, gjr2 and tml2 models.
 // https://learn.microsoft.com/en-us/typography/script-development/devanagari
 // https://learn.microsoft.com/en-us/typography/script-development/bengali
 function category(code: number): string {
@@ -32,15 +33,17 @@ function consonant(glyph: GlyphPosition): boolean {
 
 function baseCharacter(glyph: GlyphPosition): boolean {
   const code = glyph.indic!.code;
-  return consonant(glyph) || category(code) === "Vowel_Independent" || code === 0x25cc || code === 0xa0;
+  return consonant(glyph) || category(code) === "Vowel_Independent" || code === 0x25cc || code === 0xa0
+    || code >= 0xbe6 && code <= 0xbef;
 }
 
 /** Basic forms stay within syllables; final presentation sees adjacent text. */
 export function* shapeIndic(glyphs: GlyphPosition[], substitution: GlyphSubstitution | undefined, glyphId: (code: number) => number, vertical: boolean, script: number, language: number, step: () => boolean, allocate: (count: number) => void): Generator<void> {
   const block = indicBlocks[script]!;
   const halantCode = block + 0x4d;
-  const ra = (code: number | undefined): boolean => script !== 0x67757275 && (code === block + 0x30 || script === 0x62656e67 && code === 0x9f0);
-  const prebase = (code: number): boolean => code === block + 0x3f || script === 0x62656e67 && (code === 0x9c7 || code === 0x9c8);
+  const ra = (code: number | undefined): boolean => script !== 0x67757275 && script !== 0x74616d6c && (code === block + 0x30 || script === 0x62656e67 && code === 0x9f0);
+  const prebase = (code: number): boolean => script === 0x74616d6c ? code >= 0xbc6 && code <= 0xbc8
+    : code === block + 0x3f || script === 0x62656e67 && (code === 0x9c7 || code === 0x9c8);
   allocate(glyphs.length);
   const source = glyphs.slice(); glyphs.length = 0;
   const consonantForms = new Map<number, number>();
@@ -56,7 +59,7 @@ export function* shapeIndic(glyphs: GlyphPosition[], substitution: GlyphSubstitu
     }
     const brokenPrefix = prefixEnd > start && category(source[prefixEnd]?.indic?.code ?? 0) === "Vowel_Dependent";
     let finalSigns = initialCategory === "Gemination_Mark" || initialCategory === "Bindu" || initialCategory === "Visarga" || initialCategory === "Cantillation_Mark";
-    if (initialCategory !== "Number" && initialCategory !== "Avagraha" && (initialCategory || baseCharacter(first))) {
+    if ((initialCategory !== "Number" || script === 0x74616d6c) && initialCategory !== "Avagraha" && initialCategory !== "Modifying_Letter" && (initialCategory || baseCharacter(first))) {
       while (end < source.length) {
         if (step()) yield;
         const glyph = source[end]!, code = glyph.indic!.code, kind = category(code);
@@ -79,7 +82,7 @@ export function* shapeIndic(glyphs: GlyphPosition[], substitution: GlyphSubstitu
     }
     allocate(end - start);
     const syllable = source.slice(start, end); start = end;
-    if (brokenPrefix || !baseCharacter(first) && initialCategory && initialCategory !== "Number" && initialCategory !== "Avagraha") {
+    if (brokenPrefix || !baseCharacter(first) && initialCategory && initialCategory !== "Number" && initialCategory !== "Avagraha" && initialCategory !== "Modifying_Letter") {
       const id = glyphId(0x25cc);
       if (id) { allocate(10); syllable.unshift({ id, x: 0, y: 0, advanceX: 0, advanceY: 0, indic: { code: 0x25cc } }); }
     }
@@ -124,13 +127,25 @@ export function* shapeIndic(glyphs: GlyphPosition[], substitution: GlyphSubstitu
     }
     // Pre-base vowels precede half forms, while an initial Ra+halant stays first.
     allocate(syllable.length);
-    const matras: GlyphPosition[] = [], rest: GlyphPosition[] = [];
-    for (const glyph of syllable) { if (step()) yield; (prebase(glyph.indic!.code) ? matras : rest).push(glyph); }
+    const matras: GlyphPosition[] = [], above: GlyphPosition[] = [], rest: GlyphPosition[] = [];
+    for (const glyph of syllable) {
+      if (step()) yield;
+      (prebase(glyph.indic!.code) ? matras : script === 0x74616d6c && glyph.indic!.code === 0xbc0 ? above : rest).push(glyph);
+    }
+    // Tamil places successive left vowels nearest the start and above vowels
+    // before right vowels, including in syllables with a dotted-circle base.
+    if (script === 0x74616d6c) matras.reverse();
     const prefix = reph ? 2 : 0;
     syllable.length = 0;
+    let placedAbove = false;
     for (let i = 0; i <= rest.length; i++) {
       if (step()) yield;
       if (i === prefix) for (const glyph of matras) { if (step()) yield; syllable.push(glyph); }
+      if (!placedAbove && (i === rest.length || category(rest[i]!.indic!.code) === "Vowel_Dependent"
+        || i === rest.length - 1 && rest[i]!.indic!.code === halantCode)) {
+        for (const glyph of above) { if (step()) yield; syllable.push(glyph); }
+        placedAbove = true;
+      }
       if (i < rest.length) syllable.push(rest[i]!);
     }
     if (substitution) {

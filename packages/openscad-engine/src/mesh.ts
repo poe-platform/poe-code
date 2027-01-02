@@ -29,6 +29,9 @@ export const vertexTolerance = new WeakMap<Vec3, number>();
 // Affine arithmetic error is an input to a later plane crossing. Keep it
 // separate from the already-conditioned allowance used to repair seams.
 export const transformRoundoff = new WeakMap<Vec3, number>();
+// Zero-volume surfaces retain points for hulls and raw exports, but do not
+// contribute material to solid operations. Colors share the vertex buffer.
+export const collapsedVertices = new WeakSet<Vec3[]>();
 
 export function subtract(a: Vec3, b: Vec3): Vec3 { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
 export function dot(a: Vec3, b: Vec3): number { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }

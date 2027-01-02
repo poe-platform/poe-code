@@ -1,0 +1,352 @@
+[
+  {
+    "source": "module plate(z){translate([0,0,z])polyhedron([[0,0,0],[2,0,0],[0,3,0]],[[0,1,2]]);}hull()plate(0);",
+    "empty": false,
+    "volume": 0,
+    "area": 6,
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2,
+        3,
+        0
+      ]
+    }
+  },
+  {
+    "source": "module plate(z){translate([0,0,z])polyhedron([[0,0,0],[2,0,0],[0,3,0]],[[0,1,2]]);}hull()plate(2);",
+    "empty": false,
+    "volume": 0,
+    "area": 6,
+    "bounds": {
+      "min": [
+        0,
+        0,
+        2
+      ],
+      "max": [
+        2,
+        3,
+        2
+      ]
+    }
+  },
+  {
+    "source": "module plate(z){translate([0,0,z])polyhedron([[0,0,0],[2,0,0],[0,3,0]],[[0,1,2]]);}intersection(){hull()plate(2);translate([0,0,1])cube(2);}",
+    "empty": true
+  },
+  {
+    "source": "module plate(z){translate([0,0,z])polyhedron([[0,0,0],[2,0,0],[0,3,0]],[[0,1,2]]);}union(){hull()plate(2);translate([10,0,0])cube(1);}",
+    "empty": false,
+    "volume": 0.9999999999999999,
+    "area": 6,
+    "bounds": {
+      "min": [
+        10,
+        0,
+        0
+      ],
+      "max": [
+        11,
+        1,
+        1
+      ]
+    }
+  },
+  {
+    "source": "module plate(z){translate([0,0,z])polyhedron([[0,0,0],[2,0,0],[0,3,0]],[[0,1,2]]);}hull(){plate(0);translate([3,0,0])plate(0);}",
+    "empty": false,
+    "volume": 0,
+    "area": 24,
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        5,
+        3,
+        0
+      ]
+    }
+  },
+  {
+    "source": "module plate(z){translate([0,0,z])polyhedron([[0,0,0],[2,0,0],[0,3,0]],[[0,1,2]]);}hull()scale([1,1,0])cube(1);",
+    "empty": false,
+    "volume": 0,
+    "area": 2,
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        1,
+        1,
+        0
+      ]
+    }
+  },
+  {
+    "source": "module plate(z){translate([0,0,z])polyhedron([[0,0,0],[2,0,0],[0,3,0]],[[0,1,2]]);}hull()rotate([90,0,0])plate(2);",
+    "empty": false,
+    "volume": 0,
+    "area": 6,
+    "bounds": {
+      "min": [
+        0,
+        -2,
+        0
+      ],
+      "max": [
+        2,
+        -2,
+        3
+      ]
+    }
+  },
+  {
+    "source": "module plate(z){translate([0,0,z])polyhedron([[0,0,0],[2,0,0],[0,3,0]],[[0,1,2]]);}hull()multmatrix([[1,0,0,0],[0,1,0,0],[1,1,1,0]])plate(2);",
+    "empty": false,
+    "volume": 0,
+    "area": 10.392304845413264,
+    "bounds": {
+      "min": [
+        0,
+        0,
+        2
+      ],
+      "max": [
+        2,
+        3,
+        5
+      ]
+    }
+  },
+  {
+    "source": "module plate(z){translate([0,0,z])polyhedron([[0,0,0],[2,0,0],[0,3,0]],[[0,1,2]]);}hull()scale([1,0,0])cube();",
+    "empty": false,
+    "volume": 0,
+    "area": 0,
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        1,
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "source": "module plate(z){translate([0,0,z])polyhedron([[0,0,0],[2,0,0],[0,3,0]],[[0,1,2]]);}hull(){plate(0);plate(0);}",
+    "empty": false,
+    "volume": 0,
+    "area": 6,
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2,
+        3,
+        0
+      ]
+    }
+  },
+  {
+    "source": "module plate(z){translate([0,0,z])polyhedron([[0,0,0],[2,0,0],[0,3,0]],[[0,1,2]]);}difference(){cube(3);hull()plate(2);}",
+    "empty": false,
+    "volume": 27,
+    "area": 54,
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        3,
+        3,
+        3
+      ]
+    }
+  },
+  {
+    "source": "module plate(z){translate([0,0,z])polyhedron([[0,0,0],[2,0,0],[0,3,0]],[[0,1,2]]);}difference(){hull()plate(2);cube(3);}",
+    "empty": true
+  },
+  {
+    "source": "module plate(z){translate([0,0,z])polyhedron([[0,0,0],[2,0,0],[0,3,0]],[[0,1,2]]);}union(){color(\"red\")rotate([25,45,70])hull()plate(2);translate([10,0,0])cube();}",
+    "empty": false,
+    "volume": 0.9999999999999999,
+    "area": 6,
+    "bounds": {
+      "min": [
+        10,
+        0,
+        0
+      ],
+      "max": [
+        11,
+        1,
+        1
+      ]
+    }
+  },
+  {
+    "source": "module plate(z){translate([0,0,z])polyhedron([[0,0,0],[2,0,0],[0,3,0]],[[0,1,2]]);}hull(){hull()plate(0);translate([0,0,2])cube();}",
+    "empty": false,
+    "volume": 6.5,
+    "area": 23.315304713416293,
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2,
+        3,
+        3
+      ]
+    }
+  },
+  {
+    "source": "module plate(z){translate([0,0,z])polyhedron([[0,0,0],[2,0,0],[0,3,0]],[[0,1,2]]);}hull(){union(){hull()plate(0);translate([10,0,0])cube();}translate([10,0,2])cube();}",
+    "empty": false,
+    "volume": 3,
+    "area": 14,
+    "bounds": {
+      "min": [
+        10,
+        0,
+        0
+      ],
+      "max": [
+        11,
+        1,
+        3
+      ]
+    }
+  },
+  {
+    "source": "module plate(z){translate([0,0,z])polyhedron([[0,0,0],[2,0,0],[0,3,0]],[[0,1,2]]);}hull()scale(0)cube();",
+    "empty": false,
+    "volume": 0,
+    "area": 0,
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "source": "module plate(z){translate([0,0,z])polyhedron([[0,0,0],[2,0,0],[0,3,0]],[[0,1,2]]);}hull()polyhedron([[0,0,0],[2,0,0]],[[0,1,1]]);",
+    "empty": false,
+    "volume": 0,
+    "area": 0,
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2,
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "source": "module plate(z){translate([0,0,z])polyhedron([[0,0,0],[2,0,0],[0,3,0]],[[0,1,2]]);}hull()polyhedron([[2,3,4]],[[0,0,0]]);",
+    "empty": false,
+    "volume": 0,
+    "area": 0,
+    "bounds": {
+      "min": [
+        2,
+        3,
+        4
+      ],
+      "max": [
+        2,
+        3,
+        4
+      ]
+    }
+  },
+  {
+    "source": "module plate(z){translate([0,0,z])polyhedron([[0,0,0],[2,0,0],[0,3,0]],[[0,1,2]]);}hull(){hull()scale([1,0,0])cube();translate([0,0,2])cube();}",
+    "empty": false,
+    "volume": 2,
+    "area": 11.23606797749979,
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        1,
+        1,
+        3
+      ]
+    }
+  },
+  {
+    "source": "module plate(z){translate([0,0,z])polyhedron([[0,0,0],[2,0,0],[0,3,0]],[[0,1,2]]);}hull()polyhedron([[0,1,0],[0,0,0],[0,2,0]],[[0,1,2]]);",
+    "empty": false,
+    "volume": 0,
+    "area": 0,
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        0,
+        2,
+        0
+      ]
+    }
+  },
+  {
+    "source": "module plate(z){translate([0,0,z])polyhedron([[0,0,0],[2,0,0],[0,3,0]],[[0,1,2]]);}hull()polyhedron([[0,0,1],[0,0,0],[0,0,2]],[[0,1,2]]);",
+    "empty": false,
+    "volume": 0,
+    "area": 0,
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        0,
+        0,
+        2
+      ]
+    }
+  }
+]

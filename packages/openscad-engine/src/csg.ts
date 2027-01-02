@@ -1,4 +1,4 @@
-import { constructionTolerance, vertexTolerance, transformRoundoff, cross, dot, meshBounds, normalize, subtract, transformMesh, triangleCross, type Color, type Matrix, type Mesh, type Vec3 } from "./mesh.js";
+import { collapsedVertices, constructionTolerance, vertexTolerance, transformRoundoff, cross, dot, meshBounds, normalize, subtract, transformMesh, triangleCross, type Color, type Matrix, type Mesh, type Vec3 } from "./mesh.js";
 import type { GeometryBudget } from "./geometry-budget.js";
 import { cube } from "./primitives.js";
 import { conformMesh, repairWinding, triangulateFace } from "./topology.js";
@@ -23,9 +23,6 @@ const classifiers = new WeakMap<Mesh, Classifier>();
 // Derive planes before affine rounding can tilt very thin triangles. Keep
 // this provenance lazy: rendering a transformed mesh needs no boundary BSP.
 const transformedBoundaries = new WeakMap<Mesh, { source: Mesh; matrix: Matrix }>();
-// Singular affine transforms retain their points for hulls and raw exports,
-// but enclose no solid. Color changes share the same vertex buffer.
-export const collapsedVertices = new WeakSet<Vec3[]>();
 
 function singularMatrix(matrix: Matrix): boolean {
   const a = normalize(matrix[0]), b = normalize(matrix[1]), c = normalize(matrix[2]);

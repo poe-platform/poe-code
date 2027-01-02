@@ -1,4 +1,4 @@
-import { constructionTolerance, vertexTolerance, cross, dot, meshBounds, normalize, subtract, type Face, type Mesh, type Vec2, type Vec3 } from "./mesh.js";
+import { collapsedVertices, constructionTolerance, vertexTolerance, cross, dot, meshBounds, normalize, subtract, type Face, type Mesh, type Vec2, type Vec3 } from "./mesh.js";
 import type { GeometryBudget } from "./geometry-budget.js";
 
 /** Repair inconsistent winding only when every edge bounds two faces. Raw
@@ -424,7 +424,9 @@ export function* triangulateFace(mesh: Mesh, face: Face, budget: GeometryBudget)
 
 /** Retain construction accuracy in the returned data, including across workers. */
 export function* finalizeMesh(mesh: Mesh, budget: GeometryBudget): Generator<void, Mesh> {
-  mesh = yield* conformMesh(mesh, budget);
+  // Line and point hulls intentionally contain degenerate facets. They have
+  // no solid boundary to repair, and welding would erase their raw geometry.
+  if (!collapsedVertices.has(mesh.vertices)) mesh = yield* conformMesh(mesh, budget);
   const precision = constructionTolerance.get(mesh.vertices);
   return precision === undefined ? mesh : { ...mesh, precision };
 }

@@ -1,5 +1,5 @@
 import type { GeometryBudget } from "./geometry-budget.js";
-import { constructionTolerance, cross, dot, normalize, subtract, triangleCross, type Geometry, type Mesh, type Region, type Vec2, type Vec3 } from "./mesh.js";
+import { collapsedVertices, constructionTolerance, cross, dot, normalize, subtract, triangleCross, type Geometry, type Mesh, type Region, type Vec2, type Vec3 } from "./mesh.js";
 
 export function* hull2(points: Vec2[], budget: GeometryBudget): Generator<void, Region> {
   points.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
@@ -50,7 +50,7 @@ function orientation(a: Vec3, b: Vec3, c: Vec3, d: Vec3): number {
 
 export function* hull3(points: Vec3[], budget: GeometryBudget): Generator<void, Mesh> {
   const empty: Mesh = { dimension: 3, vertices: [], faces: [] };
-  if (points.length < 4) return empty;
+  if (!points.length) return empty;
   let first = 0;
   for (let i = 1; i < points.length; i++) {
     if (budget.step()) yield;
@@ -72,7 +72,35 @@ export function* hull3(points: Vec3[], budget: GeometryBudget): Generator<void, 
   const fourth = yield* farthest(i => Math.abs(dot(normal, subtract(points[i]!, points[first]!))));
   const span = Math.hypot(...subtract(points[second]!, points[first]!));
   const epsilon = Math.max(span * 1e-10, ...points[first]!.map(n => Math.abs(n) * Number.EPSILON * 16));
-  if (Math.abs(dot(normal, subtract(points[fourth]!, points[first]!))) <= epsilon) return empty;
+  if (Math.abs(dot(normal, subtract(points[fourth]!, points[first]!))) <= epsilon) {
+    if (normal.every(value => value === 0)) {
+      const opposite = yield* farthest(i => Math.hypot(...subtract(points[i]!, points[second]!)));
+      const vertices = opposite === second ? [points[second]!] : [points[second]!, points[opposite]!];
+      budget.allocate(vertices.length, 2);
+      collapsedVertices.add(vertices);
+      // Degenerate facets keep line/point hulls available to later hulls and
+      // mesh exports, while their surface area and solid volume remain zero.
+      const last = vertices.length - 1;
+      return { dimension: 3, vertices, faces: [{ vertices: [0, 0, last] }, { vertices: [last, last, 0] }] };
+    }
+    // Drop the coordinate with the largest normal component. The projected
+    // hull retains the original 3D vertices, including vertical/slanted planes.
+    const dropped = Math.abs(normal[0]) >= Math.abs(normal[1]) && Math.abs(normal[0]) >= Math.abs(normal[2]) ? 0
+      : Math.abs(normal[1]) >= Math.abs(normal[2]) ? 1 : 2;
+    const originals = new Map<Vec2, Vec3>(), projected: Vec2[] = [];
+    for (const point of points) {
+      if (budget.step()) yield;
+      const flat: Vec2 = dropped === 0 ? [point[1], point[2]] : dropped === 1 ? [point[0], point[2]] : [point[0], point[1]];
+      projected.push(flat); originals.set(flat, point);
+    }
+    if (budget.step(projected.length * Math.ceil(Math.log2(projected.length + 1)))) yield;
+    const contour = (yield* hull2(projected, budget)).contours[0];
+    if (!contour) return empty;
+    budget.allocate(contour.length, 2);
+    const vertices = contour.map(point => originals.get(point)!), indices = vertices.map((_, index) => index);
+    collapsedVertices.add(vertices);
+    return { dimension: 3, vertices, faces: [{ vertices: indices }, { vertices: [...indices].reverse() }] };
+  }
   const interior: Vec3 = [0, 0, 0];
   for (const i of [first, second, third, fourth]) for (const axis of [0, 1, 2] as const) interior[axis] += points[i]![axis] / 4;
   const adjacency = new Map<string, Triangle>();

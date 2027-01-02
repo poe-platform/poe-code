@@ -1,0 +1,562 @@
+{
+  "reference": "Vega 6.5.0, Chrome SVG renderer; recorded 2027-01-02",
+  "cases": [
+    {
+      "name": "ltr-custom-ellipsis",
+      "spec": {
+        "width": 235,
+        "height": 105,
+        "padding": 10,
+        "marks": [
+          {
+            "type": "text",
+            "name": "text",
+            "encode": {
+              "update": {
+                "x": {
+                  "value": 15
+                },
+                "y": {
+                  "value": 25
+                },
+                "fontSize": {
+                  "value": 16
+                },
+                "fill": {
+                  "value": "#243041"
+                },
+                "text": {
+                  "value": "Alpha beta gamma delta"
+                },
+                "limit": {
+                  "value": 92
+                },
+                "ellipsis": {
+                  "value": "[..]"
+                },
+                "dir": {
+                  "value": "ltr"
+                },
+                "align": {
+                  "value": "left"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "text": "Alpha bet[..]",
+          "lines": [],
+          "origin": [
+            25,
+            35
+          ],
+          "direction": null,
+          "anchor": "start"
+        }
+      ]
+    },
+    {
+      "name": "ltr-empty-ellipsis",
+      "spec": {
+        "width": 235,
+        "height": 105,
+        "padding": 10,
+        "marks": [
+          {
+            "type": "text",
+            "name": "text",
+            "encode": {
+              "update": {
+                "x": {
+                  "value": 15
+                },
+                "y": {
+                  "value": 25
+                },
+                "fontSize": {
+                  "value": 16
+                },
+                "fill": {
+                  "value": "#243041"
+                },
+                "text": {
+                  "value": "Alpha beta gamma delta"
+                },
+                "limit": {
+                  "value": 92
+                },
+                "ellipsis": {
+                  "value": ""
+                },
+                "dir": {
+                  "value": "ltr"
+                },
+                "align": {
+                  "value": "left"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "text": "Alpha bet\u2026",
+          "lines": [],
+          "origin": [
+            25,
+            35
+          ],
+          "direction": null,
+          "anchor": "start"
+        }
+      ]
+    },
+    {
+      "name": "rtl-custom-ellipsis",
+      "spec": {
+        "width": 235,
+        "height": 105,
+        "padding": 10,
+        "marks": [
+          {
+            "type": "text",
+            "name": "text",
+            "encode": {
+              "update": {
+                "x": {
+                  "value": 15
+                },
+                "y": {
+                  "value": 25
+                },
+                "fontSize": {
+                  "value": 16
+                },
+                "fill": {
+                  "value": "#243041"
+                },
+                "text": {
+                  "value": "Alpha beta gamma delta"
+                },
+                "limit": {
+                  "value": 92
+                },
+                "ellipsis": {
+                  "value": "[..]"
+                },
+                "dir": {
+                  "value": "rtl"
+                },
+                "align": {
+                  "value": "right"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "text": "[..]ma delta",
+          "lines": [],
+          "origin": [
+            90,
+            35
+          ],
+          "direction": null,
+          "anchor": "end"
+        }
+      ]
+    },
+    {
+      "name": "rtl-empty-ellipsis",
+      "spec": {
+        "width": 235,
+        "height": 105,
+        "padding": 10,
+        "marks": [
+          {
+            "type": "text",
+            "name": "text",
+            "encode": {
+              "update": {
+                "x": {
+                  "value": 15
+                },
+                "y": {
+                  "value": 25
+                },
+                "fontSize": {
+                  "value": 16
+                },
+                "fill": {
+                  "value": "#243041"
+                },
+                "text": {
+                  "value": "Alpha beta gamma delta"
+                },
+                "limit": {
+                  "value": 92
+                },
+                "ellipsis": {
+                  "value": ""
+                },
+                "dir": {
+                  "value": "rtl"
+                },
+                "align": {
+                  "value": "right"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "text": "\u2026mma delta",
+          "lines": [],
+          "origin": [
+            101,
+            35
+          ],
+          "direction": null,
+          "anchor": "end"
+        }
+      ]
+    },
+    {
+      "name": "delimiter-and-empty",
+      "spec": {
+        "width": 235,
+        "height": 105,
+        "padding": 10,
+        "marks": [
+          {
+            "type": "text",
+            "name": "delimited",
+            "encode": {
+              "update": {
+                "x": {
+                  "value": 15
+                },
+                "y": {
+                  "value": 25
+                },
+                "fontSize": {
+                  "value": 16
+                },
+                "fill": {
+                  "value": "#243041"
+                },
+                "text": {
+                  "value": "Alpha|beta|gamma"
+                },
+                "lineBreak": {
+                  "value": "|"
+                },
+                "lineHeight": {
+                  "value": 25
+                }
+              }
+            }
+          },
+          {
+            "type": "text",
+            "name": "emptyDelimiter",
+            "encode": {
+              "update": {
+                "x": {
+                  "value": 15
+                },
+                "y": {
+                  "value": 25
+                },
+                "fontSize": {
+                  "value": 16
+                },
+                "fill": {
+                  "value": "#243041"
+                },
+                "text": {
+                  "value": "XYZ"
+                },
+                "lineBreak": {
+                  "value": ""
+                },
+                "dx": {
+                  "value": 135
+                }
+              }
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "text": "Alphabetagamma",
+          "lines": [
+            {
+              "text": "Alpha",
+              "x": 0,
+              "dy": 0
+            },
+            {
+              "text": "beta",
+              "x": 0,
+              "dy": 25
+            },
+            {
+              "text": "gamma",
+              "x": 0,
+              "dy": 25
+            }
+          ],
+          "origin": [
+            25,
+            35
+          ],
+          "direction": null,
+          "anchor": "start"
+        },
+        {
+          "text": "XYZ",
+          "lines": [],
+          "origin": [
+            160,
+            35
+          ],
+          "direction": null,
+          "anchor": "start"
+        }
+      ]
+    },
+    {
+      "name": "array-ignores-delimiter",
+      "spec": {
+        "width": 235,
+        "height": 105,
+        "padding": 10,
+        "marks": [
+          {
+            "type": "text",
+            "name": "text",
+            "encode": {
+              "update": {
+                "x": {
+                  "value": 15
+                },
+                "y": {
+                  "value": 25
+                },
+                "fontSize": {
+                  "value": 16
+                },
+                "fill": {
+                  "value": "#243041"
+                },
+                "text": {
+                  "value": [
+                    "Alpha|beta",
+                    "gamma delta"
+                  ]
+                },
+                "lineBreak": {
+                  "value": "|"
+                },
+                "lineHeight": {
+                  "value": 28
+                },
+                "limit": {
+                  "value": 92
+                },
+                "ellipsis": {
+                  "value": "[..]"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "text": "Alpha|betagamma d[..]",
+          "lines": [
+            {
+              "text": "Alpha|beta",
+              "x": 0,
+              "dy": 0
+            },
+            {
+              "text": "gamma d[..]",
+              "x": 0,
+              "dy": 28
+            }
+          ],
+          "origin": [
+            25,
+            35
+          ],
+          "direction": null,
+          "anchor": "start"
+        }
+      ]
+    },
+    {
+      "name": "subtitle-top-lineheight-24",
+      "spec": {
+        "width": 235,
+        "height": 105,
+        "padding": 10,
+        "marks": [],
+        "title": {
+          "text": [
+            "Main heading",
+            "second line"
+          ],
+          "subtitle": [
+            "Subtitle one",
+            "Subtitle two",
+            "Subtitle three"
+          ],
+          "orient": "top",
+          "anchor": "start",
+          "fontSize": 16,
+          "lineHeight": 21,
+          "subtitleFontSize": 13,
+          "subtitleLineHeight": 24,
+          "offset": 8
+        }
+      },
+      "expected": [
+        {
+          "text": "Main headingsecond line",
+          "lines": [
+            {
+              "text": "Main heading",
+              "x": 0,
+              "dy": 0
+            },
+            {
+              "text": "second line",
+              "x": 0,
+              "dy": 21
+            }
+          ],
+          "origin": [
+            10,
+            23
+          ],
+          "direction": null,
+          "anchor": "start"
+        },
+        {
+          "text": "Subtitle oneSubtitle twoSubtitle three",
+          "lines": [
+            {
+              "text": "Subtitle one",
+              "x": 0,
+              "dy": 0
+            },
+            {
+              "text": "Subtitle two",
+              "x": 0,
+              "dy": 24
+            },
+            {
+              "text": "Subtitle three",
+              "x": 0,
+              "dy": 24
+            }
+          ],
+          "origin": [
+            10,
+            60
+          ],
+          "direction": null,
+          "anchor": "start"
+        }
+      ]
+    },
+    {
+      "name": "subtitle-left-lineheight-0",
+      "spec": {
+        "width": 235,
+        "height": 105,
+        "padding": 10,
+        "marks": [],
+        "title": {
+          "text": [
+            "Main heading",
+            "second line"
+          ],
+          "subtitle": [
+            "Subtitle one",
+            "Subtitle two",
+            "Subtitle three"
+          ],
+          "orient": "left",
+          "anchor": "start",
+          "fontSize": 16,
+          "lineHeight": 21,
+          "subtitleFontSize": 13,
+          "subtitleLineHeight": 0,
+          "offset": 8
+        }
+      },
+      "expected": [
+        {
+          "text": "Main headingsecond line",
+          "lines": [
+            {
+              "text": "Main heading",
+              "x": 0,
+              "dy": 0
+            },
+            {
+              "text": "second line",
+              "x": 0,
+              "dy": 21
+            }
+          ],
+          "origin": [
+            24,
+            115
+          ],
+          "direction": null,
+          "anchor": "start"
+        },
+        {
+          "text": "Subtitle oneSubtitle twoSubtitle three",
+          "lines": [
+            {
+              "text": "Subtitle one",
+              "x": 0,
+              "dy": 0
+            },
+            {
+              "text": "Subtitle two",
+              "x": 0,
+              "dy": 0
+            },
+            {
+              "text": "Subtitle three",
+              "x": 0,
+              "dy": 0
+            }
+          ],
+          "origin": [
+            61,
+            115
+          ],
+          "direction": null,
+          "anchor": "start"
+        }
+      ]
+    }
+  ]
+}

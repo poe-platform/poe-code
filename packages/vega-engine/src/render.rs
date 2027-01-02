@@ -2984,11 +2984,7 @@ impl Renderer<'_> {
         };
         let baseline = "alphabetic";
         self.push(&format!("<text transform=\"translate({x},{y}) rotate({})\" x=\"{dx}\" y=\"{dy}\" text-anchor=\"{anchor}\" dominant-baseline=\"{baseline}\" font-family=\"{}\" font-size=\"{font_size}\"", num(p, "angle", 0.), escape(&string(p, "font", self.style.font))?))?;
-        for (key, name) in [
-            ("fontWeight", "font-weight"),
-            ("fontStyle", "font-style"),
-            ("direction", "direction"),
-        ] {
+        for (key, name) in [("fontWeight", "font-weight"), ("fontStyle", "font-style")] {
             if let Some(v) = p.get(key) {
                 self.push(&format!(" {name}=\"{}\"", escape(&text(v))?))?;
             }
@@ -2998,7 +2994,10 @@ impl Renderer<'_> {
         let value = p.get("text").unwrap_or(&Value::Null);
         let lines = if let Value::Array(values) = value {
             values.iter().map(text).collect::<Vec<_>>()
-        } else if let Some(delimiter) = p.get("lineBreak") {
+        } else if let Some(delimiter) = p.get("lineBreak").filter(|delimiter| {
+            matches!(delimiter, Value::String(chars) if !chars.is_empty())
+                && matches!(value, Value::String(chars) if !chars.is_empty())
+        }) {
             text(value)
                 .split(&text(delimiter))
                 .map(str::to_owned)
@@ -6426,7 +6425,10 @@ impl Renderer<'_> {
                 let value = p.get("text").unwrap_or(&Value::Null);
                 let lines = if let Value::Array(lines) = value {
                     lines.len()
-                } else if let Some(delimiter) = p.get("lineBreak") {
+                } else if let Some(delimiter) = p.get("lineBreak").filter(|delimiter| {
+                    matches!(delimiter, Value::String(chars) if !chars.is_empty())
+                        && matches!(value, Value::String(chars) if !chars.is_empty())
+                }) {
                     text(value).split(&text(delimiter)).count()
                 } else {
                     1
@@ -6464,7 +6466,10 @@ impl Renderer<'_> {
                     let value = p.get("text").unwrap_or(&Value::Null);
                     let lines = if let Value::Array(lines) = value {
                         lines.iter().map(text).collect::<Vec<_>>()
-                    } else if let Some(delimiter) = p.get("lineBreak") {
+                    } else if let Some(delimiter) = p.get("lineBreak").filter(|delimiter| {
+                        matches!(delimiter, Value::String(chars) if !chars.is_empty())
+                            && matches!(value, Value::String(chars) if !chars.is_empty())
+                    }) {
                         text(value)
                             .split(&text(delimiter))
                             .map(str::to_owned)
@@ -7543,7 +7548,10 @@ fn truncate_text(
     if limit <= 0. || text_width(text, p, fonts, budget)? <= limit {
         return Ok(text.into());
     }
-    let ellipsis = string(p, "ellipsis", "…");
+    let ellipsis = match p.get("ellipsis") {
+        Some(Value::String(chars)) if !chars.is_empty() => String::from_utf16_lossy(chars),
+        _ => "…".into(),
+    };
     let ellipsis_width = text_width(&ellipsis, p, fonts, budget)?;
     if ellipsis_width > limit {
         return Ok(String::new());
@@ -14514,6 +14522,100 @@ mod tests {
     }
 
     #[test]
+    fn text_options_match_recorded_ellipsis_lines_and_subtitle_spacing() {
+        use svg_renderer_rust::xml::{Element, Node};
+        fn collect<'a>(element: &'a Element, output: &mut Vec<&'a Element>) {
+            if element.name == "text" {
+                output.push(element);
+            }
+            for child in &element.children {
+                if let Node::Element(child) = child {
+                    collect(child, output);
+                }
+            }
+        }
+        fn content(element: &Element) -> String {
+            element
+                .children
+                .iter()
+                .map(|child| match child {
+                    Node::Text(value) => value.clone(),
+                    Node::Element(child) => content(child),
+                })
+                .collect()
+        }
+        let fixture = spec(include_str!("../test/text-options-reference.json"));
+        let Value::Array(cases) = fixture.get("cases").unwrap() else {
+            panic!()
+        };
+        let mut failures = Vec::new();
+        for case in cases {
+            let source = case.get("spec").unwrap();
+            let mut context = context("native");
+            let output =
+                render(source, &mut context, &mut Budget::new(1_000_000, 100_000)).unwrap();
+            let root = svg_renderer_rust::xml::parse(&output).unwrap();
+            let mut actual = Vec::new();
+            collect(&root, &mut actual);
+            let Value::Array(expected) = case.get("expected").unwrap() else {
+                panic!()
+            };
+            assert_eq!(actual.len(), expected.len());
+            for (element, expected) in actual.into_iter().zip(expected) {
+                let mut lines = Vec::new();
+                for child in &element.children {
+                    if let Node::Element(child) = child {
+                        let attribute_number = |key| {
+                            child
+                                .attribute(key)
+                                .or_else(|| {
+                                    if key == "x" {
+                                        element.attribute(key)
+                                    } else {
+                                        None
+                                    }
+                                })
+                                .unwrap_or("0")
+                                .parse::<f64>()
+                                .unwrap()
+                        };
+                        lines.push(Value::Object(vec![
+                            ("text".encode_utf16().collect(), literal(&content(child))),
+                            (
+                                "x".encode_utf16().collect(),
+                                Value::Number(attribute_number("x")),
+                            ),
+                            (
+                                "dy".encode_utf16().collect(),
+                                Value::Number(attribute_number("dy")),
+                            ),
+                        ]));
+                    }
+                }
+                // Vega dir chooses the truncation side; emitting SVG direction
+                // additionally reverses punctuation and moves the end anchor.
+                let direction = element
+                    .attribute("direction")
+                    .map(literal)
+                    .unwrap_or(Value::Null);
+                if literal(&content(element)) != *expected.get("text").unwrap()
+                    || Value::Array(lines) != *expected.get("lines").unwrap()
+                    || direction != *expected.get("direction").unwrap()
+                    || element.attribute("text-anchor")
+                        != Some(text(expected.get("anchor").unwrap()).as_str())
+                {
+                    failures.push(format!(
+                        "{}: {}",
+                        text(case.get("name").unwrap()),
+                        element.serialize()
+                    ));
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
     fn text_limits_use_portable_font_metrics_and_unicode_fallback() {
         let fonts = crate::styles::font_faces().unwrap();
         let mut p = Properties::new();
@@ -15321,7 +15423,8 @@ mod tests {
             "native",
         );
         assert!(output.contains("d=\"M-5,-5L5,-5L5,5Z\""));
-        assert!(output.contains("direction=\"rtl\""));
+        assert!(!output.contains("direction=\"rtl\""));
+        assert!(output.contains(">…"));
         assert!(output.contains("ij</text>"));
     }
     #[test]

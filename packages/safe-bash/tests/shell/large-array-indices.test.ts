@@ -65,13 +65,17 @@ for (const index of ["2", "9223372036854775807"]) {
 }
 
 for (const command of ["declare -a", "typeset -a", "local -a"]) {
-  test(`${command} lists indexed bindings without a name`, async context => {
+  test(`${command} lists bindings without a name`, async context => {
     const { shell } = setup();
     context.after(() => shell.dispose());
     const result = await shell.exec(`f(){ local -ax z_array=([9007199254740993]=value); local z_scalar=other; ${command}; }; f`);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
-    assert.deepEqual(result.stdout.split("\n").filter(line => line.includes(" z_")), ['declare -ax z_array=([9007199254740993]="value")']);
+    // GNU Bash local lists all locals even when -a is supplied; declare filters.
+    assert.deepEqual(result.stdout.split("\n").filter(line => line.includes(" z_")), [
+      'declare -ax z_array=([9007199254740993]="value")',
+      ...(command === "local -a" ? ['declare -- z_scalar="other"'] : []),
+    ]);
   });
 }
 

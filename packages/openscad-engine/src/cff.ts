@@ -19,7 +19,7 @@ export class CffFont {
   private readonly version2: boolean;
   private readonly variations: number[][];
 
-  constructor(private readonly bytes: Uint8Array, glyphCount: number, unitsPerEm: number) {
+  constructor(private readonly bytes: Uint8Array, glyphCount: number, unitsPerEm: number, private readonly coordinates: readonly number[] = []) {
     this.view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     this.version2 = bytes[0] === 2;
     const header = this.version2 ? 5 : 4;
@@ -165,15 +165,17 @@ export class CffFont {
     const regions = view.getUint32(2), count = view.getUint16(6), axes = view.getUint16(regions), regionCount = view.getUint16(regions + 2);
     if (8 + count * 4 > length || regions + 4 + axes * regionCount * 6 > length) throw new TypeError("CFF2 variations exceed store");
     const scalars: number[] = [];
-    // OpenSCAD text uses the font's default instance: all normalized axis
-    // coordinates are zero. A participating non-neutral region contributes
-    // zero there. Invalid region axes are ignored per OpenType's algorithm.
+    if (this.coordinates.length && axes !== this.coordinates.length) throw new TypeError("invalid CFF2 variation axes");
     for (let region = 0; region < regionCount; region++) {
       let scalar = 1;
       for (let axis = 0; axis < axes; axis++) {
         const cursor = regions + 4 + (region * axes + axis) * 6;
-        const start = view.getInt16(cursor), peak = view.getInt16(cursor + 2), end = view.getInt16(cursor + 4);
-        if (start <= peak && peak <= end && !(start < 0 && end > 0) && peak !== 0) scalar = 0;
+        const start = view.getInt16(cursor) / 16384, peak = view.getInt16(cursor + 2) / 16384, end = view.getInt16(cursor + 4) / 16384;
+        const value = this.coordinates[axis] ?? 0;
+        if (!peak || start > peak || peak > end || start < 0 && end > 0 || value === peak) continue;
+        if (value <= start || value >= end) { scalar = 0; break; }
+        const axisScalar = Math.round((value < peak ? (value - start) / (peak - start) : (end - value) / (end - peak)) * 65536);
+        scalar = Math.round(scalar * axisScalar) / 65536;
       }
       scalars.push(scalar);
     }
@@ -192,7 +194,10 @@ export class CffFont {
     const weights = this.variations[variationIndex], count = stack.pop();
     if (!weights || count === undefined || !Number.isInteger(count) || count < 1 || count * (weights.length + 1) > stack.length) throw new TypeError("invalid CFF2 blend operands");
     const start = stack.length - count * (weights.length + 1);
-    for (let i = 0; i < count; i++) for (let j = 0; j < weights.length; j++) stack[start + i]! += weights[j]! * stack[start + count + i * weights.length + j]!;
+    for (let i = 0; i < count; i++) for (let j = 0; j < weights.length; j++) {
+      const delta = weights[j]! * stack[start + count + i * weights.length + j]!;
+      stack[start + i]! += Math.sign(delta) * Math.round(Math.abs(delta) * 65536) / 65536;
+    }
     stack.length = start + count;
     return count * (weights.length + 1);
   }
@@ -233,7 +238,12 @@ export class CffFont {
     const [a, b, c, d, tx, ty] = this.dictionaries[this.selection[glyph]!]!.matrix;
     for (const contour of contours) for (const point of contour) {
       if (budget.step()) yield;
-      const { x, y } = point; point.x = a * x + c * y + tx; point.y = b * x + d * y + ty;
+      // Native text requests more than 2000 ppem. The CFF interpreter emits
+      // unscaled integer coordinates before applying the font matrix and scale.
+      // The fallback transform first rounds 16.16 points at a 1/64 scale.
+      const x = Math.floor(Math.sign(point.x) * Math.round(Math.abs(point.x) * 1024) / 1024);
+      const y = Math.floor(Math.sign(point.y) * Math.round(Math.abs(point.y) * 1024) / 1024);
+      point.x = a * x + c * y + tx; point.y = b * x + d * y + ty;
       if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) throw new TypeError("non-finite CFF font matrix result");
     }
     return contours;

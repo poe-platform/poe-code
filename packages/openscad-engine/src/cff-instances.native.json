@@ -1,0 +1,426 @@
+{
+  "source": "https://raw.githubusercontent.com/adobe-fonts/source-sans/release/VF/SourceSans3VF-Upright.otf",
+  "sourceSha256": "3d0dfd6a3a644ab3d462a737923ffac41fb0ae007ce9ba83c24e6bfa76aa56c7",
+  "sha256": "2528500bd4c2aff15f35513f830d9e61b92b216159f521bd023490e2cf74f8cb",
+  "description": "Source Sans 3 CFF2 variable font subset containing Hamburg AVTo, FontTools 4.61.1; reference OpenSCAD 2026.11-RC1.",
+  "license": "Copyright 2010-2024 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'. All Rights Reserved. Source is a trademark of Adobe in the United States and/or other countries.\n\nThis Font Software is licensed under the SIL Open Font License, Version 1.1.\n\nThis license is copied below, and is also available with a FAQ at: http://scripts.sil.org/OFL\n\n\n-----------------------------------------------------------\nSIL OPEN FONT LICENSE Version 1.1 - 26 February 2007\n-----------------------------------------------------------\n\nPREAMBLE\nThe goals of the Open Font License (OFL) are to stimulate worldwide\ndevelopment of collaborative font projects, to support the font creation\nefforts of academic and linguistic communities, and to provide a free and\nopen framework in which fonts may be shared and improved in partnership\nwith others.\n\nThe OFL allows the licensed fonts to be used, studied, modified and\nredistributed freely as long as they are not sold by themselves. The\nfonts, including any derivative works, can be bundled, embedded, \nredistributed and/or sold with any software provided that any reserved\nnames are not used by derivative works. The fonts and derivatives,\nhowever, cannot be released under any other type of license. The\nrequirement for fonts to remain under this license does not apply\nto any document created using the fonts or their derivatives.\n\nDEFINITIONS\n\"Font Software\" refers to the set of files released by the Copyright\nHolder(s) under this license and clearly marked as such. This may\ninclude source files, build scripts and documentation.\n\n\"Reserved Font Name\" refers to any names specified as such after the\ncopyright statement(s).\n\n\"Original Version\" refers to the collection of Font Software components as\ndistributed by the Copyright Holder(s).\n\n\"Modified Version\" refers to any derivative made by adding to, deleting,\nor substituting -- in part or in whole -- any of the components of the\nOriginal Version, by changing formats or by porting the Font Software to a\nnew environment.\n\n\"Author\" refers to any designer, engineer, programmer, technical\nwriter or other person who contributed to the Font Software.\n\nPERMISSION & CONDITIONS\nPermission is hereby granted, free of charge, to any person obtaining\na copy of the Font Software, to use, study, copy, merge, embed, modify,\nredistribute, and sell modified and unmodified copies of the Font\nSoftware, subject to the following conditions:\n\n1) Neither the Font Software nor any of its individual components,\nin Original or Modified Versions, may be sold by itself.\n\n2) Original or Modified Versions of the Font Software may be bundled,\nredistributed and/or sold with any software, provided that each copy\ncontains the above copyright notice and this license. These can be\nincluded either as stand-alone text files, human-readable headers or\nin the appropriate machine-readable metadata fields within text or\nbinary files as long as those fields can be easily viewed by the user.\n\n3) No Modified Version of the Font Software may use the Reserved Font\nName(s) unless explicit written permission is granted by the corresponding\nCopyright Holder. This restriction only applies to the primary font name as\npresented to the users.\n\n4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font\nSoftware shall not be used to promote, endorse or advertise any\nModified Version, except to acknowledge the contribution(s) of the\nCopyright Holder(s) and the Author(s) or with their explicit written\npermission.\n\n5) The Font Software, modified or unmodified, in part or in whole,\nmust be distributed entirely under this license, and must not be\ndistributed under any other license. The requirement for fonts to\nremain under this license does not apply to any document created\nusing the Font Software.\n\nTERMINATION\nThis license becomes null and void if any of the above conditions are\nnot met.\n\nDISCLAIMER\nTHE FONT SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND,\nEXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF\nMERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT\nOF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE\nCOPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,\nINCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL\nDAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING\nFROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM\nOTHER DEALINGS IN THE FONT SOFTWARE.\n",
+  "base64": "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AG4AdAAgAFMAbwBmAHQAdwBhAHIAZQAgAGkAcwAgAGwAaQBjAGUAbgBzAGUAZAAgAHUAbgBkAGUAcgAgAHQAaABlACAAUwBJAEwAIABPAHAAZQBuACAARgBvAG4AdAAgAEwAaQBjAGUAbgBzAGUALAAgAFYAZQByAHMAaQBvAG4AIAAxAC4AMQAuACAAVABoAGkAcwAgAGwAaQBjAGUAbgBzAGUAIABpAHMAIABhAHYAYQBpAGwAYQBiAGwAZQAgAHcAaQB0AGgAIABhACAARgBBAFEAIABhAHQAOgAgAGgAdAB0AHAAOgAvAC8AcwBjAHIAaQBwAHQAcwAuAHMAaQBsAC4AbwByAGcALwBPAEYATAAuACAAVABoAGkAcwAgAEYAbwBuAHQAIABTAG8AZgB0AHcAYQByAGUAIABpAHMAIABkAGkAcwB0AHIAaQBiAHUAdABlAGQAIABvAG4AIABhAG4AICAYAEEAUwAgAEkAUyAZACAAQgBBAFMASQBTACwAIABXAEkAVABIAE8AVQBUACAAVwBBAFIAUgBBAE4AVABJAEUAUwAgAE8AUgAgAEMATwBOAEQASQBUAEkATwBOAFMAIABPAEYAIABBAE4AWQAgAEsASQBOAEQALAAgAGUAaQB0AGgAZQByACAAZQB4AHAAcgBlAHMAcwAgAG8AcgAgAGkAbQBwAGwAaQBlAGQALgAgAFMAZQBlACAAdABoAGUAIABTAEkATAAgAE8AcABlAG4AIABGAG8AbgB0ACAATABpAGMAZQBuAHMAZQAgAGYAbwByACAAdABoAGUAIABzAHAAZQBjAGkAZgBpAGMAIABsAGEAbgBnAHUAYQBnAGUALAAgAHAAZQByAG0AaQBzAHMAaQBvAG4AcwAgAGEAbgBkACAAbABpAG0AaQB0AGEAdABpAG8AbgBzACAAZwBvAHYAZQByAG4AaQBuAGcAIAB5AG8AdQByACAAdQBzAGUAIABvAGYAIAB0AGgAaQBzACAARgBvAG4AdAAgAFMAbwBmAHQAdwBhAHIAZQAuAGgAdAB0AHAAOgAvAC8AcwBjAHIAaQBwAHQAcwAuAHMAaQBsAC4AbwByAGcALwBPAEYATABTAG8AdQByAGMAZQBTAGEAbgBzADMAVQBwAHIAaQBnAGgAdABJAHQAYQBsAGkAYwBFAHgAdAByAGEATABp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",
+  "native": [
+    {
+      "font": "SourceSans3VF",
+      "direction": "ltr",
+      "parameters": "\"Hamburg AVTo\",font=\"SourceSans3VF\",direction=\"ltr\",size=10",
+      "echoes": [
+        "ECHO: { nominal : { ascent : 13.8889, descent : -4.5278 }, max : { ascent : 10.0278, descent : -3.25 }, interline : 18.4167, font : { family : \"SourceSans3VF\", style : \"Regular\" } }",
+        "ECHO: [[1.2352, -3.1168], [83.9526, 13.0112], [85.8228, 0], [0, 0], 9.8944, -3.1168]"
+      ],
+      "geometry": {
+        "dimension": 3,
+        "empty": false,
+        "volume": 447.35774725150014,
+        "area": 1347.340078066542,
+        "bounds": {
+          "min": [
+            1.2361,
+            -3.1111,
+            0
+          ],
+          "max": [
+            85.1839,
+            9.8889,
+            2
+          ]
+        },
+        "vertices": 456,
+        "faces": 892,
+        "unbalancedEdges": 0,
+        "fanArea": 1347.340078066542,
+        "areaMethod": "rendered face triangulation"
+      }
+    },
+    {
+      "font": "SourceSans3VF:style=ExtraLight",
+      "direction": "ltr",
+      "parameters": "\"Hamburg AVTo\",font=\"SourceSans3VF:style=ExtraLight\",direction=\"ltr\",size=10",
+      "echoes": [
+        "ECHO: { nominal : { ascent : 13.8889, descent : -4.5278 }, max : { ascent : 10.0278, descent : -3.25 }, interline : 18.4167, font : { family : \"SourceSans3VF\", style : \"Regular\" } }",
+        "ECHO: [[1.2352, -3.1168], [83.9526, 13.0112], [85.8228, 0], [0, 0], 9.8944, -3.1168]"
+      ],
+      "geometry": {
+        "dimension": 3,
+        "empty": false,
+        "volume": 447.35774725150014,
+        "area": 1347.340078066542,
+        "bounds": {
+          "min": [
+            1.2361,
+            -3.1111,
+            0
+          ],
+          "max": [
+            85.1839,
+            9.8889,
+            2
+          ]
+        },
+        "vertices": 456,
+        "faces": 892,
+        "unbalancedEdges": 0,
+        "fanArea": 1347.340078066542,
+        "areaMethod": "rendered face triangulation"
+      }
+    },
+    {
+      "font": "SourceSans3VF:style=Light",
+      "direction": "ltr",
+      "parameters": "\"Hamburg AVTo\",font=\"SourceSans3VF:style=Light\",direction=\"ltr\",size=10",
+      "echoes": [
+        "ECHO: { nominal : { ascent : 13.8889, descent : -4.5278 }, max : { ascent : 10.0278, descent : -3.25 }, interline : 18.4167, font : { family : \"SourceSans3VF\", style : \"Light\" } }",
+        "ECHO: [[1.344, -3.2256], [81.4237, 13.216], [83.4975, 0], [0, 0], 9.9904, -3.2256]"
+      ],
+      "geometry": {
+        "dimension": 3,
+        "empty": false,
+        "volume": 257.7156052191,
+        "area": 1172.7244462524404,
+        "bounds": {
+          "min": [
+            1.3472,
+            -3.2222,
+            0
+          ],
+          "max": [
+            82.7614,
+            9.9861,
+            2
+          ]
+        },
+        "vertices": 456,
+        "faces": 892,
+        "unbalancedEdges": 0,
+        "fanArea": 1172.7244462524404,
+        "areaMethod": "rendered face triangulation"
+      }
+    },
+    {
+      "font": "SourceSans3VF:style=Regular",
+      "direction": "ltr",
+      "parameters": "\"Hamburg AVTo\",font=\"SourceSans3VF:style=Regular\",direction=\"ltr\",size=10",
+      "echoes": [
+        "ECHO: { nominal : { ascent : 13.8889, descent : -4.5278 }, max : { ascent : 10.0278, descent : -3.25 }, interline : 18.4167, font : { family : \"SourceSans3VF\", style : \"Regular\" } }",
+        "ECHO: [[1.2352, -3.1168], [83.9526, 13.0112], [85.8228, 0], [0, 0], 9.8944, -3.1168]"
+      ],
+      "geometry": {
+        "dimension": 3,
+        "empty": false,
+        "volume": 447.35774725150014,
+        "area": 1347.340078066542,
+        "bounds": {
+          "min": [
+            1.2361,
+            -3.1111,
+            0
+          ],
+          "max": [
+            85.1839,
+            9.8889,
+            2
+          ]
+        },
+        "vertices": 456,
+        "faces": 892,
+        "unbalancedEdges": 0,
+        "fanArea": 1347.340078066542,
+        "areaMethod": "rendered face triangulation"
+      }
+    },
+    {
+      "font": "SourceSans3VF:style=Medium",
+      "direction": "ltr",
+      "parameters": "\"Hamburg AVTo\",font=\"SourceSans3VF:style=Medium\",direction=\"ltr\",size=10",
+      "echoes": [
+        "ECHO: { nominal : { ascent : 13.8889, descent : -4.5278 }, max : { ascent : 10.0278, descent : -3.25 }, interline : 18.4167, font : { family : \"SourceSans3VF\", style : \"Medium\" } }",
+        "ECHO: [[1.1904, -3.072], [85.0557, 12.9216], [86.8534, 0], [0, 0], 9.8496, -3.072]"
+      ],
+      "geometry": {
+        "dimension": 3,
+        "empty": false,
+        "volume": 526.5476636985996,
+        "area": 1420.372540894022,
+        "bounds": {
+          "min": [
+            1.1944,
+            -3.0694,
+            0
+          ],
+          "max": [
+            86.2423,
+            9.8472,
+            2
+          ]
+        },
+        "vertices": 456,
+        "faces": 892,
+        "unbalancedEdges": 0,
+        "fanArea": 1420.372540894022,
+        "areaMethod": "rendered face triangulation"
+      }
+    },
+    {
+      "font": "SourceSans3VF:style=Semibold",
+      "direction": "ltr",
+      "parameters": "\"Hamburg AVTo\",font=\"SourceSans3VF:style=Semibold\",direction=\"ltr\",size=10",
+      "echoes": [
+        "ECHO: { nominal : { ascent : 13.8889, descent : -4.5278 }, max : { ascent : 10.0278, descent : -3.25 }, interline : 18.4167, font : { family : \"SourceSans3VF\", style : \"Semibold\" } }",
+        "ECHO: [[1.1328, -3.0336], [86.1598, 12.8448], [87.8584, 0], [0, 0], 9.8112, -3.0336]"
+      ],
+      "geometry": {
+        "dimension": 3,
+        "empty": false,
+        "volume": 603.6018668669994,
+        "area": 1491.296203837739,
+        "bounds": {
+          "min": [
+            1.1389,
+            -3.0278,
+            0
+          ],
+          "max": [
+            87.289,
+            9.8056,
+            2
+          ]
+        },
+        "vertices": 456,
+        "faces": 892,
+        "unbalancedEdges": 0,
+        "fanArea": 1491.296203837739,
+        "areaMethod": "rendered face triangulation"
+      }
+    },
+    {
+      "font": "SourceSans3VF:style=Bold",
+      "direction": "ltr",
+      "parameters": "\"Hamburg AVTo\",font=\"SourceSans3VF:style=Bold\",direction=\"ltr\",size=10",
+      "echoes": [
+        "ECHO: { nominal : { ascent : 13.8889, descent : -4.5278 }, max : { ascent : 10.0278, descent : -3.25 }, interline : 18.4167, font : { family : \"SourceSans3VF\", style : \"Bold\" } }",
+        "ECHO: [[1.0496, -2.9312], [88.2692, 12.6592], [89.8143, 0], [0, 0], 9.728, -2.9312]"
+      ],
+      "geometry": {
+        "dimension": 3,
+        "empty": false,
+        "volume": 740.2450349067999,
+        "area": 1616.291165625902,
+        "bounds": {
+          "min": [
+            1.0556,
+            -2.9306,
+            0
+          ],
+          "max": [
+            89.3143,
+            9.7222,
+            2
+          ]
+        },
+        "vertices": 454,
+        "faces": 888,
+        "unbalancedEdges": 0,
+        "fanArea": 1616.291165625902,
+        "areaMethod": "rendered face triangulation"
+      }
+    },
+    {
+      "font": "SourceSans3VF:style=Bold",
+      "direction": "ttb",
+      "parameters": "\"Hamburg AVTo\",font=\"SourceSans3VF:style=Bold\",direction=\"ttb\",size=10",
+      "echoes": [
+        "ECHO: { nominal : { ascent : 13.8889, descent : -4.5278 }, max : { ascent : 10.0278, descent : -3.25 }, interline : 18.4167, font : { family : \"SourceSans3VF\", style : \"Bold\" } }",
+        "ECHO: [[-0.0062, -209.812], [10.1893, 209.814], [0, -221], [0, 0], 9.728, -2.9312]"
+      ],
+      "geometry": {
+        "dimension": 3,
+        "empty": false,
+        "volume": 740.2389915276001,
+        "area": 1616.2858321452425,
+        "bounds": {
+          "min": [
+            0,
+            -209.806,
+            0
+          ],
+          "max": [
+            10.1806,
+            0,
+            2
+          ]
+        },
+        "vertices": 454,
+        "faces": 888,
+        "unbalancedEdges": 0,
+        "fanArea": 1616.2858321452425,
+        "areaMethod": "rendered face triangulation"
+      }
+    },
+    {
+      "font": "SourceSans3VF:style=Black",
+      "direction": "ltr",
+      "parameters": "\"Hamburg AVTo\",font=\"SourceSans3VF:style=Black\",direction=\"ltr\",size=10",
+      "echoes": [
+        "ECHO: { nominal : { ascent : 13.8889, descent : -4.5278 }, max : { ascent : 10.0278, descent : -3.25 }, interline : 18.4167, font : { family : \"SourceSans3VF\", style : \"Black\" } }",
+        "ECHO: [[0.9984, -2.8672], [89.9194, 12.5376], [91.3612, 0], [0, 0], 9.6704, -2.8672]"
+      ],
+      "geometry": {
+        "dimension": 3,
+        "empty": false,
+        "volume": 844.0863241570003,
+        "area": 1711.4772694510843,
+        "bounds": {
+          "min": [
+            1,
+            -2.8611,
+            0
+          ],
+          "max": [
+            90.9167,
+            9.6667,
+            2
+          ]
+        },
+        "vertices": 456,
+        "faces": 892,
+        "unbalancedEdges": 0,
+        "fanArea": 1711.4772694510843,
+        "areaMethod": "rendered face triangulation"
+      }
+    },
+    {
+      "font": "SourceSans3VF:weight=light",
+      "direction": "ltr",
+      "parameters": "\"Hamburg AVTo\",font=\"SourceSans3VF:weight=light\",direction=\"ltr\",size=10",
+      "echoes": [
+        "ECHO: { nominal : { ascent : 13.8889, descent : -4.5278 }, max : { ascent : 10.0278, descent : -3.25 }, interline : 18.4167, font : { family : \"SourceSans3VF\", style : \"Light\" } }",
+        "ECHO: [[1.344, -3.2256], [81.4237, 13.216], [83.4975, 0], [0, 0], 9.9904, -3.2256]"
+      ],
+      "geometry": {
+        "dimension": 3,
+        "empty": false,
+        "volume": 257.7156052191,
+        "area": 1172.7244462524404,
+        "bounds": {
+          "min": [
+            1.3472,
+            -3.2222,
+            0
+          ],
+          "max": [
+            82.7614,
+            9.9861,
+            2
+          ]
+        },
+        "vertices": 456,
+        "faces": 892,
+        "unbalancedEdges": 0,
+        "fanArea": 1172.7244462524404,
+        "areaMethod": "rendered face triangulation"
+      }
+    },
+    {
+      "font": "SourceSans3VF:weight=extralight",
+      "direction": "ltr",
+      "parameters": "\"Hamburg AVTo\",font=\"SourceSans3VF:weight=extralight\",direction=\"ltr\",size=10",
+      "echoes": [
+        "ECHO: { nominal : { ascent : 13.8889, descent : -4.5278 }, max : { ascent : 10.0278, descent : -3.25 }, interline : 18.4167, font : { family : \"SourceSans3VF\", style : \"Regular\" } }",
+        "ECHO: [[1.3888, -3.2512], [80.5045, 13.28], [82.639, 0], [0, 0], 10.0288, -3.2512]"
+      ],
+      "geometry": {
+        "dimension": 3,
+        "empty": false,
+        "volume": 184.98007762804986,
+        "area": 1105.5619276560562,
+        "bounds": {
+          "min": [
+            1.3889,
+            -3.25,
+            0
+          ],
+          "max": [
+            81.889,
+            10.0278,
+            2
+          ]
+        },
+        "vertices": 456,
+        "faces": 892,
+        "unbalancedEdges": 0,
+        "fanArea": 1105.5619276560562,
+        "areaMethod": "rendered face triangulation"
+      }
+    },
+    {
+      "font": "SourceSans3VF:style=Regular:weight=extralight",
+      "direction": "ltr",
+      "parameters": "\"Hamburg AVTo\",font=\"SourceSans3VF:style=Regular:weight=extralight\",direction=\"ltr\",size=10",
+      "echoes": [
+        "ECHO: { nominal : { ascent : 13.8889, descent : -4.5278 }, max : { ascent : 10.0278, descent : -3.25 }, interline : 18.4167, font : { family : \"SourceSans3VF\", style : \"Regular\" } }",
+        "ECHO: [[1.3888, -3.2512], [80.5045, 13.28], [82.639, 0], [0, 0], 10.0288, -3.2512]"
+      ],
+      "geometry": {
+        "dimension": 3,
+        "empty": false,
+        "volume": 184.98007762804986,
+        "area": 1105.5619276560562,
+        "bounds": {
+          "min": [
+            1.3889,
+            -3.25,
+            0
+          ],
+          "max": [
+            81.889,
+            10.0278,
+            2
+          ]
+        },
+        "vertices": 456,
+        "faces": 892,
+        "unbalancedEdges": 0,
+        "fanArea": 1105.5619276560562,
+        "areaMethod": "rendered face triangulation"
+      }
+    },
+    {
+      "font": "SourceSans3VF:style=ExtraLight:weight=bold",
+      "direction": "ltr",
+      "parameters": "\"Hamburg AVTo\",font=\"SourceSans3VF:style=ExtraLight:weight=bold\",direction=\"ltr\",size=10",
+      "echoes": [
+        "ECHO: { nominal : { ascent : 13.8889, descent : -4.5278 }, max : { ascent : 10.0278, descent : -3.25 }, interline : 18.4167, font : { family : \"SourceSans3VF\", style : \"Bold\" } }",
+        "ECHO: [[1.0496, -2.9312], [88.2692, 12.6592], [89.8143, 0], [0, 0], 9.728, -2.9312]"
+      ],
+      "geometry": {
+        "dimension": 3,
+        "empty": false,
+        "volume": 740.2450349067999,
+        "area": 1616.291165625902,
+        "bounds": {
+          "min": [
+            1.0556,
+            -2.9306,
+            0
+          ],
+          "max": [
+            89.3143,
+            9.7222,
+            2
+          ]
+        },
+        "vertices": 454,
+        "faces": 888,
+        "unbalancedEdges": 0,
+        "fanArea": 1616.291165625902,
+        "areaMethod": "rendered face triangulation"
+      }
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 import { indicBlocks, shapeIndic } from "./text-indic.js";
 import type { GeometryBudget } from "./geometry-budget.js";
 import { CffFont } from "./cff.js";
+import { variationDelta } from "./font-variations.js";
 import { GlyphPositioning, type GlyphPosition } from "./gpos.js";
 import { GlyphSubstitution } from "./gsub.js";
 import { glyphAdvance, hintedGlyph, verticalGlyphMetrics } from "./truetype.js";
@@ -16,7 +17,7 @@ export class OpenTypeFont {
   readonly family: string;
   readonly families: readonly string[];
   readonly style: string;
-  readonly namedInstances = new Map<string, { index: number; weight: number; width: number; slant: number }>();
+  readonly instances: { style: string; index: number; weight: number; width: number; slant: number }[] = [];
   private readonly longLocations: boolean;
   private readonly metricsCount: number;
   private readonly verticalMetricsCount: number;
@@ -25,6 +26,7 @@ export class OpenTypeFont {
   private readonly cmapFormat: number;
   private readonly cmapEnd: number;
   private readonly cff?: CffFont;
+  private readonly variationCoordinates: readonly number[];
   private readonly positioning?: GlyphPositioning;
   private readonly substitution?: GlyphSubstitution;
   readonly outlineUnit: number;
@@ -50,9 +52,8 @@ export class OpenTypeFont {
     if (!this.metricsCount || this.metricsCount > this.glyphCount) throw new TypeError("invalid font metric count");
     this.table("hmtx", this.metricsCount * 4 + (this.glyphCount - this.metricsCount) * 2);
     const cff = this.tables.get("CFF ") ?? this.tables.get("CFF2");
-    if (cff) this.cff = new CffFont(bytes.subarray(cff.offset, cff.offset + cff.length), this.glyphCount, this.unitsPerEm);
-    else { this.table("loca", (this.glyphCount + 1) * (this.longLocations ? 4 : 2)); this.table("glyf", 0); }
-    this.outlineUnit = cff ? 100 / 72 / this.unitsPerEm : 1 / 100000;
+    if (!cff) { this.table("loca", (this.glyphCount + 1) * (this.longLocations ? 4 : 2)); this.table("glyf", 0); }
+    this.outlineUnit = cff ? 138889 / this.unitsPerEm / 100000 : 1 / 100000;
     const gpos = this.tables.get("GPOS"), gdef = this.tables.get("GDEF");
     const gsub = this.tables.get("GSUB");
     if (gsub) this.substitution = new GlyphSubstitution(bytes.subarray(gsub.offset, gsub.offset + gsub.length), gdef && bytes.subarray(gdef.offset, gdef.offset + gdef.length));
@@ -134,11 +135,17 @@ export class OpenTypeFont {
       const weight = os2 && os2.length >= 8 ? this.view.getUint16(os2.offset + 4) : 400;
       const width = os2 && os2.length >= 8 ? [50, 62.5, 75, 87.5, 100, 112.5, 125, 150, 200][this.view.getUint16(os2.offset + 6) - 1] ?? 100 : 100;
       const flags = os2 && os2.length >= 64 ? this.view.getUint16(os2.offset + 62) : this.view.getUint16(head + 44) >> 1 & 1;
+      this.instances.push({ style: this.style.toLowerCase(), index: 0, weight, width, slant: flags & 1 ? 100 : flags & 512 ? 110 : 0 });
       for (let i = 0; i < count; i++) {
         const record = base + start + i * size, name = names.get(this.view.getUint16(record));
         const italic = italicAxis >= 0 ? this.view.getInt32(record + 4 + italicAxis * 4) > 0 : !!(flags & 1);
         const oblique = slantAxis >= 0 ? this.view.getInt32(record + 4 + slantAxis * 4) !== 0 : !!(flags & 512);
-        if (name && !cff) this.namedInstances.set(name.toLowerCase(), { index: i + 1,
+        let isDefault = true;
+        for (let axis = 0; axis < axes; axis++)
+          if (this.view.getInt32(record + 4 + axis * 4) !== this.view.getInt32(base + offset + axis * axisSize + 8)) isDefault = false;
+        // Fontconfig exposes default coordinates through the base face's SFNT
+        // name, even when fvar assigns a different name to those coordinates.
+        if (name && !isDefault && (!cff || this.tables.has("CFF2"))) this.instances.push({ style: name.toLowerCase(), index: i + 1,
           weight: weightAxis < 0 ? weight : this.view.getInt32(record + 4 + weightAxis * 4) / 65536,
           width: widthAxis < 0 ? width : this.view.getInt32(record + 4 + widthAxis * 4) / 65536,
           slant: italic ? 100 : oblique ? 110 : 0 });
@@ -175,11 +182,14 @@ export class OpenTypeFont {
           }
         }
       }
-      // The FT shaping backend truncates its normalized 16.16 coordinates to F2DOT14.
-      for (let i = 0; i < coordinates.length; i++) coordinates[i] = Math.floor(coordinates[i]! / 4) / 16384;
     }
-    if (instance && ![...this.namedInstances.values()].some(face => face.index === instance))
+    this.variationCoordinates = coordinates.map(value => value / 65536);
+    // Outlines and advances retain 16.16 coordinates; the FT shaping backend
+    // truncates them to F2DOT14 for layout tables.
+    for (let i = 0; i < coordinates.length; i++) coordinates[i] = Math.floor(coordinates[i]! / 4) / 16384;
+    if (instance && !this.tables.has("fvar"))
       throw new TypeError("invalid named font instance");
+    if (cff) this.cff = new CffFont(bytes.subarray(cff.offset, cff.offset + cff.length), this.glyphCount, this.unitsPerEm, this.variationCoordinates);
     if (gpos) this.positioning = new GlyphPositioning(bytes.subarray(gpos.offset, gpos.offset + gpos.length), gdef && bytes.subarray(gdef.offset, gdef.offset + gdef.length), 138889 / this.unitsPerEm, coordinates);
   }
 
@@ -217,6 +227,26 @@ export class OpenTypeFont {
   advance(glyph: number): number {
     if (glyph >= this.glyphCount || !this.metricsCount) return 0;
     return this.view.getUint16(this.table("hmtx", 4) + Math.min(glyph, this.metricsCount - 1) * 4);
+  }
+
+  private *advanceVariation(glyph: number, step: () => boolean): Generator<void, number> {
+    const table = this.tables.get("HVAR");
+    if (!table || !this.instance) return 0;
+    const v = new DataView(this.bytes.buffer, this.bytes.byteOffset + table.offset, table.length);
+    if (table.length < 20 || v.getUint32(0) !== 0x10000) throw new TypeError("invalid font advance variations");
+    const store = v.getUint32(4), map = v.getUint32(8);
+    let outer = 0, inner = glyph;
+    if (map) {
+      const format = v.getUint8(map), entry = v.getUint8(map + 1);
+      if (format > 1 || entry & 0xc0) throw new TypeError("invalid font variation mapping");
+      const count = format ? v.getUint32(map + 2) : v.getUint16(map + 2), header = format ? 6 : 4;
+      const size = (entry >> 4) + 1, bits = (entry & 15) + 1;
+      if (!count || map + header + count * size > v.byteLength) throw new TypeError("truncated font variation mapping");
+      let index = 0;
+      for (let i = 0; i < size; i++) index = index * 256 + v.getUint8(map + header + Math.min(glyph, count - 1) * size + i);
+      outer = Math.floor(index / 2 ** bits); inner = index % 2 ** bits;
+    }
+    return Math.round(yield* variationDelta(v, store, outer, inner, this.variationCoordinates, step));
   }
 
   *bounds(glyph: number, step: () => boolean, allocate: (count: number) => void): Generator<void, [number, number, number, number] | undefined> {
@@ -297,8 +327,8 @@ export class OpenTypeFont {
     const scale = 138889 / this.unitsPerEm;
     for (const glyph of glyphs) {
       if (step()) yield;
-      glyph.advance = this.instance ? glyphAdvance(this.bytes, glyph.id, step, this.instance) / scale
-        : Math.round(this.advance(glyph.id) * scale) / scale;
+      glyph.advance = this.instance && !this.cff ? glyphAdvance(this.bytes, glyph.id, step, this.instance) / scale
+        : Math.round((this.advance(glyph.id) + (yield* this.advanceVariation(glyph.id, step))) * scale) / scale;
       // Unicode mark classes are a fallback only when GDEF supplies none.
       glyph.mark = !!(layout?.isMark(glyph.id) || !glyphClasses && glyph.mark) && !glyph.indic?.spacing;
       if (glyph.mark && !vertical) glyph.advanceX -= glyph.advance;

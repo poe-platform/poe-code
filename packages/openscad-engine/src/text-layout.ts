@@ -71,20 +71,21 @@ export function* selectTextFont(name: string, fonts: readonly OpenTypeFont[], st
   if (!bundled.length) bundled = fontData.filter(font => font.family === "Liberation Sans");
   const candidates = supplied.length ? supplied : bundled;
   const style = styles?.find(style => candidates.some(font => font.style.toLowerCase() === style
-    || font instanceof OpenTypeFont && font.namedInstances.has(style)));
-  const selected = candidates.find(font => font.style.toLowerCase() === style || style !== undefined && font instanceof OpenTypeFont && font.namedInstances.has(style))
-    ?? candidates.find(font => font.style.toLowerCase() === fallbackStyle || font instanceof OpenTypeFont && font.namedInstances.has(fallbackStyle))
-    ?? candidates.find(font => font.style.toLowerCase() === alternateStyle || font instanceof OpenTypeFont && font.namedInstances.has(alternateStyle))
+    || font instanceof OpenTypeFont && font.instances.some(face => face.style === style)));
+  const selected = candidates.find(font => font.style.toLowerCase() === style || style !== undefined && font instanceof OpenTypeFont && font.instances.some(face => face.style === style))
+    ?? candidates.find(font => font.style.toLowerCase() === fallbackStyle || font instanceof OpenTypeFont && font.instances.some(face => face.style === fallbackStyle))
+    ?? candidates.find(font => font.style.toLowerCase() === alternateStyle || font instanceof OpenTypeFont && font.instances.some(face => face.style === alternateStyle))
     ?? candidates.find(font => fallbackStyle === "regular" && font.style.toLowerCase() === "roman") ?? candidates[0]!;
   if (selected instanceof OpenTypeFont) {
-    let instance = style === undefined ? undefined : selected.namedInstances.get(style)?.index;
-    if (style === undefined) {
+    let instance = selected.instance;
+    if (selected.instances.length) {
       const targetWeight = fontWeights[weight ?? "regular"] ?? (Number.isFinite(Number(weight)) ? Number(weight) : 80);
       const targetWidth = fontWidths[width ?? "normal"] ?? (Number.isFinite(Number(width)) ? Number(width) : 100);
       const targetSlant = slant === "italic" ? 100 : slant === "oblique" ? 110 : Number.isFinite(Number(slant)) ? Number(slant) : 0;
       let bestSlant = Infinity, bestWeight = Infinity, bestWidth = Infinity;
-      for (const face of selected.namedInstances.values()) {
+      for (const face of selected.instances) {
         if (step()) yield;
+        if (style !== undefined && face.style !== style) continue;
         let weight = face.weight < 100 ? 0 : 215;
         for (let i = 1; i < weightClasses.length; i++) {
           const [upper, mapped] = weightClasses[i]!, [lower, previous] = weightClasses[i - 1]!;
@@ -97,7 +98,7 @@ export function* selectTextFont(name: string, fonts: readonly OpenTypeFont[], st
         }
       }
     }
-    return instance && instance !== selected.instance ? new OpenTypeFont(selected.bytes, instance) : selected;
+    return instance !== selected.instance ? new OpenTypeFont(selected.bytes, instance) : selected;
   }
   let font = bundledFonts.get(selected);
   if (!font) {

@@ -1,4 +1,4 @@
-import { binary, compare, formatValue, rangeValues, valueType, type ScadValue } from "./values.js";
+import { compare, formatValue, rangeValues, valueType, type ScadValue } from "./values.js";
 import { sinDegrees, cosDegrees, tanDegrees, inverseDegrees, fragments } from "./math.js";
 import { randomNumbers } from "./random.js";
 
@@ -148,20 +148,24 @@ export const builtins: Readonly<Record<string, Builtin>> = {
     }
   }])),
   is_nan: { parameters: ["x"], evaluate: ([value]) => typeof value === "number" && Number.isNaN(value) },
-  lookup: { parameters: [], variadic: true, evaluate: (args, allocate) => {
-    if (args.length !== 2) return undefined;
+  lookup: { parameters: [], variadic: true, evaluate: (args, _allocate, warn) => {
+    if (args.length !== 2) { warn(`lookup() number of parameters does not match: expected 2, found ${args.length}`); return undefined; }
     const [key, table] = args;
-    if (typeof key !== "number" || !Array.isArray(table) || !table.every(row => Array.isArray(row) && row.length >= 2 && typeof row[0] === "number")) return undefined;
-    const rows = table as [number, ScadValue][];
-    let lower: [number, ScadValue] | undefined, upper: [number, ScadValue] | undefined;
-    for (const row of rows) {
-      if (row[0] <= key && (!lower || row[0] > lower[0])) lower = row;
-      if (row[0] >= key && (!upper || row[0] < upper[0])) upper = row;
+    if (typeof key !== "number") { warn(`lookup() parameter could not be converted: argument 0: expected number, found ${valueType(key)} (${formatValue(key)})`); return undefined; }
+    if (!Array.isArray(table)) { warn(`lookup() parameter could not be converted: argument 1: expected vector, found ${valueType(table)} (${formatValue(table)})`); return undefined; }
+    if (!Number.isFinite(key)) { warn(`lookup(${formatValue(key)}, ...) first argument is not a number`); return undefined; }
+    const first = table[0];
+    if (!Array.isArray(first) || first.length !== 2 || typeof first[0] !== "number" || typeof first[1] !== "number") return undefined;
+    let lower = first[0], upper = lower, lowerValue = first[1], upperValue = lowerValue;
+    for (const row of table) {
+      if (!Array.isArray(row) || row.length !== 2 || typeof row[0] !== "number" || typeof row[1] !== "number") continue;
+      const [position, value] = row;
+      if ((position <= key && position > lower) || (position < lower && lower > key)) { lower = position; lowerValue = value; }
+      if ((position >= key && position < upper) || (position > upper && upper < key)) { upper = position; upperValue = value; }
     }
-    if (!lower) return upper?.[1];
-    if (!upper || lower[0] === upper[0]) return lower[1];
-    const ratio = (key - lower[0]) / (upper[0] - lower[0]);
-    return binary("+", binary("*", lower[1], 1 - ratio, allocate), binary("*", upper[1], ratio, allocate), allocate);
+    if (lower === upper) return lowerValue;
+    const ratio = (key - lower) / (upper - lower);
+    return lowerValue * (1 - ratio) + upperValue * ratio;
   } },
   version: { parameters: [], variadic: true, evaluate: () => [2026, 11] },
   version_num: { parameters: [], variadic: true, evaluate: args => {

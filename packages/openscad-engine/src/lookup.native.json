@@ -1,0 +1,614 @@
+[
+  {
+    "expression": "lookup(-1,[[0,1],[1,3]])",
+    "result": "1",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(0,[[0,1],[1,3]])",
+    "result": "1",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(.5,[[0,1],[1,3]])",
+    "result": "2",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(1,[[0,1],[1,3]])",
+    "result": "3",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(2,[[0,1],[1,3]])",
+    "result": "3",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(0/0,[[0,1],[1,3]])",
+    "result": "undef",
+    "warnings": [
+      "lookup(nan, ...) first argument is not a number"
+    ]
+  },
+  {
+    "expression": "lookup(1/0,[[0,1],[1,3]])",
+    "result": "undef",
+    "warnings": [
+      "lookup(inf, ...) first argument is not a number"
+    ]
+  },
+  {
+    "expression": "lookup(-1,[[1,3],[0,1]])",
+    "result": "1",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(0,[[1,3],[0,1]])",
+    "result": "1",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(.5,[[1,3],[0,1]])",
+    "result": "2",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(1,[[1,3],[0,1]])",
+    "result": "3",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(2,[[1,3],[0,1]])",
+    "result": "3",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(0/0,[[1,3],[0,1]])",
+    "result": "undef",
+    "warnings": [
+      "lookup(nan, ...) first argument is not a number"
+    ]
+  },
+  {
+    "expression": "lookup(1/0,[[1,3],[0,1]])",
+    "result": "undef",
+    "warnings": [
+      "lookup(inf, ...) first argument is not a number"
+    ]
+  },
+  {
+    "expression": "lookup(-1,[[0,[1,2]],[1,[3,4]]])",
+    "result": "undef",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(0,[[0,[1,2]],[1,[3,4]]])",
+    "result": "undef",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(.5,[[0,[1,2]],[1,[3,4]]])",
+    "result": "undef",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(1,[[0,[1,2]],[1,[3,4]]])",
+    "result": "undef",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(2,[[0,[1,2]],[1,[3,4]]])",
+    "result": "undef",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(0/0,[[0,[1,2]],[1,[3,4]]])",
+    "result": "undef",
+    "warnings": [
+      "lookup(nan, ...) first argument is not a number"
+    ]
+  },
+  {
+    "expression": "lookup(1/0,[[0,[1,2]],[1,[3,4]]])",
+    "result": "undef",
+    "warnings": [
+      "lookup(inf, ...) first argument is not a number"
+    ]
+  },
+  {
+    "expression": "lookup(-1,[[0,\"a\"],[1,\"b\"]])",
+    "result": "undef",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(0,[[0,\"a\"],[1,\"b\"]])",
+    "result": "undef",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(.5,[[0,\"a\"],[1,\"b\"]])",
+    "result": "undef",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(1,[[0,\"a\"],[1,\"b\"]])",
+    "result": "undef",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(2,[[0,\"a\"],[1,\"b\"]])",
+    "result": "undef",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(0/0,[[0,\"a\"],[1,\"b\"]])",
+    "result": "undef",
+    "warnings": [
+      "lookup(nan, ...) first argument is not a number"
+    ]
+  },
+  {
+    "expression": "lookup(1/0,[[0,\"a\"],[1,\"b\"]])",
+    "result": "undef",
+    "warnings": [
+      "lookup(inf, ...) first argument is not a number"
+    ]
+  },
+  {
+    "expression": "lookup(-1,[[0,true],[1,false]])",
+    "result": "undef",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(0,[[0,true],[1,false]])",
+    "result": "undef",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(.5,[[0,true],[1,false]])",
+    "result": "undef",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(1,[[0,true],[1,false]])",
+    "result": "undef",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(2,[[0,true],[1,false]])",
+    "result": "undef",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(0/0,[[0,true],[1,false]])",
+    "result": "undef",
+    "warnings": [
+      "lookup(nan, ...) first argument is not a number"
+    ]
+  },
+  {
+    "expression": "lookup(1/0,[[0,true],[1,false]])",
+    "result": "undef",
+    "warnings": [
+      "lookup(inf, ...) first argument is not a number"
+    ]
+  },
+  {
+    "expression": "lookup(-1,[[0,1],[1,undef]])",
+    "result": "1",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(0,[[0,1],[1,undef]])",
+    "result": "1",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(.5,[[0,1],[1,undef]])",
+    "result": "1",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(1,[[0,1],[1,undef]])",
+    "result": "1",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(2,[[0,1],[1,undef]])",
+    "result": "1",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(0/0,[[0,1],[1,undef]])",
+    "result": "undef",
+    "warnings": [
+      "lookup(nan, ...) first argument is not a number"
+    ]
+  },
+  {
+    "expression": "lookup(1/0,[[0,1],[1,undef]])",
+    "result": "undef",
+    "warnings": [
+      "lookup(inf, ...) first argument is not a number"
+    ]
+  },
+  {
+    "expression": "lookup(-1,[[0/0,3],[1,4]])",
+    "result": "nan",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(0,[[0/0,3],[1,4]])",
+    "result": "nan",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(.5,[[0/0,3],[1,4]])",
+    "result": "nan",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(1,[[0/0,3],[1,4]])",
+    "result": "nan",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(2,[[0/0,3],[1,4]])",
+    "result": "nan",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(0/0,[[0/0,3],[1,4]])",
+    "result": "undef",
+    "warnings": [
+      "lookup(nan, ...) first argument is not a number"
+    ]
+  },
+  {
+    "expression": "lookup(1/0,[[0/0,3],[1,4]])",
+    "result": "undef",
+    "warnings": [
+      "lookup(inf, ...) first argument is not a number"
+    ]
+  },
+  {
+    "expression": "lookup(-1,[[1,4],[0/0,3]])",
+    "result": "4",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(0,[[1,4],[0/0,3]])",
+    "result": "4",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(.5,[[1,4],[0/0,3]])",
+    "result": "4",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(1,[[1,4],[0/0,3]])",
+    "result": "4",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(2,[[1,4],[0/0,3]])",
+    "result": "4",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(0/0,[[1,4],[0/0,3]])",
+    "result": "undef",
+    "warnings": [
+      "lookup(nan, ...) first argument is not a number"
+    ]
+  },
+  {
+    "expression": "lookup(1/0,[[1,4],[0/0,3]])",
+    "result": "undef",
+    "warnings": [
+      "lookup(inf, ...) first argument is not a number"
+    ]
+  },
+  {
+    "expression": "lookup(-1,[[0,1],[1/0,3]])",
+    "result": "1",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(0,[[0,1],[1/0,3]])",
+    "result": "1",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(.5,[[0,1],[1/0,3]])",
+    "result": "1",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(1,[[0,1],[1/0,3]])",
+    "result": "1",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(2,[[0,1],[1/0,3]])",
+    "result": "1",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(0/0,[[0,1],[1/0,3]])",
+    "result": "undef",
+    "warnings": [
+      "lookup(nan, ...) first argument is not a number"
+    ]
+  },
+  {
+    "expression": "lookup(1/0,[[0,1],[1/0,3]])",
+    "result": "undef",
+    "warnings": [
+      "lookup(inf, ...) first argument is not a number"
+    ]
+  },
+  {
+    "expression": "lookup(-1,[[-1/0,1],[1,3]])",
+    "result": "nan",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(0,[[-1/0,1],[1,3]])",
+    "result": "nan",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(.5,[[-1/0,1],[1,3]])",
+    "result": "nan",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(1,[[-1/0,1],[1,3]])",
+    "result": "3",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(2,[[-1/0,1],[1,3]])",
+    "result": "3",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(0/0,[[-1/0,1],[1,3]])",
+    "result": "undef",
+    "warnings": [
+      "lookup(nan, ...) first argument is not a number"
+    ]
+  },
+  {
+    "expression": "lookup(1/0,[[-1/0,1],[1,3]])",
+    "result": "undef",
+    "warnings": [
+      "lookup(inf, ...) first argument is not a number"
+    ]
+  },
+  {
+    "expression": "lookup(-1,[[0,1,9],[1,3,9]])",
+    "result": "undef",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(0,[[0,1,9],[1,3,9]])",
+    "result": "undef",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(.5,[[0,1,9],[1,3,9]])",
+    "result": "undef",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(1,[[0,1,9],[1,3,9]])",
+    "result": "undef",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(2,[[0,1,9],[1,3,9]])",
+    "result": "undef",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(0/0,[[0,1,9],[1,3,9]])",
+    "result": "undef",
+    "warnings": [
+      "lookup(nan, ...) first argument is not a number"
+    ]
+  },
+  {
+    "expression": "lookup(1/0,[[0,1,9],[1,3,9]])",
+    "result": "undef",
+    "warnings": [
+      "lookup(inf, ...) first argument is not a number"
+    ]
+  },
+  {
+    "expression": "lookup(-1,[[0,1],[0,2],[1,3]])",
+    "result": "1",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(0,[[0,1],[0,2],[1,3]])",
+    "result": "1",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(.5,[[0,1],[0,2],[1,3]])",
+    "result": "2",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(1,[[0,1],[0,2],[1,3]])",
+    "result": "3",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(2,[[0,1],[0,2],[1,3]])",
+    "result": "3",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(0/0,[[0,1],[0,2],[1,3]])",
+    "result": "undef",
+    "warnings": [
+      "lookup(nan, ...) first argument is not a number"
+    ]
+  },
+  {
+    "expression": "lookup(1/0,[[0,1],[0,2],[1,3]])",
+    "result": "undef",
+    "warnings": [
+      "lookup(inf, ...) first argument is not a number"
+    ]
+  },
+  {
+    "expression": "lookup(-1,[[0,1],[1]])",
+    "result": "1",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(0,[[0,1],[1]])",
+    "result": "1",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(.5,[[0,1],[1]])",
+    "result": "1",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(1,[[0,1],[1]])",
+    "result": "1",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(2,[[0,1],[1]])",
+    "result": "1",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(0/0,[[0,1],[1]])",
+    "result": "undef",
+    "warnings": [
+      "lookup(nan, ...) first argument is not a number"
+    ]
+  },
+  {
+    "expression": "lookup(1/0,[[0,1],[1]])",
+    "result": "undef",
+    "warnings": [
+      "lookup(inf, ...) first argument is not a number"
+    ]
+  },
+  {
+    "expression": "lookup(-1,[[],[1,3]])",
+    "result": "undef",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(0,[[],[1,3]])",
+    "result": "undef",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(.5,[[],[1,3]])",
+    "result": "undef",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(1,[[],[1,3]])",
+    "result": "undef",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(2,[[],[1,3]])",
+    "result": "undef",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(0/0,[[],[1,3]])",
+    "result": "undef",
+    "warnings": [
+      "lookup(nan, ...) first argument is not a number"
+    ]
+  },
+  {
+    "expression": "lookup(1/0,[[],[1,3]])",
+    "result": "undef",
+    "warnings": [
+      "lookup(inf, ...) first argument is not a number"
+    ]
+  },
+  {
+    "expression": "lookup()",
+    "result": "undef",
+    "warnings": [
+      "lookup() number of parameters does not match: expected 2, found 0"
+    ]
+  },
+  {
+    "expression": "lookup(0)",
+    "result": "undef",
+    "warnings": [
+      "lookup() number of parameters does not match: expected 2, found 1"
+    ]
+  },
+  {
+    "expression": "lookup(0,[],1)",
+    "result": "undef",
+    "warnings": [
+      "lookup() number of parameters does not match: expected 2, found 3"
+    ]
+  },
+  {
+    "expression": "lookup(true,[[0,1]])",
+    "result": "undef",
+    "warnings": [
+      "lookup() parameter could not be converted: argument 0: expected number, found bool (true)"
+    ]
+  },
+  {
+    "expression": "lookup(\"a\",[[0,1]])",
+    "result": "undef",
+    "warnings": [
+      "lookup() parameter could not be converted: argument 0: expected number, found string (\"a\")"
+    ]
+  },
+  {
+    "expression": "lookup(undef,[[0,1]])",
+    "result": "undef",
+    "warnings": [
+      "lookup() parameter could not be converted: argument 0: expected number, found undefined (undef)"
+    ]
+  },
+  {
+    "expression": "lookup(0,undef)",
+    "result": "undef",
+    "warnings": [
+      "lookup() parameter could not be converted: argument 1: expected vector, found undefined (undef)"
+    ]
+  },
+  {
+    "expression": "lookup(0,2)",
+    "result": "undef",
+    "warnings": [
+      "lookup() parameter could not be converted: argument 1: expected vector, found number (2)"
+    ]
+  },
+  {
+    "expression": "lookup(0,[])",
+    "result": "undef",
+    "warnings": []
+  },
+  {
+    "expression": "lookup(0,[2])",
+    "result": "undef",
+    "warnings": []
+  }
+]

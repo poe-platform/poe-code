@@ -1,0 +1,1446 @@
+[
+  {
+    "name": "vertical-omitted",
+    "spec": {
+      "width": 180,
+      "height": 180,
+      "padding": 0,
+      "autosize": "none",
+      "data": [
+        {
+          "name": "points",
+          "values": [
+            {
+              "x": 10,
+              "y": 30
+            },
+            {
+              "x": 70,
+              "y": 10
+            },
+            {
+              "x": 140,
+              "y": 30
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "name": "area",
+          "type": "area",
+          "from": {
+            "data": "points"
+          },
+          "encode": {
+            "update": {
+              "x": {
+                "field": "x"
+              },
+              "y": {
+                "field": "y"
+              },
+              "orient": {
+                "value": "vertical"
+              },
+              "fill": {
+                "value": "#b4d3eb"
+              },
+              "stroke": {
+                "value": "#112233"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "path": "M10,30L70,10L140,30L140,30L70,10L10,30Z"
+  },
+  {
+    "name": "vertical-extent",
+    "spec": {
+      "width": 180,
+      "height": 180,
+      "padding": 0,
+      "autosize": "none",
+      "data": [
+        {
+          "name": "points",
+          "values": [
+            {
+              "x": 10,
+              "y": 30
+            },
+            {
+              "x": 70,
+              "y": 10
+            },
+            {
+              "x": 140,
+              "y": 30
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "name": "area",
+          "type": "area",
+          "from": {
+            "data": "points"
+          },
+          "encode": {
+            "update": {
+              "x": {
+                "field": "x"
+              },
+              "y": {
+                "field": "y"
+              },
+              "orient": {
+                "value": "vertical"
+              },
+              "fill": {
+                "value": "#b4d3eb"
+              },
+              "stroke": {
+                "value": "#112233"
+              },
+              "height": {
+                "value": 12
+              }
+            }
+          }
+        }
+      ]
+    },
+    "path": "M10,30L70,10L140,30L140,42L70,22L10,42Z"
+  },
+  {
+    "name": "vertical-negative-extent",
+    "spec": {
+      "width": 180,
+      "height": 180,
+      "padding": 0,
+      "autosize": "none",
+      "data": [
+        {
+          "name": "points",
+          "values": [
+            {
+              "x": 10,
+              "y": 30
+            },
+            {
+              "x": 70,
+              "y": 10
+            },
+            {
+              "x": 140,
+              "y": 30
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "name": "area",
+          "type": "area",
+          "from": {
+            "data": "points"
+          },
+          "encode": {
+            "update": {
+              "x": {
+                "field": "x"
+              },
+              "y": {
+                "field": "y"
+              },
+              "orient": {
+                "value": "vertical"
+              },
+              "fill": {
+                "value": "#b4d3eb"
+              },
+              "stroke": {
+                "value": "#112233"
+              },
+              "height": {
+                "value": -12
+              }
+            }
+          }
+        }
+      ]
+    },
+    "path": "M10,30L70,10L140,30L140,18L70,-2L10,18Z"
+  },
+  {
+    "name": "vertical-second-edge",
+    "spec": {
+      "width": 180,
+      "height": 180,
+      "padding": 0,
+      "autosize": "none",
+      "data": [
+        {
+          "name": "points",
+          "values": [
+            {
+              "x": 10,
+              "y": 30
+            },
+            {
+              "x": 70,
+              "y": 10
+            },
+            {
+              "x": 140,
+              "y": 30
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "name": "area",
+          "type": "area",
+          "from": {
+            "data": "points"
+          },
+          "encode": {
+            "update": {
+              "x": {
+                "field": "x"
+              },
+              "y": {
+                "field": "y"
+              },
+              "orient": {
+                "value": "vertical"
+              },
+              "fill": {
+                "value": "#b4d3eb"
+              },
+              "stroke": {
+                "value": "#112233"
+              },
+              "y2": {
+                "value": 100
+              }
+            }
+          }
+        }
+      ]
+    },
+    "path": "M10,30L70,10L140,30L140,100L70,100L10,100Z"
+  },
+  {
+    "name": "vertical-both",
+    "spec": {
+      "width": 180,
+      "height": 180,
+      "padding": 0,
+      "autosize": "none",
+      "data": [
+        {
+          "name": "points",
+          "values": [
+            {
+              "x": 10,
+              "y": 30
+            },
+            {
+              "x": 70,
+              "y": 10
+            },
+            {
+              "x": 140,
+              "y": 30
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "name": "area",
+          "type": "area",
+          "from": {
+            "data": "points"
+          },
+          "encode": {
+            "update": {
+              "x": {
+                "field": "x"
+              },
+              "y": {
+                "field": "y"
+              },
+              "orient": {
+                "value": "vertical"
+              },
+              "fill": {
+                "value": "#b4d3eb"
+              },
+              "stroke": {
+                "value": "#112233"
+              },
+              "height": {
+                "value": 12
+              },
+              "y2": {
+                "value": 100
+              }
+            }
+          }
+        }
+      ]
+    },
+    "path": "M10,30L70,10L140,30L140,100L70,100L10,100Z"
+  },
+  {
+    "name": "vertical-zero-extent",
+    "spec": {
+      "width": 180,
+      "height": 180,
+      "padding": 0,
+      "autosize": "none",
+      "data": [
+        {
+          "name": "points",
+          "values": [
+            {
+              "x": 10,
+              "y": 30
+            },
+            {
+              "x": 70,
+              "y": 10
+            },
+            {
+              "x": 140,
+              "y": 30
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "name": "area",
+          "type": "area",
+          "from": {
+            "data": "points"
+          },
+          "encode": {
+            "update": {
+              "x": {
+                "field": "x"
+              },
+              "y": {
+                "field": "y"
+              },
+              "orient": {
+                "value": "vertical"
+              },
+              "fill": {
+                "value": "#b4d3eb"
+              },
+              "stroke": {
+                "value": "#112233"
+              },
+              "height": {
+                "value": 0
+              }
+            }
+          }
+        }
+      ]
+    },
+    "path": "M10,30L70,10L140,30L140,30L70,10L10,30Z"
+  },
+  {
+    "name": "vertical-string-extent",
+    "spec": {
+      "width": 180,
+      "height": 180,
+      "padding": 0,
+      "autosize": "none",
+      "data": [
+        {
+          "name": "points",
+          "values": [
+            {
+              "x": 10,
+              "y": 30
+            },
+            {
+              "x": 70,
+              "y": 10
+            },
+            {
+              "x": 140,
+              "y": 30
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "name": "area",
+          "type": "area",
+          "from": {
+            "data": "points"
+          },
+          "encode": {
+            "update": {
+              "x": {
+                "field": "x"
+              },
+              "y": {
+                "field": "y"
+              },
+              "orient": {
+                "value": "vertical"
+              },
+              "fill": {
+                "value": "#b4d3eb"
+              },
+              "stroke": {
+                "value": "#112233"
+              },
+              "height": {
+                "value": "12"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "path": "M10,30L70,10L140,30L140,3012L70,1012L10,3012Z"
+  },
+  {
+    "name": "vertical-array-extent",
+    "spec": {
+      "width": 180,
+      "height": 180,
+      "padding": 0,
+      "autosize": "none",
+      "data": [
+        {
+          "name": "points",
+          "values": [
+            {
+              "x": 10,
+              "y": 30
+            },
+            {
+              "x": 70,
+              "y": 10
+            },
+            {
+              "x": 140,
+              "y": 30
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "name": "area",
+          "type": "area",
+          "from": {
+            "data": "points"
+          },
+          "encode": {
+            "update": {
+              "x": {
+                "field": "x"
+              },
+              "y": {
+                "field": "y"
+              },
+              "orient": {
+                "value": "vertical"
+              },
+              "fill": {
+                "value": "#b4d3eb"
+              },
+              "stroke": {
+                "value": "#112233"
+              },
+              "height": {
+                "value": [
+                  12
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "path": "M10,30L70,10L140,30L140,3012L70,1012L10,3012Z"
+  },
+  {
+    "name": "vertical-empty-array-extent",
+    "spec": {
+      "width": 180,
+      "height": 180,
+      "padding": 0,
+      "autosize": "none",
+      "data": [
+        {
+          "name": "points",
+          "values": [
+            {
+              "x": 10,
+              "y": 30
+            },
+            {
+              "x": 70,
+              "y": 10
+            },
+            {
+              "x": 140,
+              "y": 30
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "name": "area",
+          "type": "area",
+          "from": {
+            "data": "points"
+          },
+          "encode": {
+            "update": {
+              "x": {
+                "field": "x"
+              },
+              "y": {
+                "field": "y"
+              },
+              "orient": {
+                "value": "vertical"
+              },
+              "fill": {
+                "value": "#b4d3eb"
+              },
+              "stroke": {
+                "value": "#112233"
+              },
+              "height": {
+                "value": []
+              }
+            }
+          }
+        }
+      ]
+    },
+    "path": "M10,30L70,10L140,30L140,30L70,10L10,30Z"
+  },
+  {
+    "name": "vertical-null-extent",
+    "spec": {
+      "width": 180,
+      "height": 180,
+      "padding": 0,
+      "autosize": "none",
+      "data": [
+        {
+          "name": "points",
+          "values": [
+            {
+              "x": 10,
+              "y": 30
+            },
+            {
+              "x": 70,
+              "y": 10
+            },
+            {
+              "x": 140,
+              "y": 30
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "name": "area",
+          "type": "area",
+          "from": {
+            "data": "points"
+          },
+          "encode": {
+            "update": {
+              "x": {
+                "field": "x"
+              },
+              "y": {
+                "field": "y"
+              },
+              "orient": {
+                "value": "vertical"
+              },
+              "fill": {
+                "value": "#b4d3eb"
+              },
+              "stroke": {
+                "value": "#112233"
+              },
+              "height": {
+                "value": null
+              }
+            }
+          }
+        }
+      ]
+    },
+    "path": "M10,30L70,10L140,30L140,30L70,10L10,30Z"
+  },
+  {
+    "name": "vertical-false-extent",
+    "spec": {
+      "width": 180,
+      "height": 180,
+      "padding": 0,
+      "autosize": "none",
+      "data": [
+        {
+          "name": "points",
+          "values": [
+            {
+              "x": 10,
+              "y": 30
+            },
+            {
+              "x": 70,
+              "y": 10
+            },
+            {
+              "x": 140,
+              "y": 30
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "name": "area",
+          "type": "area",
+          "from": {
+            "data": "points"
+          },
+          "encode": {
+            "update": {
+              "x": {
+                "field": "x"
+              },
+              "y": {
+                "field": "y"
+              },
+              "orient": {
+                "value": "vertical"
+              },
+              "fill": {
+                "value": "#b4d3eb"
+              },
+              "stroke": {
+                "value": "#112233"
+              },
+              "height": {
+                "value": false
+              }
+            }
+          }
+        }
+      ]
+    },
+    "path": "M10,30L70,10L140,30L140,30L70,10L10,30Z"
+  },
+  {
+    "name": "vertical-empty-string-extent",
+    "spec": {
+      "width": 180,
+      "height": 180,
+      "padding": 0,
+      "autosize": "none",
+      "data": [
+        {
+          "name": "points",
+          "values": [
+            {
+              "x": 10,
+              "y": 30
+            },
+            {
+              "x": 70,
+              "y": 10
+            },
+            {
+              "x": 140,
+              "y": 30
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "name": "area",
+          "type": "area",
+          "from": {
+            "data": "points"
+          },
+          "encode": {
+            "update": {
+              "x": {
+                "field": "x"
+              },
+              "y": {
+                "field": "y"
+              },
+              "orient": {
+                "value": "vertical"
+              },
+              "fill": {
+                "value": "#b4d3eb"
+              },
+              "stroke": {
+                "value": "#112233"
+              },
+              "height": {
+                "value": ""
+              }
+            }
+          }
+        }
+      ]
+    },
+    "path": "M10,30L70,10L140,30L140,30L70,10L10,30Z"
+  },
+  {
+    "name": "horizontal-omitted",
+    "spec": {
+      "width": 180,
+      "height": 180,
+      "padding": 0,
+      "autosize": "none",
+      "data": [
+        {
+          "name": "points",
+          "values": [
+            {
+              "y": 10,
+              "x": 30
+            },
+            {
+              "y": 70,
+              "x": 10
+            },
+            {
+              "y": 140,
+              "x": 30
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "name": "area",
+          "type": "area",
+          "from": {
+            "data": "points"
+          },
+          "encode": {
+            "update": {
+              "x": {
+                "field": "x"
+              },
+              "y": {
+                "field": "y"
+              },
+              "orient": {
+                "value": "horizontal"
+              },
+              "fill": {
+                "value": "#b4d3eb"
+              },
+              "stroke": {
+                "value": "#112233"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "path": "M30,10L10,70L30,140L30,140L10,70L30,10Z"
+  },
+  {
+    "name": "horizontal-extent",
+    "spec": {
+      "width": 180,
+      "height": 180,
+      "padding": 0,
+      "autosize": "none",
+      "data": [
+        {
+          "name": "points",
+          "values": [
+            {
+              "y": 10,
+              "x": 30
+            },
+            {
+              "y": 70,
+              "x": 10
+            },
+            {
+              "y": 140,
+              "x": 30
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "name": "area",
+          "type": "area",
+          "from": {
+            "data": "points"
+          },
+          "encode": {
+            "update": {
+              "x": {
+                "field": "x"
+              },
+              "y": {
+                "field": "y"
+              },
+              "orient": {
+                "value": "horizontal"
+              },
+              "fill": {
+                "value": "#b4d3eb"
+              },
+              "stroke": {
+                "value": "#112233"
+              },
+              "width": {
+                "value": 12
+              }
+            }
+          }
+        }
+      ]
+    },
+    "path": "M30,10L10,70L30,140L42,140L22,70L42,10Z"
+  },
+  {
+    "name": "horizontal-negative-extent",
+    "spec": {
+      "width": 180,
+      "height": 180,
+      "padding": 0,
+      "autosize": "none",
+      "data": [
+        {
+          "name": "points",
+          "values": [
+            {
+              "y": 10,
+              "x": 30
+            },
+            {
+              "y": 70,
+              "x": 10
+            },
+            {
+              "y": 140,
+              "x": 30
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "name": "area",
+          "type": "area",
+          "from": {
+            "data": "points"
+          },
+          "encode": {
+            "update": {
+              "x": {
+                "field": "x"
+              },
+              "y": {
+                "field": "y"
+              },
+              "orient": {
+                "value": "horizontal"
+              },
+              "fill": {
+                "value": "#b4d3eb"
+              },
+              "stroke": {
+                "value": "#112233"
+              },
+              "width": {
+                "value": -12
+              }
+            }
+          }
+        }
+      ]
+    },
+    "path": "M30,10L10,70L30,140L18,140L-2,70L18,10Z"
+  },
+  {
+    "name": "horizontal-second-edge",
+    "spec": {
+      "width": 180,
+      "height": 180,
+      "padding": 0,
+      "autosize": "none",
+      "data": [
+        {
+          "name": "points",
+          "values": [
+            {
+              "y": 10,
+              "x": 30
+            },
+            {
+              "y": 70,
+              "x": 10
+            },
+            {
+              "y": 140,
+              "x": 30
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "name": "area",
+          "type": "area",
+          "from": {
+            "data": "points"
+          },
+          "encode": {
+            "update": {
+              "x": {
+                "field": "x"
+              },
+              "y": {
+                "field": "y"
+              },
+              "orient": {
+                "value": "horizontal"
+              },
+              "fill": {
+                "value": "#b4d3eb"
+              },
+              "stroke": {
+                "value": "#112233"
+              },
+              "x2": {
+                "value": 100
+              }
+            }
+          }
+        }
+      ]
+    },
+    "path": "M30,10L10,70L30,140L100,140L100,70L100,10Z"
+  },
+  {
+    "name": "horizontal-both",
+    "spec": {
+      "width": 180,
+      "height": 180,
+      "padding": 0,
+      "autosize": "none",
+      "data": [
+        {
+          "name": "points",
+          "values": [
+            {
+              "y": 10,
+              "x": 30
+            },
+            {
+              "y": 70,
+              "x": 10
+            },
+            {
+              "y": 140,
+              "x": 30
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "name": "area",
+          "type": "area",
+          "from": {
+            "data": "points"
+          },
+          "encode": {
+            "update": {
+              "x": {
+                "field": "x"
+              },
+              "y": {
+                "field": "y"
+              },
+              "orient": {
+                "value": "horizontal"
+              },
+              "fill": {
+                "value": "#b4d3eb"
+              },
+              "stroke": {
+                "value": "#112233"
+              },
+              "width": {
+                "value": 12
+              },
+              "x2": {
+                "value": 100
+              }
+            }
+          }
+        }
+      ]
+    },
+    "path": "M30,10L10,70L30,140L100,140L100,70L100,10Z"
+  },
+  {
+    "name": "horizontal-zero-extent",
+    "spec": {
+      "width": 180,
+      "height": 180,
+      "padding": 0,
+      "autosize": "none",
+      "data": [
+        {
+          "name": "points",
+          "values": [
+            {
+              "y": 10,
+              "x": 30
+            },
+            {
+              "y": 70,
+              "x": 10
+            },
+            {
+              "y": 140,
+              "x": 30
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "name": "area",
+          "type": "area",
+          "from": {
+            "data": "points"
+          },
+          "encode": {
+            "update": {
+              "x": {
+                "field": "x"
+              },
+              "y": {
+                "field": "y"
+              },
+              "orient": {
+                "value": "horizontal"
+              },
+              "fill": {
+                "value": "#b4d3eb"
+              },
+              "stroke": {
+                "value": "#112233"
+              },
+              "width": {
+                "value": 0
+              }
+            }
+          }
+        }
+      ]
+    },
+    "path": "M30,10L10,70L30,140L30,140L10,70L30,10Z"
+  },
+  {
+    "name": "horizontal-string-extent",
+    "spec": {
+      "width": 180,
+      "height": 180,
+      "padding": 0,
+      "autosize": "none",
+      "data": [
+        {
+          "name": "points",
+          "values": [
+            {
+              "y": 10,
+              "x": 30
+            },
+            {
+              "y": 70,
+              "x": 10
+            },
+            {
+              "y": 140,
+              "x": 30
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "name": "area",
+          "type": "area",
+          "from": {
+            "data": "points"
+          },
+          "encode": {
+            "update": {
+              "x": {
+                "field": "x"
+              },
+              "y": {
+                "field": "y"
+              },
+              "orient": {
+                "value": "horizontal"
+              },
+              "fill": {
+                "value": "#b4d3eb"
+              },
+              "stroke": {
+                "value": "#112233"
+              },
+              "width": {
+                "value": "12"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "path": "M30,10L10,70L30,140L3012,140L1012,70L3012,10Z"
+  },
+  {
+    "name": "horizontal-array-extent",
+    "spec": {
+      "width": 180,
+      "height": 180,
+      "padding": 0,
+      "autosize": "none",
+      "data": [
+        {
+          "name": "points",
+          "values": [
+            {
+              "y": 10,
+              "x": 30
+            },
+            {
+              "y": 70,
+              "x": 10
+            },
+            {
+              "y": 140,
+              "x": 30
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "name": "area",
+          "type": "area",
+          "from": {
+            "data": "points"
+          },
+          "encode": {
+            "update": {
+              "x": {
+                "field": "x"
+              },
+              "y": {
+                "field": "y"
+              },
+              "orient": {
+                "value": "horizontal"
+              },
+              "fill": {
+                "value": "#b4d3eb"
+              },
+              "stroke": {
+                "value": "#112233"
+              },
+              "width": {
+                "value": [
+                  12
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "path": "M30,10L10,70L30,140L3012,140L1012,70L3012,10Z"
+  },
+  {
+    "name": "horizontal-empty-array-extent",
+    "spec": {
+      "width": 180,
+      "height": 180,
+      "padding": 0,
+      "autosize": "none",
+      "data": [
+        {
+          "name": "points",
+          "values": [
+            {
+              "y": 10,
+              "x": 30
+            },
+            {
+              "y": 70,
+              "x": 10
+            },
+            {
+              "y": 140,
+              "x": 30
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "name": "area",
+          "type": "area",
+          "from": {
+            "data": "points"
+          },
+          "encode": {
+            "update": {
+              "x": {
+                "field": "x"
+              },
+              "y": {
+                "field": "y"
+              },
+              "orient": {
+                "value": "horizontal"
+              },
+              "fill": {
+                "value": "#b4d3eb"
+              },
+              "stroke": {
+                "value": "#112233"
+              },
+              "width": {
+                "value": []
+              }
+            }
+          }
+        }
+      ]
+    },
+    "path": "M30,10L10,70L30,140L30,140L10,70L30,10Z"
+  },
+  {
+    "name": "horizontal-null-extent",
+    "spec": {
+      "width": 180,
+      "height": 180,
+      "padding": 0,
+      "autosize": "none",
+      "data": [
+        {
+          "name": "points",
+          "values": [
+            {
+              "y": 10,
+              "x": 30
+            },
+            {
+              "y": 70,
+              "x": 10
+            },
+            {
+              "y": 140,
+              "x": 30
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "name": "area",
+          "type": "area",
+          "from": {
+            "data": "points"
+          },
+          "encode": {
+            "update": {
+              "x": {
+                "field": "x"
+              },
+              "y": {
+                "field": "y"
+              },
+              "orient": {
+                "value": "horizontal"
+              },
+              "fill": {
+                "value": "#b4d3eb"
+              },
+              "stroke": {
+                "value": "#112233"
+              },
+              "width": {
+                "value": null
+              }
+            }
+          }
+        }
+      ]
+    },
+    "path": "M30,10L10,70L30,140L30,140L10,70L30,10Z"
+  },
+  {
+    "name": "horizontal-false-extent",
+    "spec": {
+      "width": 180,
+      "height": 180,
+      "padding": 0,
+      "autosize": "none",
+      "data": [
+        {
+          "name": "points",
+          "values": [
+            {
+              "y": 10,
+              "x": 30
+            },
+            {
+              "y": 70,
+              "x": 10
+            },
+            {
+              "y": 140,
+              "x": 30
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "name": "area",
+          "type": "area",
+          "from": {
+            "data": "points"
+          },
+          "encode": {
+            "update": {
+              "x": {
+                "field": "x"
+              },
+              "y": {
+                "field": "y"
+              },
+              "orient": {
+                "value": "horizontal"
+              },
+              "fill": {
+                "value": "#b4d3eb"
+              },
+              "stroke": {
+                "value": "#112233"
+              },
+              "width": {
+                "value": false
+              }
+            }
+          }
+        }
+      ]
+    },
+    "path": "M30,10L10,70L30,140L30,140L10,70L30,10Z"
+  },
+  {
+    "name": "horizontal-empty-string-extent",
+    "spec": {
+      "width": 180,
+      "height": 180,
+      "padding": 0,
+      "autosize": "none",
+      "data": [
+        {
+          "name": "points",
+          "values": [
+            {
+              "y": 10,
+              "x": 30
+            },
+            {
+              "y": 70,
+              "x": 10
+            },
+            {
+              "y": 140,
+              "x": 30
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "name": "area",
+          "type": "area",
+          "from": {
+            "data": "points"
+          },
+          "encode": {
+            "update": {
+              "x": {
+                "field": "x"
+              },
+              "y": {
+                "field": "y"
+              },
+              "orient": {
+                "value": "horizontal"
+              },
+              "fill": {
+                "value": "#b4d3eb"
+              },
+              "stroke": {
+                "value": "#112233"
+              },
+              "width": {
+                "value": ""
+              }
+            }
+          }
+        }
+      ]
+    },
+    "path": "M30,10L10,70L30,140L30,140L10,70L30,10Z"
+  }
+]

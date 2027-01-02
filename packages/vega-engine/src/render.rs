@@ -7823,13 +7823,41 @@ impl Renderer<'_> {
                         .iter()
                         .rev()
                         .map(|p| {
-                            if horizontal {
-                                [num(p, "x2", 0.), num(p, "y", 0.)]
+                            let (second, position, extent) = if horizontal {
+                                ("x2", "x", "width")
                             } else {
-                                [num(p, "x", 0.), num(p, "y2", 0.)]
-                            }
+                                ("y2", "y", "height")
+                            };
+                            let end = if let Some(value) = p.get(second) {
+                                number(value)
+                            } else {
+                                self.budget.charge(2)?;
+                                let position = E::from_value(
+                                    p.get(position)
+                                        .filter(|v| truthy(v))
+                                        .unwrap_or(&Value::Number(0.)),
+                                    self.budget,
+                                    0,
+                                )?;
+                                let extent = E::from_value(
+                                    p.get(extent)
+                                        .filter(|v| truthy(v))
+                                        .unwrap_or(&Value::Number(0.)),
+                                    self.budget,
+                                    0,
+                                )?;
+                                let end =
+                                    crate::expression::binary("+", position, extent, self.budget)?;
+                                end.coercion_work(self.budget)?;
+                                end.number()
+                            };
+                            Ok(if horizontal {
+                                [end, num(p, "y", 0.)]
+                            } else {
+                                [num(p, "x", 0.), end]
+                            })
                         })
-                        .collect::<Vec<_>>();
+                        .collect::<Result<Vec<_>, String>>()?;
                     let reverse = match interpolation.as_str() {
                         "step-before" => "step-after",
                         "step-after" => "step-before",
@@ -9173,6 +9201,81 @@ mod tests {
         }
         assert_eq!(count, 11);
         assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn area_missing_second_edge_uses_position_and_extent() {
+        let Value::Array(cases) = spec(include_str!("../test/area-baseline-reference.json")) else {
+            panic!("cases")
+        };
+        let mut failures = Vec::new();
+        for case in cases {
+            let source = case.get("spec").unwrap();
+            let mut budget = Budget::new(1_000_000, 10_000);
+            let mut context =
+                crate::prepare::prepare(source, &Value::Null, &BTreeMap::new(), &mut budget)
+                    .unwrap();
+            let output = render(source, &mut context, &mut budget).unwrap();
+            let expected = format!("d=\"{}\"", text(case.get("path").unwrap()));
+            if !output.contains(&expected) {
+                failures.push(format!(
+                    "{}: expected {expected}",
+                    text(case.get("name").unwrap())
+                ));
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn area_baseline_budget_preserves_authored_extent_and_retained_identity() {
+        let source = spec(
+            r#"{"width":180,"height":180,"padding":0,"autosize":"none","marks":[{"name":"area","type":"area","from":{"data":"rows"},"encode":{"update":{"x":{"field":"x"},"y":{"field":"y"},"height":{"field":"h"},"fill":{"value":"blue"}}}}]}"#,
+        );
+        for extent in [E::string("12"), E::array(vec![E::Number(12.)])] {
+            let mut measured = 0;
+            for pass in 0..3 {
+                let mut context = context("native");
+                let rows = [(10., 30.), (70., 10.), (140., 30.)].map(|(x, y)| {
+                    E::object([
+                        ("x".into(), E::Number(x)),
+                        ("y".into(), E::Number(y)),
+                        ("h".into(), extent.clone()),
+                    ])
+                });
+                context.datasets.insert("rows".into(), rows.to_vec());
+                let mut budget = Budget::new(1_000_000, 1000);
+                let expected = render(&source, &mut context, &mut budget).unwrap();
+                assert!(expected.contains("L140,3012L70,1012L10,3012Z"));
+                let first = context.data("area").unwrap()[0].clone();
+                let available = if pass == 0 {
+                    1_000_000
+                } else {
+                    measured - usize::from(pass == 1)
+                };
+                budget.remaining = available;
+                let result = render(&source, &mut context, &mut budget);
+                if pass == 1 {
+                    assert!(result.unwrap_err().contains("operation limit exceeded"));
+                } else {
+                    assert_eq!(result.unwrap(), expected);
+                    if pass == 0 {
+                        measured = available - budget.remaining;
+                    } else {
+                        assert_eq!(budget.remaining, 0);
+                    }
+                }
+                assert_eq!(first.field("height"), extent);
+                assert_eq!(first.field("datum"), rows[0]);
+                budget.remaining = 1_000_000;
+                assert_eq!(
+                    render(&source, &mut context, &mut budget).unwrap(),
+                    expected
+                );
+                assert_eq!(context.data("area").unwrap()[0], first);
+                assert_eq!(rows[0].field("h"), extent);
+            }
+        }
     }
 
     #[test]

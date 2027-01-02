@@ -56,6 +56,14 @@ pub fn text(value: &Value) -> String {
         Value::Number(value) if *value == f64::INFINITY => "Infinity".into(),
         Value::Number(value) if *value == f64::NEG_INFINITY => "-Infinity".into(),
         Value::Number(value) if *value == 0. => "0".into(),
+        Value::Number(value) if !(1e-6..1e21).contains(&value.abs()) => {
+            let mut result = format!("{value:e}");
+            let exponent = result.find('e').unwrap() + 1;
+            if result.as_bytes()[exponent] != b'-' {
+                result.insert(exponent, '+');
+            }
+            result
+        }
         Value::Number(value) => value.to_string(),
         Value::String(value) => String::from_utf16_lossy(value),
         Value::Array(values) => values
@@ -182,6 +190,27 @@ pub fn set_field(value: &mut Value, key: &str, replacement: Value) -> Result<(),
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn number_text_matches_recorded_javascript_notation_boundaries() {
+        let fixture = mcp_protocol_rust::json::parse(
+            include_bytes!("../test/number-text-reference.json"),
+            Default::default(),
+        )
+        .unwrap();
+        let Value::Array(cases) = fixture.get("cases").unwrap() else {
+            panic!()
+        };
+        let mut failures = Vec::new();
+        for case in cases {
+            let bits = u64::from_str_radix(&text(case.get("bits").unwrap()), 16).unwrap();
+            let actual = text(&Value::Number(f64::from_bits(bits)));
+            let expected = text(case.get("expected").unwrap());
+            if actual != expected {
+                failures.push(format!("{bits:016x}: {actual:?} != {expected:?}"));
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
     #[test]
     fn javascript_scalar_and_array_coercion() {
         assert_eq!(text(&Value::Null), "null");

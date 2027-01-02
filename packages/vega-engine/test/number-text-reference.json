@@ -1,0 +1,250 @@
+{
+  "reference": "Vega 6.5.0 toString over retained Number inputs",
+  "cases": [
+    {
+      "bits": "0000000000000000",
+      "input": "0",
+      "expected": "0"
+    },
+    {
+      "bits": "8000000000000000",
+      "input": "-0",
+      "expected": "0"
+    },
+    {
+      "bits": "0000000000000001",
+      "input": "5e-324",
+      "expected": "5e-324"
+    },
+    {
+      "bits": "8000000000000001",
+      "input": "-5e-324",
+      "expected": "-5e-324"
+    },
+    {
+      "bits": "7fefffffffffffff",
+      "input": "1.7976931348623157e+308",
+      "expected": "1.7976931348623157e+308"
+    },
+    {
+      "bits": "ffefffffffffffff",
+      "input": "-1.7976931348623157e+308",
+      "expected": "-1.7976931348623157e+308"
+    },
+    {
+      "bits": "c33fffffffffffff",
+      "input": "-9007199254740991",
+      "expected": "-9007199254740991"
+    },
+    {
+      "bits": "433fffffffffffff",
+      "input": "9007199254740991",
+      "expected": "9007199254740991"
+    },
+    {
+      "bits": "3e45798ee2308c3a",
+      "input": "1e-8",
+      "expected": "1e-8"
+    },
+    {
+      "bits": "be45798ee2308c3a",
+      "input": "-1e-8",
+      "expected": "-1e-8"
+    },
+    {
+      "bits": "3e7ad7f29abcaf48",
+      "input": "1e-7",
+      "expected": "1e-7"
+    },
+    {
+      "bits": "be7ad7f29abcaf48",
+      "input": "-1e-7",
+      "expected": "-1e-7"
+    },
+    {
+      "bits": "3eb0c6f7a0b5ed8c",
+      "input": "9.999999999999997e-7",
+      "expected": "9.999999999999997e-7"
+    },
+    {
+      "bits": "beb0c6f7a0b5ed8c",
+      "input": "-9.999999999999997e-7",
+      "expected": "-9.999999999999997e-7"
+    },
+    {
+      "bits": "3eb0c6f7a0b5ed8d",
+      "input": "0.000001",
+      "expected": "0.000001"
+    },
+    {
+      "bits": "beb0c6f7a0b5ed8d",
+      "input": "-0.000001",
+      "expected": "-0.000001"
+    },
+    {
+      "bits": "3eb0c6f7a0b5ed8e",
+      "input": "0.0000010000000000000002",
+      "expected": "0.0000010000000000000002"
+    },
+    {
+      "bits": "beb0c6f7a0b5ed8e",
+      "input": "-0.0000010000000000000002",
+      "expected": "-0.0000010000000000000002"
+    },
+    {
+      "bits": "3fb999999999999a",
+      "input": "0.1",
+      "expected": "0.1"
+    },
+    {
+      "bits": "bfb999999999999a",
+      "input": "-0.1",
+      "expected": "-0.1"
+    },
+    {
+      "bits": "3ff0000000000000",
+      "input": "1",
+      "expected": "1"
+    },
+    {
+      "bits": "bff0000000000000",
+      "input": "-1",
+      "expected": "-1"
+    },
+    {
+      "bits": "3ff3c0ca428c59fb",
+      "input": "1.2345678901234567",
+      "expected": "1.2345678901234567"
+    },
+    {
+      "bits": "bff3c0ca428c59fb",
+      "input": "-1.2345678901234567",
+      "expected": "-1.2345678901234567"
+    },
+    {
+      "bits": "4415af1d78b58c40",
+      "input": "100000000000000000000",
+      "expected": "100000000000000000000"
+    },
+    {
+      "bits": "c415af1d78b58c40",
+      "input": "-100000000000000000000",
+      "expected": "-100000000000000000000"
+    },
+    {
+      "bits": "444b1ae4d6e2ef4f",
+      "input": "999999999999999900000",
+      "expected": "999999999999999900000"
+    },
+    {
+      "bits": "c44b1ae4d6e2ef4f",
+      "input": "-999999999999999900000",
+      "expected": "-999999999999999900000"
+    },
+    {
+      "bits": "444b1ae4d6e2ef50",
+      "input": "1e+21",
+      "expected": "1e+21"
+    },
+    {
+      "bits": "c44b1ae4d6e2ef50",
+      "input": "-1e+21",
+      "expected": "-1e+21"
+    },
+    {
+      "bits": "444b1ae4d6e2ef51",
+      "input": "1.0000000000000001e+21",
+      "expected": "1.0000000000000001e+21"
+    },
+    {
+      "bits": "c44b1ae4d6e2ef51",
+      "input": "-1.0000000000000001e+21",
+      "expected": "-1.0000000000000001e+21"
+    },
+    {
+      "bits": "4480f0cf064dd592",
+      "input": "1e+22",
+      "expected": "1e+22"
+    },
+    {
+      "bits": "c480f0cf064dd592",
+      "input": "-1e+22",
+      "expected": "-1e+22"
+    },
+    {
+      "bits": "44b52d02c7e14af6",
+      "input": "1e+23",
+      "expected": "1e+23"
+    },
+    {
+      "bits": "c4b52d02c7e14af6",
+      "input": "-1e+23",
+      "expected": "-1e+23"
+    },
+    {
+      "bits": "43abc16d674ec801",
+      "input": "1000000000000000100",
+      "expected": "1000000000000000100"
+    },
+    {
+      "bits": "c3abc16d674ec801",
+      "input": "-1000000000000000100",
+      "expected": "-1000000000000000100"
+    },
+    {
+      "bits": "0010000000000000",
+      "input": "2.2250738585072014e-308",
+      "expected": "2.2250738585072014e-308"
+    },
+    {
+      "bits": "8010000000000000",
+      "input": "-2.2250738585072014e-308",
+      "expected": "-2.2250738585072014e-308"
+    },
+    {
+      "bits": "000fffffffffffff",
+      "input": "2.225073858507201e-308",
+      "expected": "2.225073858507201e-308"
+    },
+    {
+      "bits": "800fffffffffffff",
+      "input": "-2.225073858507201e-308",
+      "expected": "-2.225073858507201e-308"
+    },
+    {
+      "bits": "7feffffffffffffe",
+      "input": "1.7976931348623155e+308",
+      "expected": "1.7976931348623155e+308"
+    },
+    {
+      "bits": "ffeffffffffffffe",
+      "input": "-1.7976931348623155e+308",
+      "expected": "-1.7976931348623155e+308"
+    },
+    {
+      "bits": "3e7ad7f29abcaf49",
+      "input": "1.0000000000000001e-7",
+      "expected": "1.0000000000000001e-7"
+    },
+    {
+      "bits": "be7ad7f29abcaf49",
+      "input": "-1.0000000000000001e-7",
+      "expected": "-1.0000000000000001e-7"
+    },
+    {
+      "bits": "7ff0000000000000",
+      "input": "Infinity",
+      "expected": "Infinity"
+    },
+    {
+      "bits": "fff0000000000000",
+      "input": "-Infinity",
+      "expected": "-Infinity"
+    },
+    {
+      "bits": "7ff8000000000000",
+      "input": "NaN",
+      "expected": "NaN"
+    }
+  ]
+}

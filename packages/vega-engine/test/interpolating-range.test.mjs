@@ -11,7 +11,7 @@ test('interpolating range getters sample the interpolator independently of the d
   try{
    assert.deepEqual(view.signal('r'),c.range);
    assert.equal(view.signal('fresh'),true);
-   for(const [i,expected] of c.mapped.entries())assert.deepEqual(view.signal('m'+i),c.mapExclusion?.index===i?c.mapExclusion.current:expected?.$undefined?undefined:expected,`${c.id} map(${fixture.inputs[i]})`);
+   for(const [i,expected] of c.mapped.entries())assert.deepEqual(view.signal('m'+i),expected?.$undefined?undefined:expected,`${c.id} map(${fixture.inputs[i]})`);
   }catch(error){failures.push(c.id+': '+error.message)}
  }
  assert.deepEqual(failures,[]);

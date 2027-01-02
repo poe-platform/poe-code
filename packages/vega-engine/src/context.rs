@@ -811,14 +811,7 @@ mod tests {
             let Value::Array(mapped) = case.get("mapped").unwrap() else {
                 panic!()
             };
-            for (index, (input, expected)) in inputs.iter().zip(mapped).enumerate() {
-                let expected = if let Some(exclusion) = case.get("mapExclusion")
-                    && number(exclusion.get("index").unwrap()) as usize == index
-                {
-                    exclusion.get("current").unwrap()
-                } else {
-                    expected
-                };
+            for (input, expected) in inputs.iter().zip(mapped) {
                 let mapped = context.scales["s"]
                     .map(&R::Number(number(input)), &mut budget)
                     .unwrap();

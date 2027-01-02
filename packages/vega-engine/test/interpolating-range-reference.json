@@ -1355,13 +1355,7 @@
         "rgb(149, 144, 29)",
         "rgb(87, 130, 43)",
         "rgb(144, 95, 132)"
-      ],
-      "mapExclusion": {
-        "index": 1,
-        "reason": "Existing nonmonotonic category10 interpolation arithmetic discrepancy; not part of range getter correction.",
-        "current": "rgb(150, 144, 29)",
-        "reference": "rgb(149, 144, 29)"
-      }
+      ]
     },
     {
       "id": "linear/nonmonotonic/hsl",

@@ -750,17 +750,15 @@ impl Scale {
             let x = self.transform(x, start);
             let mut t = if self.domain.len() == 3 {
                 let mid = self.transform(numeric(&self.domain[1], budget)?, start);
-                if (b >= a && x < mid) || (b < a && x > mid) {
-                    if mid == a {
-                        0.5
-                    } else {
-                        (x - a) * (0.5 / (mid - a))
-                    }
+                let direction = if mid < a { -1. } else { 1. };
+                let k = if direction * x < direction * mid {
+                    if mid == a { 0. } else { 0.5 / (mid - a) }
                 } else if mid == b {
-                    0.5
+                    0.
                 } else {
-                    0.5 + (x - mid) * (0.5 / (b - mid))
-                }
+                    0.5 / (b - mid)
+                };
+                0.5 + (x - mid) * k
             } else if a == b {
                 0.5
             } else {
@@ -2889,6 +2887,108 @@ mod tests {
                     0_f64.to_bits()
                 }
             );
+        }
+    }
+    #[test]
+    fn diverging_map_matches_recorded_middle_based_arithmetic() {
+        let fixture = parse(include_str!("../test/diverging-map-reference.json"));
+        let Value::Array(cases) = fixture.get("cases").unwrap() else {
+            panic!()
+        };
+        let mut failures = Vec::new();
+        for case in cases {
+            let spec = crate::value::object([(
+                "scales".into(),
+                Value::Array(vec![case.get("scale").unwrap().clone()]),
+            )]);
+            let context = crate::prepare::prepare(
+                &spec,
+                &Value::Null,
+                &Default::default(),
+                &mut Budget::new(1_000_000, 10_000),
+            )
+            .unwrap();
+            let scale = &context.scales["s"];
+            let Value::Array(samples) = case.get("samples").unwrap() else {
+                panic!()
+            };
+            for sample in samples {
+                let Value::Array(pair) = sample else { panic!() };
+                let actual = scale
+                    .map(
+                        &R::Number(number(&pair[0])),
+                        &mut Budget::new(100_000, 1000),
+                    )
+                    .unwrap()
+                    .into_value(&mut Budget::new(100_000, 1000), 0)
+                    .unwrap();
+                if actual != pair[1] {
+                    failures.push((
+                        text(case.get("id").unwrap()),
+                        number(&pair[0]),
+                        actual,
+                        pair[1].clone(),
+                    ));
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{failures:?}");
+    }
+
+    #[test]
+    fn diverging_map_keeps_exact_budget_boundaries_and_recovery() {
+        let fixture = parse(include_str!("../test/diverging-map-reference.json"));
+        let Value::Array(cases) = fixture.get("cases").unwrap() else {
+            panic!()
+        };
+        for case in cases {
+            let spec = crate::value::object([(
+                "scales".into(),
+                Value::Array(vec![case.get("scale").unwrap().clone()]),
+            )]);
+            let context = crate::prepare::prepare(
+                &spec,
+                &Value::Null,
+                &Default::default(),
+                &mut Budget::new(1_000_000, 10_000),
+            )
+            .unwrap();
+            let scale = &context.scales["s"];
+            let previous = scale.clone();
+            let Value::Array(samples) = case.get("samples").unwrap() else {
+                panic!()
+            };
+            for sample in samples {
+                let Value::Array(pair) = sample else { panic!() };
+                for array in [false, true] {
+                    let input = R::Number(number(&pair[0]));
+                    let input = if array { R::array(vec![input]) } else { input };
+                    // Array coercion prepays two pending steps per entry plus its leave step.
+                    let items = if array { 3 } else { 0 };
+                    let mut measured = Budget::new(100_000, items);
+                    let actual = scale.map(&input, &mut measured).unwrap();
+                    let used = 100_000 - measured.remaining;
+                    assert!(
+                        scale
+                            .map(&input, &mut Budget::new(used - 1, items))
+                            .unwrap_err()
+                            .contains("operation limit")
+                    );
+                    if array {
+                        assert!(
+                            scale
+                                .map(&input, &mut Budget::new(used, items - 1))
+                                .unwrap_err()
+                                .contains("item limit")
+                        );
+                    }
+                    assert_eq!(
+                        scale.map(&input, &mut Budget::new(used, items)).unwrap(),
+                        actual
+                    );
+                    assert_eq!(scale, &previous);
+                }
+            }
         }
     }
 }

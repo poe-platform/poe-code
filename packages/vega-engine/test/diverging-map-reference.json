@@ -1,0 +1,6055 @@
+{
+  "reference": {
+    "vega": "6.5.0",
+    "owner": "bundled d3-scale transformer$1",
+    "upstreamPath": "out/vega-audit/runtime/node_modules/vega/build/vega.js",
+    "upstreamSha256": "c265543d51604c021eeceab5de92057406f22bc21bb771159e32fa748110d18d",
+    "protocol": "Independent authored scalar expressions checked against direct upstream scale calls; no input setter elision."
+  },
+  "cases": [
+    {
+      "id": "linear/ascending/category10/false",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "zero": false,
+        "domain": [
+          2,
+          5,
+          8
+        ],
+        "range": {
+          "scheme": "category10"
+        },
+        "clamp": false
+      },
+      "scaleType": "diverging-linear",
+      "domain": [
+        2,
+        5,
+        8
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(0, 107, 255)"
+        ],
+        [
+          2,
+          "rgb(31, 119, 180)"
+        ],
+        [
+          3,
+          "rgb(149, 144, 29)"
+        ],
+        [
+          4,
+          "rgb(214, 39, 40)"
+        ],
+        [
+          5,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          6,
+          "rgb(227, 119, 194)"
+        ],
+        [
+          8,
+          "rgb(23, 190, 207)"
+        ],
+        [
+          10,
+          "rgb(0, 193, 255)"
+        ],
+        [
+          12,
+          "rgb(0, 196, 255)"
+        ]
+      ]
+    },
+    {
+      "id": "linear/ascending/explicit/false",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "zero": false,
+        "domain": [
+          2,
+          5,
+          8
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": false
+      },
+      "scaleType": "diverging-linear",
+      "domain": [
+        2,
+        5,
+        8
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 85, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 170, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          6,
+          "rgb(170, 170, 85)"
+        ],
+        [
+          8,
+          "rgb(0, 0, 255)"
+        ],
+        [
+          10,
+          "rgb(0, 0, 255)"
+        ],
+        [
+          12,
+          "rgb(0, 0, 255)"
+        ]
+      ]
+    },
+    {
+      "id": "linear/ascending/category10/true",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "zero": false,
+        "domain": [
+          2,
+          5,
+          8
+        ],
+        "range": {
+          "scheme": "category10"
+        },
+        "clamp": true
+      },
+      "scaleType": "diverging-linear",
+      "domain": [
+        2,
+        5,
+        8
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(31, 119, 180)"
+        ],
+        [
+          2,
+          "rgb(31, 119, 180)"
+        ],
+        [
+          3,
+          "rgb(149, 144, 29)"
+        ],
+        [
+          4,
+          "rgb(214, 39, 40)"
+        ],
+        [
+          5,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          6,
+          "rgb(227, 119, 194)"
+        ],
+        [
+          8,
+          "rgb(23, 190, 207)"
+        ],
+        [
+          10,
+          "rgb(23, 190, 207)"
+        ],
+        [
+          12,
+          "rgb(23, 190, 207)"
+        ]
+      ]
+    },
+    {
+      "id": "linear/ascending/explicit/true",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "zero": false,
+        "domain": [
+          2,
+          5,
+          8
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": true
+      },
+      "scaleType": "diverging-linear",
+      "domain": [
+        2,
+        5,
+        8
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 85, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 170, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          6,
+          "rgb(170, 170, 85)"
+        ],
+        [
+          8,
+          "rgb(0, 0, 255)"
+        ],
+        [
+          10,
+          "rgb(0, 0, 255)"
+        ],
+        [
+          12,
+          "rgb(0, 0, 255)"
+        ]
+      ]
+    },
+    {
+      "id": "linear/descending/category10/false",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "zero": false,
+        "domain": [
+          8,
+          5,
+          2
+        ],
+        "range": {
+          "scheme": "category10"
+        },
+        "clamp": false
+      },
+      "scaleType": "diverging-linear",
+      "domain": [
+        8,
+        5,
+        2
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(0, 192, 255)"
+        ],
+        [
+          2,
+          "rgb(23, 190, 207)"
+        ],
+        [
+          3,
+          "rgb(157, 158, 81)"
+        ],
+        [
+          4,
+          "rgb(227, 119, 194)"
+        ],
+        [
+          5,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          6,
+          "rgb(214, 39, 40)"
+        ],
+        [
+          8,
+          "rgb(31, 119, 180)"
+        ],
+        [
+          10,
+          "rgb(0, 95, 255)"
+        ],
+        [
+          12,
+          "rgb(0, 71, 255)"
+        ]
+      ]
+    },
+    {
+      "id": "linear/descending/explicit/false",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "zero": false,
+        "domain": [
+          8,
+          5,
+          2
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": false
+      },
+      "scaleType": "diverging-linear",
+      "domain": [
+        8,
+        5,
+        2
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(0, 0, 255)"
+        ],
+        [
+          2,
+          "rgb(0, 0, 255)"
+        ],
+        [
+          3,
+          "rgb(85, 85, 170)"
+        ],
+        [
+          4,
+          "rgb(170, 170, 85)"
+        ],
+        [
+          5,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 170, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 0, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "linear/descending/category10/true",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "zero": false,
+        "domain": [
+          8,
+          5,
+          2
+        ],
+        "range": {
+          "scheme": "category10"
+        },
+        "clamp": true
+      },
+      "scaleType": "diverging-linear",
+      "domain": [
+        8,
+        5,
+        2
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(23, 190, 207)"
+        ],
+        [
+          2,
+          "rgb(23, 190, 207)"
+        ],
+        [
+          3,
+          "rgb(157, 158, 81)"
+        ],
+        [
+          4,
+          "rgb(227, 119, 194)"
+        ],
+        [
+          5,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          6,
+          "rgb(214, 39, 40)"
+        ],
+        [
+          8,
+          "rgb(31, 119, 180)"
+        ],
+        [
+          10,
+          "rgb(31, 119, 180)"
+        ],
+        [
+          12,
+          "rgb(31, 119, 180)"
+        ]
+      ]
+    },
+    {
+      "id": "linear/descending/explicit/true",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "zero": false,
+        "domain": [
+          8,
+          5,
+          2
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": true
+      },
+      "scaleType": "diverging-linear",
+      "domain": [
+        8,
+        5,
+        2
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(0, 0, 255)"
+        ],
+        [
+          2,
+          "rgb(0, 0, 255)"
+        ],
+        [
+          3,
+          "rgb(85, 85, 170)"
+        ],
+        [
+          4,
+          "rgb(170, 170, 85)"
+        ],
+        [
+          5,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 170, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 0, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "linear/peak/category10/false",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "zero": false,
+        "domain": [
+          2,
+          8,
+          4
+        ],
+        "range": {
+          "scheme": "category10"
+        },
+        "clamp": false
+      },
+      "scaleType": "diverging-linear",
+      "domain": [
+        2,
+        8,
+        4
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(0, 113, 255)"
+        ],
+        [
+          2,
+          "rgb(31, 119, 180)"
+        ],
+        [
+          3,
+          "rgb(199, 125, 55)"
+        ],
+        [
+          4,
+          "rgb(149, 144, 29)"
+        ],
+        [
+          5,
+          "rgb(87, 130, 43)"
+        ],
+        [
+          6,
+          "rgb(214, 39, 40)"
+        ],
+        [
+          8,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          10,
+          "rgb(87, 130, 43)"
+        ],
+        [
+          12,
+          "rgb(31, 119, 180)"
+        ]
+      ]
+    },
+    {
+      "id": "linear/peak/explicit/false",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "zero": false,
+        "domain": [
+          2,
+          8,
+          4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": false
+      },
+      "scaleType": "diverging-linear",
+      "domain": [
+        2,
+        8,
+        4
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 43, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 85, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 128, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 170, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 128, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 0, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "linear/peak/category10/true",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "zero": false,
+        "domain": [
+          2,
+          8,
+          4
+        ],
+        "range": {
+          "scheme": "category10"
+        },
+        "clamp": true
+      },
+      "scaleType": "diverging-linear",
+      "domain": [
+        2,
+        8,
+        4
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(31, 119, 180)"
+        ],
+        [
+          2,
+          "rgb(31, 119, 180)"
+        ],
+        [
+          3,
+          "rgb(199, 125, 55)"
+        ],
+        [
+          4,
+          "rgb(149, 144, 29)"
+        ],
+        [
+          5,
+          "rgb(87, 130, 43)"
+        ],
+        [
+          6,
+          "rgb(214, 39, 40)"
+        ],
+        [
+          8,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          10,
+          "rgb(87, 130, 43)"
+        ],
+        [
+          12,
+          "rgb(31, 119, 180)"
+        ]
+      ]
+    },
+    {
+      "id": "linear/peak/explicit/true",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "zero": false,
+        "domain": [
+          2,
+          8,
+          4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": true
+      },
+      "scaleType": "diverging-linear",
+      "domain": [
+        2,
+        8,
+        4
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 43, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 85, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 128, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 170, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 128, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 0, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "linear/valley/category10/false",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "zero": false,
+        "domain": [
+          8,
+          2,
+          4
+        ],
+        "range": {
+          "scheme": "category10"
+        },
+        "clamp": false
+      },
+      "scaleType": "diverging-linear",
+      "domain": [
+        8,
+        2,
+        4
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(87, 130, 43)"
+        ],
+        [
+          2,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          3,
+          "rgb(165, 87, 152)"
+        ],
+        [
+          4,
+          "rgb(214, 39, 40)"
+        ],
+        [
+          5,
+          "rgb(87, 130, 43)"
+        ],
+        [
+          6,
+          "rgb(149, 144, 29)"
+        ],
+        [
+          8,
+          "rgb(31, 119, 180)"
+        ],
+        [
+          10,
+          "rgb(0, 107, 255)"
+        ],
+        [
+          12,
+          "rgb(0, 95, 255)"
+        ]
+      ]
+    },
+    {
+      "id": "linear/valley/explicit/false",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "zero": false,
+        "domain": [
+          8,
+          2,
+          4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": false
+      },
+      "scaleType": "diverging-linear",
+      "domain": [
+        8,
+        2,
+        4
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 128, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 213, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 170, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 128, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 85, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 0, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "linear/valley/category10/true",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "zero": false,
+        "domain": [
+          8,
+          2,
+          4
+        ],
+        "range": {
+          "scheme": "category10"
+        },
+        "clamp": true
+      },
+      "scaleType": "diverging-linear",
+      "domain": [
+        8,
+        2,
+        4
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(87, 130, 43)"
+        ],
+        [
+          2,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          3,
+          "rgb(165, 87, 152)"
+        ],
+        [
+          4,
+          "rgb(214, 39, 40)"
+        ],
+        [
+          5,
+          "rgb(87, 130, 43)"
+        ],
+        [
+          6,
+          "rgb(149, 144, 29)"
+        ],
+        [
+          8,
+          "rgb(31, 119, 180)"
+        ],
+        [
+          10,
+          "rgb(31, 119, 180)"
+        ],
+        [
+          12,
+          "rgb(31, 119, 180)"
+        ]
+      ]
+    },
+    {
+      "id": "linear/valley/explicit/true",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "zero": false,
+        "domain": [
+          8,
+          2,
+          4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": true
+      },
+      "scaleType": "diverging-linear",
+      "domain": [
+        8,
+        2,
+        4
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 128, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 213, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 170, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 128, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 85, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 0, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "linear/peakBeyondStart/category10/false",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "zero": false,
+        "domain": [
+          2,
+          8,
+          1
+        ],
+        "range": {
+          "scheme": "category10"
+        },
+        "clamp": false
+      },
+      "scaleType": "diverging-linear",
+      "domain": [
+        2,
+        8,
+        1
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(0, 113, 255)"
+        ],
+        [
+          2,
+          "rgb(31, 119, 180)"
+        ],
+        [
+          3,
+          "rgb(199, 125, 55)"
+        ],
+        [
+          4,
+          "rgb(149, 144, 29)"
+        ],
+        [
+          5,
+          "rgb(87, 130, 43)"
+        ],
+        [
+          6,
+          "rgb(214, 39, 40)"
+        ],
+        [
+          8,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          10,
+          "rgb(200, 53, 72)"
+        ],
+        [
+          12,
+          "rgb(59, 158, 42)"
+        ]
+      ]
+    },
+    {
+      "id": "linear/peakBeyondStart/explicit/false",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "zero": false,
+        "domain": [
+          2,
+          8,
+          1
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": false
+      },
+      "scaleType": "diverging-linear",
+      "domain": [
+        2,
+        8,
+        1
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 43, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 85, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 128, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 170, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 182, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 109, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "linear/peakBeyondStart/category10/true",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "zero": false,
+        "domain": [
+          2,
+          8,
+          1
+        ],
+        "range": {
+          "scheme": "category10"
+        },
+        "clamp": true
+      },
+      "scaleType": "diverging-linear",
+      "domain": [
+        2,
+        8,
+        1
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(31, 119, 180)"
+        ],
+        [
+          2,
+          "rgb(31, 119, 180)"
+        ],
+        [
+          3,
+          "rgb(199, 125, 55)"
+        ],
+        [
+          4,
+          "rgb(149, 144, 29)"
+        ],
+        [
+          5,
+          "rgb(87, 130, 43)"
+        ],
+        [
+          6,
+          "rgb(214, 39, 40)"
+        ],
+        [
+          8,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          10,
+          "rgb(200, 53, 72)"
+        ],
+        [
+          12,
+          "rgb(59, 158, 42)"
+        ]
+      ]
+    },
+    {
+      "id": "linear/peakBeyondStart/explicit/true",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "zero": false,
+        "domain": [
+          2,
+          8,
+          1
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": true
+      },
+      "scaleType": "diverging-linear",
+      "domain": [
+        2,
+        8,
+        1
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 43, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 85, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 128, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 170, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 182, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 109, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "linear/valleyBeyondStart/category10/false",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "zero": false,
+        "domain": [
+          8,
+          2,
+          10
+        ],
+        "range": {
+          "scheme": "category10"
+        },
+        "clamp": false
+      },
+      "scaleType": "diverging-linear",
+      "domain": [
+        8,
+        2,
+        10
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(152, 99, 180)"
+        ],
+        [
+          2,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          3,
+          "rgb(165, 87, 152)"
+        ],
+        [
+          4,
+          "rgb(214, 39, 40)"
+        ],
+        [
+          5,
+          "rgb(87, 130, 43)"
+        ],
+        [
+          6,
+          "rgb(149, 144, 29)"
+        ],
+        [
+          8,
+          "rgb(31, 119, 180)"
+        ],
+        [
+          10,
+          "rgb(0, 107, 255)"
+        ],
+        [
+          12,
+          "rgb(0, 95, 255)"
+        ]
+      ]
+    },
+    {
+      "id": "linear/valleyBeyondStart/explicit/false",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "zero": false,
+        "domain": [
+          8,
+          2,
+          10
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": false
+      },
+      "scaleType": "diverging-linear",
+      "domain": [
+        8,
+        2,
+        10
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 223, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 213, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 170, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 128, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 85, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 0, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "linear/valleyBeyondStart/category10/true",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "zero": false,
+        "domain": [
+          8,
+          2,
+          10
+        ],
+        "range": {
+          "scheme": "category10"
+        },
+        "clamp": true
+      },
+      "scaleType": "diverging-linear",
+      "domain": [
+        8,
+        2,
+        10
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(152, 99, 180)"
+        ],
+        [
+          2,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          3,
+          "rgb(165, 87, 152)"
+        ],
+        [
+          4,
+          "rgb(214, 39, 40)"
+        ],
+        [
+          5,
+          "rgb(87, 130, 43)"
+        ],
+        [
+          6,
+          "rgb(149, 144, 29)"
+        ],
+        [
+          8,
+          "rgb(31, 119, 180)"
+        ],
+        [
+          10,
+          "rgb(31, 119, 180)"
+        ],
+        [
+          12,
+          "rgb(31, 119, 180)"
+        ]
+      ]
+    },
+    {
+      "id": "linear/valleyBeyondStart/explicit/true",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "zero": false,
+        "domain": [
+          8,
+          2,
+          10
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": true
+      },
+      "scaleType": "diverging-linear",
+      "domain": [
+        8,
+        2,
+        10
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 223, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 213, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 170, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 128, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 85, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 0, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "linear/lowerCollapsed/category10/false",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "zero": false,
+        "domain": [
+          2,
+          2,
+          8
+        ],
+        "range": {
+          "scheme": "category10"
+        },
+        "clamp": false
+      },
+      "scaleType": "diverging-linear",
+      "domain": [
+        2,
+        2,
+        8
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          2,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          3,
+          "rgb(162, 94, 105)"
+        ],
+        [
+          4,
+          "rgb(227, 119, 194)"
+        ],
+        [
+          5,
+          "rgb(152, 125, 144)"
+        ],
+        [
+          6,
+          "rgb(157, 158, 81)"
+        ],
+        [
+          8,
+          "rgb(23, 190, 207)"
+        ],
+        [
+          10,
+          "rgb(0, 192, 255)"
+        ],
+        [
+          12,
+          "rgb(0, 193, 255)"
+        ]
+      ]
+    },
+    {
+      "id": "linear/lowerCollapsed/explicit/false",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "zero": false,
+        "domain": [
+          2,
+          2,
+          8
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": false
+      },
+      "scaleType": "diverging-linear",
+      "domain": [
+        2,
+        2,
+        8
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          3,
+          "rgb(212, 212, 43)"
+        ],
+        [
+          4,
+          "rgb(170, 170, 85)"
+        ],
+        [
+          5,
+          "rgb(128, 128, 128)"
+        ],
+        [
+          6,
+          "rgb(85, 85, 170)"
+        ],
+        [
+          8,
+          "rgb(0, 0, 255)"
+        ],
+        [
+          10,
+          "rgb(0, 0, 255)"
+        ],
+        [
+          12,
+          "rgb(0, 0, 255)"
+        ]
+      ]
+    },
+    {
+      "id": "linear/lowerCollapsed/category10/true",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "zero": false,
+        "domain": [
+          2,
+          2,
+          8
+        ],
+        "range": {
+          "scheme": "category10"
+        },
+        "clamp": true
+      },
+      "scaleType": "diverging-linear",
+      "domain": [
+        2,
+        2,
+        8
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          2,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          3,
+          "rgb(162, 94, 105)"
+        ],
+        [
+          4,
+          "rgb(227, 119, 194)"
+        ],
+        [
+          5,
+          "rgb(152, 125, 144)"
+        ],
+        [
+          6,
+          "rgb(157, 158, 81)"
+        ],
+        [
+          8,
+          "rgb(23, 190, 207)"
+        ],
+        [
+          10,
+          "rgb(23, 190, 207)"
+        ],
+        [
+          12,
+          "rgb(23, 190, 207)"
+        ]
+      ]
+    },
+    {
+      "id": "linear/lowerCollapsed/explicit/true",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "zero": false,
+        "domain": [
+          2,
+          2,
+          8
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": true
+      },
+      "scaleType": "diverging-linear",
+      "domain": [
+        2,
+        2,
+        8
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          3,
+          "rgb(212, 212, 43)"
+        ],
+        [
+          4,
+          "rgb(170, 170, 85)"
+        ],
+        [
+          5,
+          "rgb(128, 128, 128)"
+        ],
+        [
+          6,
+          "rgb(85, 85, 170)"
+        ],
+        [
+          8,
+          "rgb(0, 0, 255)"
+        ],
+        [
+          10,
+          "rgb(0, 0, 255)"
+        ],
+        [
+          12,
+          "rgb(0, 0, 255)"
+        ]
+      ]
+    },
+    {
+      "id": "linear/upperCollapsed/category10/false",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "zero": false,
+        "domain": [
+          2,
+          8,
+          8
+        ],
+        "range": {
+          "scheme": "category10"
+        },
+        "clamp": false
+      },
+      "scaleType": "diverging-linear",
+      "domain": [
+        2,
+        8,
+        8
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(0, 113, 255)"
+        ],
+        [
+          2,
+          "rgb(31, 119, 180)"
+        ],
+        [
+          3,
+          "rgb(199, 125, 55)"
+        ],
+        [
+          4,
+          "rgb(149, 144, 29)"
+        ],
+        [
+          5,
+          "rgb(87, 130, 43)"
+        ],
+        [
+          6,
+          "rgb(214, 39, 40)"
+        ],
+        [
+          8,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          10,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          12,
+          "rgb(144, 95, 132)"
+        ]
+      ]
+    },
+    {
+      "id": "linear/upperCollapsed/explicit/false",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "zero": false,
+        "domain": [
+          2,
+          8,
+          8
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": false
+      },
+      "scaleType": "diverging-linear",
+      "domain": [
+        2,
+        8,
+        8
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 43, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 85, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 128, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 170, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 255, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "linear/upperCollapsed/category10/true",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "zero": false,
+        "domain": [
+          2,
+          8,
+          8
+        ],
+        "range": {
+          "scheme": "category10"
+        },
+        "clamp": true
+      },
+      "scaleType": "diverging-linear",
+      "domain": [
+        2,
+        8,
+        8
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(31, 119, 180)"
+        ],
+        [
+          2,
+          "rgb(31, 119, 180)"
+        ],
+        [
+          3,
+          "rgb(199, 125, 55)"
+        ],
+        [
+          4,
+          "rgb(149, 144, 29)"
+        ],
+        [
+          5,
+          "rgb(87, 130, 43)"
+        ],
+        [
+          6,
+          "rgb(214, 39, 40)"
+        ],
+        [
+          8,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          10,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          12,
+          "rgb(144, 95, 132)"
+        ]
+      ]
+    },
+    {
+      "id": "linear/upperCollapsed/explicit/true",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "zero": false,
+        "domain": [
+          2,
+          8,
+          8
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": true
+      },
+      "scaleType": "diverging-linear",
+      "domain": [
+        2,
+        8,
+        8
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 43, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 85, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 128, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 170, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 255, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "linear/collapsed/category10/false",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "zero": false,
+        "domain": [
+          4,
+          4,
+          4
+        ],
+        "range": {
+          "scheme": "category10"
+        },
+        "clamp": false
+      },
+      "scaleType": "diverging-linear",
+      "domain": [
+        4,
+        4,
+        4
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          2,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          3,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          4,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          5,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          6,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          8,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          10,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          12,
+          "rgb(144, 95, 132)"
+        ]
+      ]
+    },
+    {
+      "id": "linear/collapsed/explicit/false",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "zero": false,
+        "domain": [
+          4,
+          4,
+          4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": false
+      },
+      "scaleType": "diverging-linear",
+      "domain": [
+        4,
+        4,
+        4
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 255, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "linear/collapsed/category10/true",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "zero": false,
+        "domain": [
+          4,
+          4,
+          4
+        ],
+        "range": {
+          "scheme": "category10"
+        },
+        "clamp": true
+      },
+      "scaleType": "diverging-linear",
+      "domain": [
+        4,
+        4,
+        4
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          2,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          3,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          4,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          5,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          6,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          8,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          10,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          12,
+          "rgb(144, 95, 132)"
+        ]
+      ]
+    },
+    {
+      "id": "linear/collapsed/explicit/true",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "zero": false,
+        "domain": [
+          4,
+          4,
+          4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": true
+      },
+      "scaleType": "diverging-linear",
+      "domain": [
+        4,
+        4,
+        4
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 255, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "linear/reverseLowerCollapsed/category10/false",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "zero": false,
+        "domain": [
+          8,
+          8,
+          2
+        ],
+        "range": {
+          "scheme": "category10"
+        },
+        "clamp": false
+      },
+      "scaleType": "diverging-linear",
+      "domain": [
+        8,
+        8,
+        2
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          2,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          3,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          4,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          5,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          6,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          8,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          10,
+          "rgb(214, 39, 40)"
+        ],
+        [
+          12,
+          "rgb(149, 144, 29)"
+        ]
+      ]
+    },
+    {
+      "id": "linear/reverseLowerCollapsed/explicit/false",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "zero": false,
+        "domain": [
+          8,
+          8,
+          2
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": false
+      },
+      "scaleType": "diverging-linear",
+      "domain": [
+        8,
+        8,
+        2
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 170, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 85, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "linear/reverseLowerCollapsed/category10/true",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "zero": false,
+        "domain": [
+          8,
+          8,
+          2
+        ],
+        "range": {
+          "scheme": "category10"
+        },
+        "clamp": true
+      },
+      "scaleType": "diverging-linear",
+      "domain": [
+        8,
+        8,
+        2
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          2,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          3,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          4,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          5,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          6,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          8,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          10,
+          "rgb(214, 39, 40)"
+        ],
+        [
+          12,
+          "rgb(149, 144, 29)"
+        ]
+      ]
+    },
+    {
+      "id": "linear/reverseLowerCollapsed/explicit/true",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "zero": false,
+        "domain": [
+          8,
+          8,
+          2
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": true
+      },
+      "scaleType": "diverging-linear",
+      "domain": [
+        8,
+        8,
+        2
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 170, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 85, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "linear/reverseUpperCollapsed/category10/false",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "zero": false,
+        "domain": [
+          8,
+          2,
+          2
+        ],
+        "range": {
+          "scheme": "category10"
+        },
+        "clamp": false
+      },
+      "scaleType": "diverging-linear",
+      "domain": [
+        8,
+        2,
+        2
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          2,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          3,
+          "rgb(165, 87, 152)"
+        ],
+        [
+          4,
+          "rgb(214, 39, 40)"
+        ],
+        [
+          5,
+          "rgb(87, 130, 43)"
+        ],
+        [
+          6,
+          "rgb(149, 144, 29)"
+        ],
+        [
+          8,
+          "rgb(31, 119, 180)"
+        ],
+        [
+          10,
+          "rgb(0, 107, 255)"
+        ],
+        [
+          12,
+          "rgb(0, 95, 255)"
+        ]
+      ]
+    },
+    {
+      "id": "linear/reverseUpperCollapsed/explicit/false",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "zero": false,
+        "domain": [
+          8,
+          2,
+          2
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": false
+      },
+      "scaleType": "diverging-linear",
+      "domain": [
+        8,
+        2,
+        2
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 213, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 170, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 128, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 85, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 0, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "linear/reverseUpperCollapsed/category10/true",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "zero": false,
+        "domain": [
+          8,
+          2,
+          2
+        ],
+        "range": {
+          "scheme": "category10"
+        },
+        "clamp": true
+      },
+      "scaleType": "diverging-linear",
+      "domain": [
+        8,
+        2,
+        2
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          2,
+          "rgb(144, 95, 132)"
+        ],
+        [
+          3,
+          "rgb(165, 87, 152)"
+        ],
+        [
+          4,
+          "rgb(214, 39, 40)"
+        ],
+        [
+          5,
+          "rgb(87, 130, 43)"
+        ],
+        [
+          6,
+          "rgb(149, 144, 29)"
+        ],
+        [
+          8,
+          "rgb(31, 119, 180)"
+        ],
+        [
+          10,
+          "rgb(31, 119, 180)"
+        ],
+        [
+          12,
+          "rgb(31, 119, 180)"
+        ]
+      ]
+    },
+    {
+      "id": "linear/reverseUpperCollapsed/explicit/true",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "zero": false,
+        "domain": [
+          8,
+          2,
+          2
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": true
+      },
+      "scaleType": "diverging-linear",
+      "domain": [
+        8,
+        2,
+        2
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 213, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 170, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 128, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 85, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 0, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "pow/-1/ascending/false",
+      "scale": {
+        "name": "s",
+        "type": "pow",
+        "zero": false,
+        "domain": [
+          2,
+          5,
+          8
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": false,
+        "exponent": -1
+      },
+      "scaleType": "diverging-pow",
+      "domain": [
+        2,
+        5,
+        8
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 142, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 213, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          6,
+          "rgb(142, 142, 113)"
+        ],
+        [
+          8,
+          "rgb(0, 0, 255)"
+        ],
+        [
+          10,
+          "rgb(0, 0, 255)"
+        ],
+        [
+          12,
+          "rgb(0, 0, 255)"
+        ]
+      ]
+    },
+    {
+      "id": "pow/-1/ascending/true",
+      "scale": {
+        "name": "s",
+        "type": "pow",
+        "zero": false,
+        "domain": [
+          2,
+          5,
+          8
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": true,
+        "exponent": -1
+      },
+      "scaleType": "diverging-pow",
+      "domain": [
+        2,
+        5,
+        8
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 142, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 213, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          6,
+          "rgb(142, 142, 113)"
+        ],
+        [
+          8,
+          "rgb(0, 0, 255)"
+        ],
+        [
+          10,
+          "rgb(0, 0, 255)"
+        ],
+        [
+          12,
+          "rgb(0, 0, 255)"
+        ]
+      ]
+    },
+    {
+      "id": "pow/-1/peak/false",
+      "scale": {
+        "name": "s",
+        "type": "pow",
+        "zero": false,
+        "domain": [
+          2,
+          8,
+          4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": false,
+        "exponent": -1
+      },
+      "scaleType": "diverging-pow",
+      "domain": [
+        2,
+        8,
+        4
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 113, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 170, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 204, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 227, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 204, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 170, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "pow/-1/peak/true",
+      "scale": {
+        "name": "s",
+        "type": "pow",
+        "zero": false,
+        "domain": [
+          2,
+          8,
+          4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": true,
+        "exponent": -1
+      },
+      "scaleType": "diverging-pow",
+      "domain": [
+        2,
+        8,
+        4
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 113, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 170, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 204, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 227, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 204, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 170, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "pow/-1/valley/false",
+      "scale": {
+        "name": "s",
+        "type": "pow",
+        "zero": false,
+        "domain": [
+          8,
+          2,
+          4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": false,
+        "exponent": -1
+      },
+      "scaleType": "diverging-pow",
+      "domain": [
+        8,
+        2,
+        4
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 142, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 85, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 51, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 28, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 0, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "pow/-1/valley/true",
+      "scale": {
+        "name": "s",
+        "type": "pow",
+        "zero": false,
+        "domain": [
+          8,
+          2,
+          4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": true,
+        "exponent": -1
+      },
+      "scaleType": "diverging-pow",
+      "domain": [
+        8,
+        2,
+        4
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 142, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 85, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 51, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 28, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 0, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "pow/0.5/ascending/false",
+      "scale": {
+        "name": "s",
+        "type": "pow",
+        "zero": false,
+        "domain": [
+          2,
+          5,
+          8
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": false,
+        "exponent": 0.5
+      },
+      "scaleType": "diverging-pow",
+      "domain": [
+        2,
+        5,
+        8
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 99, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 182, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          6,
+          "rgb(163, 163, 92)"
+        ],
+        [
+          8,
+          "rgb(0, 0, 255)"
+        ],
+        [
+          10,
+          "rgb(0, 0, 255)"
+        ],
+        [
+          12,
+          "rgb(0, 0, 255)"
+        ]
+      ]
+    },
+    {
+      "id": "pow/0.5/ascending/true",
+      "scale": {
+        "name": "s",
+        "type": "pow",
+        "zero": false,
+        "domain": [
+          2,
+          5,
+          8
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": true,
+        "exponent": 0.5
+      },
+      "scaleType": "diverging-pow",
+      "domain": [
+        2,
+        5,
+        8
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 99, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 182, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          6,
+          "rgb(163, 163, 92)"
+        ],
+        [
+          8,
+          "rgb(0, 0, 255)"
+        ],
+        [
+          10,
+          "rgb(0, 0, 255)"
+        ],
+        [
+          12,
+          "rgb(0, 0, 255)"
+        ]
+      ]
+    },
+    {
+      "id": "pow/0.5/peak/false",
+      "scale": {
+        "name": "s",
+        "type": "pow",
+        "zero": false,
+        "domain": [
+          2,
+          8,
+          4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": false,
+        "exponent": 0.5
+      },
+      "scaleType": "diverging-pow",
+      "domain": [
+        2,
+        8,
+        4
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 57, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 106, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 148, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 187, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 152, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 59, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "pow/0.5/peak/true",
+      "scale": {
+        "name": "s",
+        "type": "pow",
+        "zero": false,
+        "domain": [
+          2,
+          8,
+          4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": true,
+        "exponent": 0.5
+      },
+      "scaleType": "diverging-pow",
+      "domain": [
+        2,
+        8,
+        4
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 57, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 106, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 148, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 187, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 152, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 59, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "pow/0.5/valley/false",
+      "scale": {
+        "name": "s",
+        "type": "pow",
+        "zero": false,
+        "domain": [
+          8,
+          2,
+          4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": false,
+        "exponent": 0.5
+      },
+      "scaleType": "diverging-pow",
+      "domain": [
+        8,
+        2,
+        4
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 75, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 198, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 149, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 107, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 68, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 0, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "pow/0.5/valley/true",
+      "scale": {
+        "name": "s",
+        "type": "pow",
+        "zero": false,
+        "domain": [
+          8,
+          2,
+          4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": true,
+        "exponent": 0.5
+      },
+      "scaleType": "diverging-pow",
+      "domain": [
+        8,
+        2,
+        4
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 75, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 198, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 149, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 107, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 68, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 0, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "pow/2/ascending/false",
+      "scale": {
+        "name": "s",
+        "type": "pow",
+        "zero": false,
+        "domain": [
+          2,
+          5,
+          8
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": false,
+        "exponent": 2
+      },
+      "scaleType": "diverging-pow",
+      "domain": [
+        2,
+        5,
+        8
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 61, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 146, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          6,
+          "rgb(183, 183, 72)"
+        ],
+        [
+          8,
+          "rgb(0, 0, 255)"
+        ],
+        [
+          10,
+          "rgb(0, 0, 255)"
+        ],
+        [
+          12,
+          "rgb(0, 0, 255)"
+        ]
+      ]
+    },
+    {
+      "id": "pow/2/ascending/true",
+      "scale": {
+        "name": "s",
+        "type": "pow",
+        "zero": false,
+        "domain": [
+          2,
+          5,
+          8
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": true,
+        "exponent": 2
+      },
+      "scaleType": "diverging-pow",
+      "domain": [
+        2,
+        5,
+        8
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 61, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 146, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          6,
+          "rgb(183, 183, 72)"
+        ],
+        [
+          8,
+          "rgb(0, 0, 255)"
+        ],
+        [
+          10,
+          "rgb(0, 0, 255)"
+        ],
+        [
+          12,
+          "rgb(0, 0, 255)"
+        ]
+      ]
+    },
+    {
+      "id": "pow/2/peak/false",
+      "scale": {
+        "name": "s",
+        "type": "pow",
+        "zero": false,
+        "domain": [
+          2,
+          8,
+          4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": false,
+        "exponent": 2
+      },
+      "scaleType": "diverging-pow",
+      "domain": [
+        2,
+        8,
+        4
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 21, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 51, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 89, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 136, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 64, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 0, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "pow/2/peak/true",
+      "scale": {
+        "name": "s",
+        "type": "pow",
+        "zero": false,
+        "domain": [
+          2,
+          8,
+          4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": true,
+        "exponent": 2
+      },
+      "scaleType": "diverging-pow",
+      "domain": [
+        2,
+        8,
+        4
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 21, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 51, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 89, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 136, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 64, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 0, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "pow/2/valley/false",
+      "scale": {
+        "name": "s",
+        "type": "pow",
+        "zero": false,
+        "domain": [
+          8,
+          2,
+          4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": false,
+        "exponent": 2
+      },
+      "scaleType": "diverging-pow",
+      "domain": [
+        8,
+        2,
+        4
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 191, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 234, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 204, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 166, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 119, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 0, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "pow/2/valley/true",
+      "scale": {
+        "name": "s",
+        "type": "pow",
+        "zero": false,
+        "domain": [
+          8,
+          2,
+          4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": true,
+        "exponent": 2
+      },
+      "scaleType": "diverging-pow",
+      "domain": [
+        8,
+        2,
+        4
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 191, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 234, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 204, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 166, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 119, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 0, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "sqrt/-1/ascending/false",
+      "scale": {
+        "name": "s",
+        "type": "sqrt",
+        "zero": false,
+        "domain": [
+          2,
+          5,
+          8
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": false,
+        "exponent": -1
+      },
+      "scaleType": "diverging-sqrt",
+      "domain": [
+        2,
+        5,
+        8
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 142, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 213, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          6,
+          "rgb(142, 142, 113)"
+        ],
+        [
+          8,
+          "rgb(0, 0, 255)"
+        ],
+        [
+          10,
+          "rgb(0, 0, 255)"
+        ],
+        [
+          12,
+          "rgb(0, 0, 255)"
+        ]
+      ]
+    },
+    {
+      "id": "sqrt/-1/ascending/true",
+      "scale": {
+        "name": "s",
+        "type": "sqrt",
+        "zero": false,
+        "domain": [
+          2,
+          5,
+          8
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": true,
+        "exponent": -1
+      },
+      "scaleType": "diverging-sqrt",
+      "domain": [
+        2,
+        5,
+        8
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 142, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 213, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          6,
+          "rgb(142, 142, 113)"
+        ],
+        [
+          8,
+          "rgb(0, 0, 255)"
+        ],
+        [
+          10,
+          "rgb(0, 0, 255)"
+        ],
+        [
+          12,
+          "rgb(0, 0, 255)"
+        ]
+      ]
+    },
+    {
+      "id": "sqrt/-1/peak/false",
+      "scale": {
+        "name": "s",
+        "type": "sqrt",
+        "zero": false,
+        "domain": [
+          2,
+          8,
+          4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": false,
+        "exponent": -1
+      },
+      "scaleType": "diverging-sqrt",
+      "domain": [
+        2,
+        8,
+        4
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 113, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 170, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 204, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 227, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 204, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 170, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "sqrt/-1/peak/true",
+      "scale": {
+        "name": "s",
+        "type": "sqrt",
+        "zero": false,
+        "domain": [
+          2,
+          8,
+          4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": true,
+        "exponent": -1
+      },
+      "scaleType": "diverging-sqrt",
+      "domain": [
+        2,
+        8,
+        4
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 113, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 170, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 204, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 227, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 204, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 170, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "sqrt/-1/valley/false",
+      "scale": {
+        "name": "s",
+        "type": "sqrt",
+        "zero": false,
+        "domain": [
+          8,
+          2,
+          4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": false,
+        "exponent": -1
+      },
+      "scaleType": "diverging-sqrt",
+      "domain": [
+        8,
+        2,
+        4
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 142, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 85, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 51, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 28, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 0, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "sqrt/-1/valley/true",
+      "scale": {
+        "name": "s",
+        "type": "sqrt",
+        "zero": false,
+        "domain": [
+          8,
+          2,
+          4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": true,
+        "exponent": -1
+      },
+      "scaleType": "diverging-sqrt",
+      "domain": [
+        8,
+        2,
+        4
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 142, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 85, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 51, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 28, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 0, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "sqrt/0.5/ascending/false",
+      "scale": {
+        "name": "s",
+        "type": "sqrt",
+        "zero": false,
+        "domain": [
+          2,
+          5,
+          8
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": false,
+        "exponent": 0.5
+      },
+      "scaleType": "diverging-sqrt",
+      "domain": [
+        2,
+        5,
+        8
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 99, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 182, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          6,
+          "rgb(163, 163, 92)"
+        ],
+        [
+          8,
+          "rgb(0, 0, 255)"
+        ],
+        [
+          10,
+          "rgb(0, 0, 255)"
+        ],
+        [
+          12,
+          "rgb(0, 0, 255)"
+        ]
+      ]
+    },
+    {
+      "id": "sqrt/0.5/ascending/true",
+      "scale": {
+        "name": "s",
+        "type": "sqrt",
+        "zero": false,
+        "domain": [
+          2,
+          5,
+          8
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": true,
+        "exponent": 0.5
+      },
+      "scaleType": "diverging-sqrt",
+      "domain": [
+        2,
+        5,
+        8
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 99, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 182, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          6,
+          "rgb(163, 163, 92)"
+        ],
+        [
+          8,
+          "rgb(0, 0, 255)"
+        ],
+        [
+          10,
+          "rgb(0, 0, 255)"
+        ],
+        [
+          12,
+          "rgb(0, 0, 255)"
+        ]
+      ]
+    },
+    {
+      "id": "sqrt/0.5/peak/false",
+      "scale": {
+        "name": "s",
+        "type": "sqrt",
+        "zero": false,
+        "domain": [
+          2,
+          8,
+          4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": false,
+        "exponent": 0.5
+      },
+      "scaleType": "diverging-sqrt",
+      "domain": [
+        2,
+        8,
+        4
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 57, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 106, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 148, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 187, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 152, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 59, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "sqrt/0.5/peak/true",
+      "scale": {
+        "name": "s",
+        "type": "sqrt",
+        "zero": false,
+        "domain": [
+          2,
+          8,
+          4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": true,
+        "exponent": 0.5
+      },
+      "scaleType": "diverging-sqrt",
+      "domain": [
+        2,
+        8,
+        4
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 57, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 106, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 148, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 187, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 152, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 59, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "sqrt/0.5/valley/false",
+      "scale": {
+        "name": "s",
+        "type": "sqrt",
+        "zero": false,
+        "domain": [
+          8,
+          2,
+          4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": false,
+        "exponent": 0.5
+      },
+      "scaleType": "diverging-sqrt",
+      "domain": [
+        8,
+        2,
+        4
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 75, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 198, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 149, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 107, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 68, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 0, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "sqrt/0.5/valley/true",
+      "scale": {
+        "name": "s",
+        "type": "sqrt",
+        "zero": false,
+        "domain": [
+          8,
+          2,
+          4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": true,
+        "exponent": 0.5
+      },
+      "scaleType": "diverging-sqrt",
+      "domain": [
+        8,
+        2,
+        4
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 75, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 198, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 149, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 107, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 68, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 0, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "sqrt/2/ascending/false",
+      "scale": {
+        "name": "s",
+        "type": "sqrt",
+        "zero": false,
+        "domain": [
+          2,
+          5,
+          8
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": false,
+        "exponent": 2
+      },
+      "scaleType": "diverging-sqrt",
+      "domain": [
+        2,
+        5,
+        8
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 61, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 146, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          6,
+          "rgb(183, 183, 72)"
+        ],
+        [
+          8,
+          "rgb(0, 0, 255)"
+        ],
+        [
+          10,
+          "rgb(0, 0, 255)"
+        ],
+        [
+          12,
+          "rgb(0, 0, 255)"
+        ]
+      ]
+    },
+    {
+      "id": "sqrt/2/ascending/true",
+      "scale": {
+        "name": "s",
+        "type": "sqrt",
+        "zero": false,
+        "domain": [
+          2,
+          5,
+          8
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": true,
+        "exponent": 2
+      },
+      "scaleType": "diverging-sqrt",
+      "domain": [
+        2,
+        5,
+        8
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 61, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 146, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          6,
+          "rgb(183, 183, 72)"
+        ],
+        [
+          8,
+          "rgb(0, 0, 255)"
+        ],
+        [
+          10,
+          "rgb(0, 0, 255)"
+        ],
+        [
+          12,
+          "rgb(0, 0, 255)"
+        ]
+      ]
+    },
+    {
+      "id": "sqrt/2/peak/false",
+      "scale": {
+        "name": "s",
+        "type": "sqrt",
+        "zero": false,
+        "domain": [
+          2,
+          8,
+          4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": false,
+        "exponent": 2
+      },
+      "scaleType": "diverging-sqrt",
+      "domain": [
+        2,
+        8,
+        4
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 21, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 51, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 89, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 136, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 64, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 0, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "sqrt/2/peak/true",
+      "scale": {
+        "name": "s",
+        "type": "sqrt",
+        "zero": false,
+        "domain": [
+          2,
+          8,
+          4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": true,
+        "exponent": 2
+      },
+      "scaleType": "diverging-sqrt",
+      "domain": [
+        2,
+        8,
+        4
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 21, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 51, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 89, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 136, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 64, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 0, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "sqrt/2/valley/false",
+      "scale": {
+        "name": "s",
+        "type": "sqrt",
+        "zero": false,
+        "domain": [
+          8,
+          2,
+          4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": false,
+        "exponent": 2
+      },
+      "scaleType": "diverging-sqrt",
+      "domain": [
+        8,
+        2,
+        4
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 191, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 234, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 204, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 166, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 119, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 0, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "sqrt/2/valley/true",
+      "scale": {
+        "name": "s",
+        "type": "sqrt",
+        "zero": false,
+        "domain": [
+          8,
+          2,
+          4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": true,
+        "exponent": 2
+      },
+      "scaleType": "diverging-sqrt",
+      "domain": [
+        8,
+        2,
+        4
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 191, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 234, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 204, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 166, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 119, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 0, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "log/ascending/false",
+      "scale": {
+        "name": "s",
+        "type": "log",
+        "zero": false,
+        "domain": [
+          2,
+          5,
+          8
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": false
+      },
+      "scaleType": "diverging-log",
+      "domain": [
+        2,
+        5,
+        8
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 113, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 193, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          6,
+          "rgb(156, 156, 99)"
+        ],
+        [
+          8,
+          "rgb(0, 0, 255)"
+        ],
+        [
+          10,
+          "rgb(0, 0, 255)"
+        ],
+        [
+          12,
+          "rgb(0, 0, 255)"
+        ]
+      ]
+    },
+    {
+      "id": "log/ascending/true",
+      "scale": {
+        "name": "s",
+        "type": "log",
+        "zero": false,
+        "domain": [
+          2,
+          5,
+          8
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": true
+      },
+      "scaleType": "diverging-log",
+      "domain": [
+        2,
+        5,
+        8
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 113, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 193, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          6,
+          "rgb(156, 156, 99)"
+        ],
+        [
+          8,
+          "rgb(0, 0, 255)"
+        ],
+        [
+          10,
+          "rgb(0, 0, 255)"
+        ],
+        [
+          12,
+          "rgb(0, 0, 255)"
+        ]
+      ]
+    },
+    {
+      "id": "log/peak/false",
+      "scale": {
+        "name": "s",
+        "type": "log",
+        "zero": false,
+        "domain": [
+          2,
+          8,
+          4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": false
+      },
+      "scaleType": "diverging-log",
+      "domain": [
+        2,
+        8,
+        4
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 75, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 128, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 169, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 202, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 173, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 106, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "log/peak/true",
+      "scale": {
+        "name": "s",
+        "type": "log",
+        "zero": false,
+        "domain": [
+          2,
+          8,
+          4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": true
+      },
+      "scaleType": "diverging-log",
+      "domain": [
+        2,
+        8,
+        4
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 75, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 128, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 169, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 202, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 173, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 106, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "log/valley/false",
+      "scale": {
+        "name": "s",
+        "type": "log",
+        "zero": false,
+        "domain": [
+          8,
+          2,
+          4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": false
+      },
+      "scaleType": "diverging-log",
+      "domain": [
+        8,
+        2,
+        4
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 180, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 128, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 86, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 53, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 0, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "log/valley/true",
+      "scale": {
+        "name": "s",
+        "type": "log",
+        "zero": false,
+        "domain": [
+          8,
+          2,
+          4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": true
+      },
+      "scaleType": "diverging-log",
+      "domain": [
+        8,
+        2,
+        4
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 180, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 128, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 86, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 53, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 0, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "symlog/ascending/false",
+      "scale": {
+        "name": "s",
+        "type": "symlog",
+        "zero": false,
+        "domain": [
+          2,
+          5,
+          8
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": false
+      },
+      "scaleType": "diverging-symlog",
+      "domain": [
+        2,
+        5,
+        8
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 106, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 188, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          6,
+          "rgb(158, 158, 97)"
+        ],
+        [
+          8,
+          "rgb(0, 0, 255)"
+        ],
+        [
+          10,
+          "rgb(0, 0, 255)"
+        ],
+        [
+          12,
+          "rgb(0, 0, 255)"
+        ]
+      ]
+    },
+    {
+      "id": "symlog/ascending/true",
+      "scale": {
+        "name": "s",
+        "type": "symlog",
+        "zero": false,
+        "domain": [
+          2,
+          5,
+          8
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": true
+      },
+      "scaleType": "diverging-symlog",
+      "domain": [
+        2,
+        5,
+        8
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 106, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 188, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          6,
+          "rgb(158, 158, 97)"
+        ],
+        [
+          8,
+          "rgb(0, 0, 255)"
+        ],
+        [
+          10,
+          "rgb(0, 0, 255)"
+        ],
+        [
+          12,
+          "rgb(0, 0, 255)"
+        ]
+      ]
+    },
+    {
+      "id": "symlog/peak/false",
+      "scale": {
+        "name": "s",
+        "type": "symlog",
+        "zero": false,
+        "domain": [
+          2,
+          8,
+          4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": false
+      },
+      "scaleType": "diverging-symlog",
+      "domain": [
+        2,
+        8,
+        4
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 67, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 119, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 161, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 197, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 168, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 95, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "symlog/peak/true",
+      "scale": {
+        "name": "s",
+        "type": "symlog",
+        "zero": false,
+        "domain": [
+          2,
+          8,
+          4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": true
+      },
+      "scaleType": "diverging-symlog",
+      "domain": [
+        2,
+        8,
+        4
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 67, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 119, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 161, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 197, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 168, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 95, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "symlog/valley/false",
+      "scale": {
+        "name": "s",
+        "type": "symlog",
+        "zero": false,
+        "domain": [
+          8,
+          2,
+          4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": false
+      },
+      "scaleType": "diverging-symlog",
+      "domain": [
+        8,
+        2,
+        4
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 53, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 188, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 136, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 94, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 58, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 0, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "symlog/valley/true",
+      "scale": {
+        "name": "s",
+        "type": "symlog",
+        "zero": false,
+        "domain": [
+          8,
+          2,
+          4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": true
+      },
+      "scaleType": "diverging-symlog",
+      "domain": [
+        8,
+        2,
+        4
+      ],
+      "samples": [
+        [
+          1,
+          "rgb(255, 53, 0)"
+        ],
+        [
+          2,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          3,
+          "rgb(255, 188, 0)"
+        ],
+        [
+          4,
+          "rgb(255, 136, 0)"
+        ],
+        [
+          5,
+          "rgb(255, 94, 0)"
+        ],
+        [
+          6,
+          "rgb(255, 58, 0)"
+        ],
+        [
+          8,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          10,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          12,
+          "rgb(255, 0, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "log/negative/false",
+      "scale": {
+        "name": "s",
+        "type": "log",
+        "zero": false,
+        "domain": [
+          -8,
+          -2,
+          -4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": false
+      },
+      "scaleType": "diverging-log",
+      "domain": [
+        -8,
+        -2,
+        -4
+      ],
+      "samples": [
+        [
+          -1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          -2,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          -3,
+          "rgb(255, 180, 0)"
+        ],
+        [
+          -4,
+          "rgb(255, 128, 0)"
+        ],
+        [
+          -5,
+          "rgb(255, 86, 0)"
+        ],
+        [
+          -6,
+          "rgb(255, 53, 0)"
+        ],
+        [
+          -8,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          -10,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          -12,
+          "rgb(255, 0, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "log/negative/true",
+      "scale": {
+        "name": "s",
+        "type": "log",
+        "zero": false,
+        "domain": [
+          -8,
+          -2,
+          -4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": true
+      },
+      "scaleType": "diverging-log",
+      "domain": [
+        -8,
+        -2,
+        -4
+      ],
+      "samples": [
+        [
+          -1,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          -2,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          -3,
+          "rgb(255, 180, 0)"
+        ],
+        [
+          -4,
+          "rgb(255, 128, 0)"
+        ],
+        [
+          -5,
+          "rgb(255, 86, 0)"
+        ],
+        [
+          -6,
+          "rgb(255, 53, 0)"
+        ],
+        [
+          -8,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          -10,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          -12,
+          "rgb(255, 0, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "symlog/negative/false",
+      "scale": {
+        "name": "s",
+        "type": "symlog",
+        "zero": false,
+        "domain": [
+          -8,
+          -2,
+          -4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": false
+      },
+      "scaleType": "diverging-symlog",
+      "domain": [
+        -8,
+        -2,
+        -4
+      ],
+      "samples": [
+        [
+          -1,
+          "rgb(255, 53, 0)"
+        ],
+        [
+          -2,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          -3,
+          "rgb(255, 188, 0)"
+        ],
+        [
+          -4,
+          "rgb(255, 136, 0)"
+        ],
+        [
+          -5,
+          "rgb(255, 94, 0)"
+        ],
+        [
+          -6,
+          "rgb(255, 58, 0)"
+        ],
+        [
+          -8,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          -10,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          -12,
+          "rgb(255, 0, 0)"
+        ]
+      ]
+    },
+    {
+      "id": "symlog/negative/true",
+      "scale": {
+        "name": "s",
+        "type": "symlog",
+        "zero": false,
+        "domain": [
+          -8,
+          -2,
+          -4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "clamp": true
+      },
+      "scaleType": "diverging-symlog",
+      "domain": [
+        -8,
+        -2,
+        -4
+      ],
+      "samples": [
+        [
+          -1,
+          "rgb(255, 53, 0)"
+        ],
+        [
+          -2,
+          "rgb(255, 255, 0)"
+        ],
+        [
+          -3,
+          "rgb(255, 188, 0)"
+        ],
+        [
+          -4,
+          "rgb(255, 136, 0)"
+        ],
+        [
+          -5,
+          "rgb(255, 94, 0)"
+        ],
+        [
+          -6,
+          "rgb(255, 58, 0)"
+        ],
+        [
+          -8,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          -10,
+          "rgb(255, 0, 0)"
+        ],
+        [
+          -12,
+          "rgb(255, 0, 0)"
+        ]
+      ]
+    }
+  ],
+  "exclusions": [
+    "Classification, domainRaw cardinality, singleton/empty-range admission unchanged.",
+    "Nonfinite domains/transformed queries and outside-fixture pow/log arithmetic recorded separately."
+  ]
+}

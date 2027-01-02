@@ -149,6 +149,7 @@ test("explicit command and family selection; full profile retains the optional i
   assert.deepEqual(
     lazy.createOptionalCommands({ profile: "full" }).map((command) => command.name),
     [
+      "openscad",
       "ffmpeg",
       "ffprobe",
       "git",

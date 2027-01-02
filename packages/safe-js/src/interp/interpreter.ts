@@ -5996,14 +5996,15 @@ export async function invokeJobCall(
   const owner=execution?.jobs?.executionState === "finished" ? undefined : execution;
   const resumed=invocation.phase==="checkpoint";
   let entering=resumed;
+  const withJob=owner?.withJob?.(captureJobContext) ?? captureJobContext();
   const context:EvaluationContext={budget,scope:defining?.scope ?? new Scope(),stats:{nodeVisits:0,currentDataSize:0,peakDataSize:0},
-    resources:owner?.resources ?? runResources.getStore(), jobs:owner?.jobs, withJob:owner?.withJob?.(captureJobContext) ?? captureJobContext(),
+    resources:owner?.resources ?? runResources.getStore(), jobs:owner?.jobs, withJob,
     activeLoopIterations:new Map(),restoredLoopIterations:new Map(),callStack:[...(caller?.stack??[])],
     signal,assertActive:caller?.execution?.assertActive ?? defining?.assertActive,
     shouldCheckpoint:caller?.shouldCheckpoint ?? caller?.execution?.shouldCheckpoint ?? defining?.shouldCheckpoint,
     compilation:caller?.compilation ?? caller?.execution?.compilation ?? defining?.compilation,sourceReference:caller?.sourceReference,rootNode:node,checkpointRoot:node,
     ...(resumed?{generatorResume:{checkpoint:true,sent:[],yieldNodeId:0}}:{}),
-    generatorYield:async(value,_nodeId,yieldedResult)=>{
+    generatorYield:(value,_nodeId,yieldedResult)=>withJob(async():Promise<GeneratorCompletion>=>{
       invocation.phase="checkpoint";
       try{
         if(entering){entering=false;if(signal?.aborted)return {type:"throw",value:signal.reason};}
@@ -6014,7 +6015,7 @@ export async function invokeJobCall(
       }
       catch(error){return {type:"throw",value:error};}
       finally{invocation.phase="running";}
-    }};
+    })};
   return invokeSandboxClosure(call.callee,call.args,context,context.callStack,undefined,call.thisValue,false,undefined,false,
     createCallFrameExecutor(node,call.callee,context,call),call.frame,node,call);
 }

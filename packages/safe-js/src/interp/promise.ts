@@ -613,7 +613,7 @@ function getPromisePrototype(budget: Budget): SandboxObject {
                 consumeSettledHostCall(target);
                 return runCapabilityReaction(onRejected, reason, "rejected", capability, budget, context, continuation);
               }))
-            ));
+            ), {}, context);
             if (continuation !== undefined) trackPromiseContinuation(completion, continuation);
             if (isSandboxPromise(capability.promise)) {
               const rejectNative = pendingPromiseRejectors.get(capability.promise);

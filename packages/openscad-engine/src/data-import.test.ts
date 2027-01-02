@@ -22,6 +22,24 @@ test.each(['import("sizes.JSON")', 'import(file="sizes.bin",type="json")', 'impo
   expect(result.diagnostics).toEqual([]);
 });
 
+test.each([
+  ['-0', 'inf'], ['-0.0', '-inf'], ['-0e0', '-inf'],
+  ['1e-999', 'inf'], ['-1e-999', '-inf'], ['1e-0', '1']
+])("preserves native JSON numeric signs: %s", async (json, expected) => {
+  const result = await evaluateScad('echo(1/import("data.json"));', { readFile: async () => new TextEncoder().encode(json) });
+  expect(result.echoes[0]?.text).toBe(`ECHO: ${expected}`);
+  expect(result.diagnostics).toEqual([]);
+});
+
+test("normalizes nested integer zeros without changing JSON strings", async () => {
+  const json = String.raw`{"zeros":[-0, -0.0, -0e0],"-0":"escaped \": -0, \\","value": -0 }`;
+  const result = await evaluateScad('v=import("data.json");echo([for(x=v.zeros) 1/x],1/v.value,v["-0"]);', {
+    readFile: async () => new TextEncoder().encode(json)
+  });
+  expect(result.echoes[0]?.text).toBe('ECHO: [inf, -inf, -inf], inf, "escaped ": -0, \\"');
+  expect(result.diagnostics).toEqual([]);
+});
+
 test.each(['import()', 'import(3)', 'import("data.csv")', 'import("data.json",type="JSON")'])("diagnoses unsupported import types without reading: %s", async expression => {
   const readFile = vi.fn(async () => new Uint8Array());
   const result = await evaluateScad(`echo(${expression});`, { readFile });
@@ -31,7 +49,7 @@ test.each(['import()', 'import(3)', 'import("data.csv")', 'import("data.json",ty
   expect(readFile).not.toHaveBeenCalled();
 });
 
-test.each(['{broken', '', '1e400', '{"large":1e400}', '"\\ud800"', '{"\\ud800":1}'])("rejects malformed JSON values: %s", async json => {
+test.each(['{broken', '', '-01', '--0', '[-0 -0]', '1e-0-0', '1e400', '{"large":1e400}', '"\\ud800"', '{"\\ud800":1}'])("rejects malformed JSON values: %s", async json => {
   const result = await evaluateScad('echo(import("data.json"));', { readFile: async () => new TextEncoder().encode(json) });
   expect(result.echoes[0]?.text).toBe("ECHO: undef");
   expect(result.diagnostics[0]?.message).toContain("Failed to parse file 'data.json'");

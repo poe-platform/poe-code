@@ -24,8 +24,28 @@ export function importBuiltin(readFile: LoadedSources["readFile"], location: () 
       yield readFile(path, site).then(value => { bytes = value; });
       if (!bytes) { warn(`Could not read file '${filename}'`); return undefined; }
       if (step(bytes.byteLength)) yield;
+      let json: string;
+      try { json = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
+      catch { warn(`Failed to parse file '${filename}': invalid JSON`); return undefined; }
+      // Native JSON integers lose the sign of zero, but floating-point zeros
+      // retain it. Normalize only complete integer tokens outside strings.
+      const parts: string[] = [];
+      let quoted = false, start = 0;
+      for (let i = 0; i < json.length; i++) {
+        if (step()) yield;
+        const character = json[i];
+        if (quoted && character === "\\") { i++; continue; }
+        if (character === '"') { quoted = !quoted; continue; }
+        if (!quoted && character === "-" && json[i + 1] === "0"
+          && (i === 0 || "[,: \t\r\n".includes(json[i - 1]!))
+          && (i + 2 === json.length || "]}, \t\r\n".includes(json[i + 2]!))) {
+          parts.push(json.slice(start, i), " ");
+          start = i + 1;
+        }
+      }
+      if (parts.length) { parts.push(json.slice(start)); json = parts.join(""); }
       let input: unknown;
-      try { input = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)); }
+      try { input = JSON.parse(json); }
       catch { warn(`Failed to parse file '${filename}': invalid JSON`); return undefined; }
       const result: ScadValue[] = [];
       const pending: { input: unknown; target: ScadValue[] | Map<string, ScadValue>; key: string | number }[] = [{ input, target: result, key: 0 }];

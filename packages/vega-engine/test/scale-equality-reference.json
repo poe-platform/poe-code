@@ -1,0 +1,46 @@
+{
+  "frames": [
+    {
+      "name": "positive",
+      "zero": "0"
+    },
+    {
+      "name": "positive-new-array",
+      "zero": "0"
+    },
+    {
+      "name": "negative",
+      "zero": "-0"
+    },
+    {
+      "name": "negative-new-array",
+      "zero": "-0"
+    },
+    {
+      "name": "negative-force-same",
+      "zero": "-0",
+      "same": true,
+      "force": true
+    },
+    {
+      "name": "positive-restored",
+      "zero": "0"
+    },
+    {
+      "name": "positive-force-same",
+      "zero": "0",
+      "same": true,
+      "force": true
+    },
+    {
+      "name": "negative-forced",
+      "zero": "-0",
+      "force": true
+    },
+    {
+      "name": "positive-forced",
+      "zero": "0",
+      "force": true
+    }
+  ]
+}

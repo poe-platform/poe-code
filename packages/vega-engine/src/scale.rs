@@ -4,7 +4,7 @@ use crate::{
     value::{Value, number, string, text, work as value_work},
 };
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct Scale {
     pub domain: Vec<Value>,
     pub range: Vec<Value>,
@@ -24,6 +24,40 @@ pub struct Scale {
     gamma: f64,
     unknown: Option<Value>,
     indices: std::collections::BTreeMap<String, usize>,
+}
+
+impl PartialEq for Scale {
+    fn eq(&self, other: &Self) -> bool {
+        self.domain.len() == other.domain.len()
+            && self.range.len() == other.range.len()
+            && self
+                .domain
+                .iter()
+                .chain(&self.range)
+                .zip(other.domain.iter().chain(&other.range))
+                .all(|(left, right)| match (left, right) {
+                    (Value::Number(left), Value::Number(right)) => {
+                        left == right && left.to_bits() == right.to_bits()
+                    }
+                    _ => left == right,
+                })
+            && self.kind == other.kind
+            && self.bins == other.bins
+            && self.clamp == other.clamp
+            && self.round == other.round
+            && self.exponent == other.exponent
+            && self.base == other.base
+            && self.constant == other.constant
+            && self.padding_inner == other.padding_inner
+            && self.padding_outer == other.padding_outer
+            && self.align == other.align
+            && self.interpolating == other.interpolating
+            && self.scheme_extent == other.scheme_extent
+            && self.interpolation == other.interpolation
+            && self.gamma == other.gamma
+            && self.unknown == other.unknown
+            && self.indices == other.indices
+    }
 }
 
 impl Scale {
@@ -1429,6 +1463,121 @@ mod tests {
     fn parse(source: &str) -> Value {
         mcp_protocol_rust::json::parse(source.as_bytes(), Default::default()).unwrap()
     }
+    #[test]
+    fn scale_equality_distinguishes_only_top_level_domain_and_range_zero_signs() {
+        let base = Scale::new(&parse(r#"{"domain":[0,8],"range":[0,100]}"#)).unwrap();
+        assert_eq!(base, base.clone());
+        for range in [false, true] {
+            let mut left = base.clone();
+            let mut right = base.clone();
+            let values = if range {
+                &mut right.range
+            } else {
+                &mut right.domain
+            };
+            values[0] = Value::Number(-0.);
+            assert_ne!(left, right, "range={range}");
+            let values = if range {
+                &mut left.range
+            } else {
+                &mut left.domain
+            };
+            values[0] = Value::Number(-0.);
+            assert_eq!(left, right);
+            let values = if range {
+                &mut left.range
+            } else {
+                &mut left.domain
+            };
+            values[0] = Value::Number(f64::NAN);
+            assert_ne!(left, left.clone());
+            let values = if range {
+                &mut left.range
+            } else {
+                &mut left.domain
+            };
+            values[0] = Value::Array(vec![Value::Number(0.)]);
+            let values = if range {
+                &mut right.range
+            } else {
+                &mut right.domain
+            };
+            values[0] = Value::Array(vec![Value::Number(-0.)]);
+            assert_eq!(left, right, "nested value semantics stay unchanged");
+            let values = if range {
+                &mut right.range
+            } else {
+                &mut right.domain
+            };
+            values.push(Value::Null);
+            assert_ne!(left, right);
+        }
+        let mut left = base.clone();
+        let mut right = base.clone();
+        left.exponent = 0.;
+        right.exponent = -0.;
+        left.bins = Some(vec![Value::Number(0.)]);
+        right.bins = Some(vec![Value::Number(-0.)]);
+        left.unknown = Some(Value::Number(0.));
+        right.unknown = Some(Value::Number(-0.));
+        assert_eq!(left, right, "other fields retain ordinary equality");
+        left.exponent = f64::NAN;
+        assert_ne!(left, left.clone());
+        right = base.clone();
+        right.domain.pop();
+        right.range.insert(0, Value::Number(8.));
+        assert_ne!(base, right, "domain and range boundaries are distinct");
+    }
+
+    #[test]
+    fn scale_equality_invalidates_cached_domain_and_range_in_both_zero_directions() {
+        use crate::{context::RenderContext, prepare::evaluate_cached};
+        let mut failures = Vec::new();
+        for range in [false, true] {
+            let source = if range { "range('s')" } else { "domain('s')" };
+            for start in [0_f64, -0_f64] {
+                let mut context = RenderContext::default();
+                let mut scale = Scale::new(&parse(r#"{"domain":[0,8],"range":[0,100]}"#)).unwrap();
+                let values = if range {
+                    &mut scale.range
+                } else {
+                    &mut scale.domain
+                };
+                values[0] = Value::Number(start);
+                context.scales.insert("s".into(), scale);
+                let mut budget = Budget::new(100_000, 1000);
+                let first =
+                    evaluate_cached(source, source.into(), None, &context, &mut budget).unwrap();
+                let same =
+                    evaluate_cached(source, source.into(), None, &context, &mut budget).unwrap();
+                assert_eq!(first, same, "same-sign cached array identity");
+                let scale = context.scales.get_mut("s").unwrap();
+                let values = if range {
+                    &mut scale.range
+                } else {
+                    &mut scale.domain
+                };
+                values[0] = Value::Number(-start);
+                let direct = context
+                    .evaluate(source, &R::Undefined, &mut budget)
+                    .unwrap();
+                assert_eq!(
+                    direct.get("0").unwrap().number().to_bits(),
+                    (-start).to_bits()
+                );
+                let cached =
+                    evaluate_cached(source, source.into(), None, &context, &mut budget).unwrap();
+                if cached.get("0").unwrap().number().to_bits() != (-start).to_bits() {
+                    failures.push((range, start.to_bits()));
+                }
+                let same =
+                    evaluate_cached(source, source.into(), None, &context, &mut budget).unwrap();
+                assert_eq!(cached, same, "new same-sign snapshot reuses cached array");
+            }
+        }
+        assert!(failures.is_empty(), "stale cached sign: {failures:?}");
+    }
+
     #[test]
     fn band_and_point_padding_match_recorded_geometry_after_range_resolution() {
         let fixture = parse(include_str!("../test/band-padding-reference.json"));

@@ -1219,7 +1219,7 @@ export interface State extends DynamicVariableState {
   sourceDepth?: number;
   evalDepth?: number;
   arg0?: string;
-  profile?: "bash" | "sh";
+  profile?: "bash" | "sh" | "zsh";
   externalInvocation?: boolean;
   execReplacement?: boolean;
   readonlyVariables?: Set<string>;
@@ -9039,7 +9039,7 @@ export class Runtime {
     variables.OPTERR = "1";
     const child = trackState(Object.assign(new RootShellState(state.cwd, variables, exported, forkExtensions(state.extensions, "process"), "1"), {
       logicalCwd: state.logicalCwd,
-      umask: state.umask ?? 0o022, functions: new Map(), getopts: { cursor: createGetoptsState() }, directoryStack: { entries: [""], head: 0, bytes: 0 }, dotglob: false, globstar: false, positional: [], arg0: shellValueText(arg0), profile: context.command === "sh" ? "sh" : "bash", status: 0, substitutionStatus: 0, depth: state.depth + 1, loopDepth: 0, functionDepth: 0, locals: [], pipefail: false, isolated: true, errexit: false, }), this.budget, io[invocationScope]);
+      umask: state.umask ?? 0o022, functions: new Map(), getopts: { cursor: createGetoptsState() }, directoryStack: { entries: [""], head: 0, bytes: 0 }, dotglob: false, globstar: false, positional: [], arg0: shellValueText(arg0), profile: context.command === "sh" ? "sh" : context.command === "zsh" ? "zsh" : "bash", status: 0, substitutionStatus: 0, depth: state.depth + 1, loopDepth: 0, functionDepth: 0, locals: [], pipefail: false, isolated: true, errexit: false, }), this.budget, io[invocationScope]);
     for (const key of Object.keys(variables)) {
       const value = getEnvironmentValue(variables, key)!;
       if (typeof value !== "string") publishVariable(child, key, value);
@@ -11770,17 +11770,19 @@ export class Runtime {
       const localDeclaration = command === "local" || command === "declare" && locals !== undefined;
       if (command === "local" && !locals) { await writeDiagnostic(stderr, "local: not in a function\n"); return 1; }
       const attributeListing = !declarationArgs.length && (command === "readonly" || command === "export");
+      const exportNamesOnly = state.profile === "zsh" && context.command === "typeset"
+        && !declarationArgs.length && !enabled.size && disabled.size === 1 && disabled.has("x");
       const filters = [...enabled].filter(flag => "inrtxlu".includes(flag));
-      if ((command === "declare" || command === "local") && (enabled.has("p") || disabled.has("p") || !declarationArgs.length && (command === "local" || indexedLocal || filters.length > 0)) || attributeListing) {
+      if ((command === "declare" || command === "local") && (enabled.has("p") || disabled.has("p") || !declarationArgs.length && (command === "local" || indexedLocal || filters.length > 0)) || attributeListing || exportNamesOnly) {
         const allocation = this.budget.values.scope();
         const output = this.bufferedFileOutput(context);
         const stdout = output ?? context.stdout;
         try {
           let status = 0;
           const selected = command === "readonly" ? state.readonlyVariables : state.exported;
-          if (attributeListing) allocation.reserve((selected?.size ?? 0) * 32, selected?.size ?? 0);
+          if (attributeListing || exportNamesOnly) allocation.reserve((selected?.size ?? 0) * 32, selected?.size ?? 0);
           let names: string[];
-          if (attributeListing) names = [...selected ?? []];
+          if (attributeListing || exportNamesOnly) names = [...selected ?? []];
           else if (declarationArgs.length) names = declarationArgs;
           else if (command === "local") names = [...locals!.keys()];
           else if (indexedLocal) {
@@ -11792,6 +11794,10 @@ export class Runtime {
           } else names = [...new Set([...Object.keys(state.variables), ...state.variableAttributes?.keys() ?? [], ...state.exported, ...state.readonlyVariables ?? [], ...arrayStore(state)?.bindings.keys() ?? []])];
           for (const name of declarationArgs.length ? names : names.sort()) {
             this.signal.throwIfAborted();
+            if (exportNamesOnly) {
+              await writeText(stdout, `${name}\n`);
+              continue;
+            }
             const binding = arrayStore(state)?.get(name);
             if (!binding && !Object.hasOwn(state.variables, name) && !(command === "local" ? locals?.has(name) : state.locals.some(frame => frame.has(name))) && !state.variableAttributes?.has(name) && !state.exported.has(name) && !state.readonlyVariables?.has(name)) {
               await output?.flush();

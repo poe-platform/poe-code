@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { setup } from "./helpers.js";
 import { agentCommands } from "../../src/index.js";
+import { quoteShellOperand } from "safe-bash-contracts/escaping";
 
 test("supports zsh parameter expansion flags (f) and (tP) plus print/functions/setopt/alias -L/typeset +x", async () => {
   const { shell } = setup();
@@ -37,7 +38,7 @@ for __codex_snapshot_export_name in \${(f)"$(typeset +x)"}; do
 done`;
 
   try {
-    const result = await shell.exec(script);
+    const result = await shell.exec(`zsh -c ${quoteShellOperand(script)}`);
     assert.equal(result.exitCode, 0);
     assert.equal(result.stderr, "");
     assert.match(result.stdout, /# Functions/);

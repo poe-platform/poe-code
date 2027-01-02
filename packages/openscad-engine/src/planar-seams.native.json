@@ -1,0 +1,27 @@
+{
+  "reference": "OpenSCAD 2026.11-RC1; per-case backend",
+  "cases": [
+    {
+      "name": "32 facets",
+      "source": "linear_extrude(4)difference(){translate([0,-40])square([90,40]);polygon([[8,-28],[96,-8],[8,-8]]);translate([90,0])circle(17,$fn=32);}linear_extrude(4)translate([90,0])difference(){circle(17,$fn=32);circle(13,$fn=32);translate([-17,0])square(34);}",
+      "volume": 10900.000455966005,
+      "area": 7311.714075931722,
+      "backend": "CGAL",
+      "note": "Manifold retains an internal surface; CGAL agrees with extrusion of the planar union."
+    },
+    {
+      "name": "64 facets",
+      "source": "linear_extrude(4)difference(){translate([0,-40])square([90,40]);polygon([[8,-28],[96,-8],[8,-8]]);translate([90,0])circle(17,$fn=64);}linear_extrude(4)translate([90,0])difference(){circle(17,$fn=64);circle(13,$fn=64);translate([-17,0])square(34);}",
+      "volume": 10900.084210371733,
+      "area": 7311.87575863917,
+      "backend": "Manifold"
+    },
+    {
+      "name": "different heights",
+      "source": "linear_extrude(4)difference(){translate([0,-40])square([90,40]);polygon([[8,-28],[96,-8],[8,-8]]);translate([90,0])circle(17,$fn=64);}linear_extrude(11.5)translate([90,0])difference(){circle(17,$fn=64);circle(13,$fn=64);translate([-17,0])square(34);}",
+      "volume": 12311.547178330478,
+      "area": 8078.449182640904,
+      "backend": "Manifold"
+    }
+  ]
+}

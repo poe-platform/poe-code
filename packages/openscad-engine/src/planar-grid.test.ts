@@ -34,6 +34,19 @@ test.each([
   expect(region.contours.flat().filter(([x, y]) => x === 0 && y !== 0)).toEqual([[0, units / 134217728]]);
 });
 
+test.each([
+  { width: -3, units: -4108706 }, { width: -2, units: -2739137 },
+  { width: -1, units: -1369569 }, { width: 1, units: 1369569 },
+  { width: 2, units: 2739137 }, { width: 3, units: 4108706 },
+])("rounds horizontal-edge crossings for width $width", async ({ width, units }) => {
+  const source = `intersection(){polygon([[0,-1],[${width},97],[0,97]]);translate([-4,0])square([8,100]);}`;
+  const region = await buildGeometry((await evaluateScad(source)).scene);
+  if (region?.dimension !== 2) throw new Error("Expected a planar profile");
+  // OpenSCAD 2027.01.01 OFF export: horizontal scanline crossings round
+  // to the nearest integer grid coordinate; other crossings truncate.
+  expect(region.contours.flat().filter(([x, y]) => y === 0 && x !== 0)).toEqual([[units / 2 ** 27, 0]]);
+});
+
 // Native OpenSCAD 2027.01.01 removes one-grid-unit edges and nearly
 // collinear corners during polygon/Boolean normalization; two units survive.
 test.each([1, 2])("cleans polygon details separated by %i grid units", async units => {

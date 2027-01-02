@@ -13,8 +13,8 @@ const cross = (a: Vec2, b: Vec2): number => a[0] * b[1] - a[1] * b[0];
 const subtract = (a: Vec2, b: Vec2): Vec2 => [a[0] - b[0], a[1] - b[1]];
 const pointAt = (segment: Segment, t: number): Vec2 => [segment.a[0] + (segment.b[0] - segment.a[0]) * t, segment.a[1] + (segment.b[1] - segment.a[1]) * t];
 
-/** Inputs round onto a 2^-27 grid with ties away from zero; newly constructed
- * Boolean intersections truncate toward zero. */
+/** Inputs round onto a 2^-27 grid with ties away from zero. General Boolean
+ * intersections truncate; horizontal scanline crossings round their X. */
 export function roundPlanarCoordinate(value: number, rounding: "nearest" | "intersection" = "nearest"): number {
   const round = rounding === "intersection" ? Math.trunc : Math.round;
   return Math.abs(value) < 2 ** 26 ? Math.sign(value) * round(Math.abs(value) * 2 ** 27) / 2 ** 27 || 0 : value;
@@ -27,9 +27,11 @@ export function* quantizeRegion(region: Region, budget: GeometryBudget, rounding
   for (const contour of region.contours) {
     budget.allocate(contour.length, 0);
     const points: Vec2[] = [];
-    for (const point of contour) {
+    for (const [i, point] of contour.entries()) {
       if (budget.step()) yield;
-      points.push([roundPlanarCoordinate(point[0], rounding), roundPlanarCoordinate(point[1], rounding)]);
+      const horizontal = point[1] === contour[(i + 1) % contour.length]![1]
+        || point[1] === contour[(i + contour.length - 1) % contour.length]![1];
+      points.push([roundPlanarCoordinate(point[0], horizontal ? "nearest" : rounding), roundPlanarCoordinate(point[1], rounding)]);
     }
     contours.push(points);
   }
@@ -42,9 +44,11 @@ export function* quantizeRegion(region: Region, budget: GeometryBudget, rounding
   for (const boundary of normalized.contours) {
     budget.allocate(boundary.length * 4, 0);
     const contour: Vec2[] = [];
-    for (const point of boundary) {
+    for (const [i, point] of boundary.entries()) {
       if (budget.step()) yield;
-      const rounded: Vec2 = [roundPlanarCoordinate(point[0], "intersection"), roundPlanarCoordinate(point[1], "intersection")];
+      const horizontal = point[1] === boundary[(i + 1) % boundary.length]![1]
+        || point[1] === boundary[(i + boundary.length - 1) % boundary.length]![1];
+      const rounded: Vec2 = [roundPlanarCoordinate(point[0], horizontal ? "nearest" : "intersection"), roundPlanarCoordinate(point[1], "intersection")];
       stable &&= rounded[0] === point[0] && rounded[1] === point[1];
       contour.push(rounded);
     }

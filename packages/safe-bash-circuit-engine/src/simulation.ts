@@ -2315,10 +2315,11 @@ export class CircuitSimulation {
     // PN junctions limit their own stamp voltages. A global nodal bound
     // changes their startup merely because a high-impedance observer is added.
     // Keep the normal startup path that resolves symmetric CMOS latches. If
-    // it stalls, use the remaining iteration budget to damp all FET terminals
+    // it stalls, reserve half the actual attempt budget to damp all FET terminals
     // together: floating gate guesses can otherwise jump between remote bias
     // points despite the source/drain stamp limits.
-    if (hasFet && iteration >= Math.floor(Math.min(100, this.limits.maxIterations) / 2)) for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "mosfet" || e.kind === "jfet") {
+    // High-voltage switching can need more than 50 local 0.5 V corrections.
+    if (hasFet && iteration >= Math.floor(maxIterations / 2)) for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "mosfet" || e.kind === "jfet") {
       for (const node of this.nodes[i]!) if (node >= 0 && next[node] !== solution[node])
         damping = Math.min(damping, (0.5 + 0.1 * Math.abs(solution[node]!)) / Math.abs(next[node]! - solution[node]!));
     }

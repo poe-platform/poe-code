@@ -33,6 +33,7 @@ export function createOwnedTypedArray(
     setSandboxPrototype(buffer, getSandboxPrototype(buffer, budget), budget);
   const keys = new Set<PropertyKey>();
   const methods = new WeakMap<object, (...args: unknown[]) => unknown>();
+  const backing = float16BackingViews.get(view);
   const owned = createTrackedProxy(view, {
     get(target, key, receiver) {
       // Preserve native SDK reads and iteration without publishing the target.
@@ -91,6 +92,22 @@ export function createOwnedTypedArray(
       }
       return Reflect.get(target, key, receiver);
     },
+    set(target, key, value, receiver): boolean {
+      if (typeof key === "string" && isTypedArrayIndex(key)) {
+        if (receiver === owned) {
+          // The Float16 ponyfill skips coercion for invalid indices.
+          if (backing !== undefined) {
+            value = +value;
+            if (!Object.hasOwn(backing, key)) return true;
+          }
+          // Numeric storage has no metadata entry to rebuild.
+          return Reflect.set(target, key, value, target);
+        }
+        // The ponyfill otherwise writes its own storage for borrowed receivers.
+        if (backing !== undefined) return Reflect.set(backing, key, value, receiver);
+      }
+      return Reflect.set(target, key, value, receiver);
+    },
     defineProperty(target, key, descriptor) {
       const changed = Reflect.defineProperty(target, key, descriptor);
       if (changed && !(typeof key === "string" && isTypedArrayIndex(key)))
@@ -104,7 +121,6 @@ export function createOwnedTypedArray(
     },
   });
   ownedViews.set(owned, { view, keys });
-  const backing = float16BackingViews.get(view);
   if (backing !== undefined) float16BackingViews.set(owned, backing);
   return owned;
 }

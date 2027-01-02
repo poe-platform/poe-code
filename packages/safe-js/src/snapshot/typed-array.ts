@@ -104,7 +104,7 @@ export function decodeTypedArrayStorage(
   }
   if (value.lengthTracking === true && arrayBufferOptions(buffer) === undefined)
     throw new TypeError("Length-tracking layout requires resizable backing storage.");
-  return restoreTypedArrayView(buffer, Number(value.byteOffset), value.lengthTracking === true ? undefined : Number(value.length), budget, snapshotTypedArrayConstructor(value));
+  return restoreTypedArrayView(buffer, Number(value.byteOffset), value.lengthTracking === true ? undefined : Number(value.length), budget, snapshotTypedArrayConstructor(value), true);
 }
 
 function snapshotTypedArrayConstructor(value: Record<string, unknown>): NumericTypedArrayConstructor {

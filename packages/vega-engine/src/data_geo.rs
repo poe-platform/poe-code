@@ -221,6 +221,38 @@ mod tests {
         }
         assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
+
+    #[test]
+    fn geopath_empty_output_is_null() {
+        let Value::Array(cases) =
+            parse(include_str!("../test/projection-line-clip-reference.json"))
+        else {
+            panic!()
+        };
+        for case in cases {
+            if case.get("path") != Some(&Value::Null) && text(get(&case, "name")) != "visible" {
+                continue;
+            }
+            let mut context = RenderContext::default();
+            context.projections.insert(
+                "p".into(),
+                Projection::new(get(&case, "projection")).unwrap(),
+            );
+            let rows = crate::data::transform(
+                vec![runtime(get(&case, "geometry"))],
+                &[parse(r#"{"type":"geopath","projection":"p"}"#)],
+                &mut context,
+                &mut Budget::new(100_000, 10_000),
+            )
+            .unwrap();
+            assert_eq!(
+                rows[0].field("path"),
+                runtime(get(&case, "path")),
+                "{}",
+                text(get(&case, "name"))
+            );
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1375,7 +1407,12 @@ pub(super) fn transform(
                 return Err("Invalid geographic point radius".into());
             }
             let path = projection.path(&geometry, budget)?;
-            (row).set_field(output_name(&output, 0)?, R::string(&path), budget)?;
+            let value = if kind == "geopath" && path.is_empty() {
+                R::Null
+            } else {
+                R::string(&path)
+            };
+            (row).set_field(output_name(&output, 0)?, value, budget)?;
         }
     }
     Ok(())

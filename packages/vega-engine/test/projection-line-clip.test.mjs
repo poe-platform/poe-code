@@ -20,3 +20,12 @@ test('projection clips retained line updates before adaptive subdivision',async(
     }
   }
 });
+
+test('geopath preserves null for fully clipped geometry',async()=>{
+  for(const row of fixture.filter(row=>row.path===null||row.name==='visible')){
+    const view=createVegaView({signals:[{name:'paths',update:"pluck(data('shapes'),'path')"}],
+      projections:[row.projection],data:[{name:'shapes',values:[row.geometry],transform:[{type:'geopath',projection:'p'}]}]});
+    await view.render();
+    assert.deepEqual(view.signal('paths'),[row.path],row.name);
+  }
+});

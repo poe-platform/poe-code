@@ -501,8 +501,8 @@ export class Scope {
     this.#bindingDataRoot = undefined;
   }
 
-  declareDeferredArguments(name: string, kind: VariableDeclarationKind, values: readonly SandboxValue[], iterator?: SandboxValue, restricted?: SandboxClosure, prototype?: object | null): void {
-    const deferred = new DeferredArguments(values, iterator, restricted, prototype);
+  declareDeferredArguments(name: string, kind: VariableDeclarationKind, values: readonly SandboxValue[], iterator?: SandboxValue, restricted?: SandboxClosure, prototype?: object | null, mapped?: {scope: Scope; names: readonly string[]; callee: SandboxValue}): void {
+    const deferred = new DeferredArguments(values, iterator, restricted, prototype, mapped);
     // Bigint accounting has observable conversion hooks; keep its existing
     // eager descriptor traversal and callback order.
     if (!deferred.eligible) { this.declare(name, kind, deferred.resolve()); return; }

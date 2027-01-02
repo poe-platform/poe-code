@@ -908,10 +908,15 @@ export async function createClosureScope(
     delete parameters.initialize;
   }
   await bindParameters(node.params, args, scope, context, evaluateNode, separateParameters ? "let" : "var", parameters, resumingParameters);
-  if (mapped) scope.declare("arguments", "var", createMappedSandboxArguments(
-    args, node.params.map(param => {if (param.type !== "Identifier") throw new TypeError("Invalid mapped parameter."); return param.name;}),
-    scope, context.callee, getArrayValuesIntrinsic(context.budget), argumentsPrototype
-  ));
+  if (mapped) {
+    const names = node.params.map(param => {if (param.type !== "Identifier") throw new TypeError("Invalid mapped parameter."); return param.name;});
+    if (context.scriptScope !== undefined || context.moduleInstantiated !== undefined)
+      scope.declareDeferredArguments("arguments", "var", args, getArrayValuesIntrinsic(context.budget), undefined, argumentsPrototype,
+        {scope, names, callee: context.callee});
+    else scope.declare("arguments", "var", createMappedSandboxArguments(
+      args, names, scope, context.callee, getArrayValuesIntrinsic(context.budget), argumentsPrototype
+    ));
+  }
   const bodyScope = hasParameterExpressions
     ? scope.child({}, { functionBoundary: true })
     : scope;

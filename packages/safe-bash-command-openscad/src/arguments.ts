@@ -26,6 +26,7 @@ export interface Arguments {
   quiet: boolean;
   hardwarnings: boolean;
   checkParameters?: boolean;
+  csgLimit?: number;
   preview?: boolean | "throwntogether";
   help: boolean;
   version: boolean;
@@ -55,6 +56,7 @@ export const help = `Usage: openscad [options] input.scad
   --summary CATEGORY       Repeat for geometry, bounding-box, time, camera, cache, all
   --summary-file FILE      Write summary JSON; - writes stdout
   --render --preview[=throwntogether]  Select rendered or preview images
+  --csglimit COUNT         Limit normalized preview operations (default 100000)
   --check-parameters BOOL  Warn about undeclared or excess user arguments (default true)
   --hardwarnings           Stop when evaluation reports a warning
   -q, --quiet              Suppress echo messages and warnings
@@ -210,6 +212,16 @@ export function parseArguments(args: readonly string[]): Arguments {
     }
     else if (!end && (arg === "--quiet" || arg === "-q")) result.quiet = true;
     else if (!end && arg === "--hardwarnings") result.hardwarnings = true;
+    else if (!end && name === "--csglimit") {
+      if (result.csgLimit !== undefined) throw new Error("--csglimit cannot be specified more than once");
+      const text = value(), digits = text.startsWith("+") || text.startsWith("-") ? text.slice(1) : text;
+      const limit = Number(text);
+      if (!digits || [...digits].some(character => character < "0" || character > "9") || !Number.isSafeInteger(limit))
+        throw new Error("--csglimit requires a safe integer");
+      // Native converts negative values to an unsigned limit. The engine's
+      // independent hard budgets are reached long before this effective ceiling.
+      result.csgLimit = limit < 0 ? Number.MAX_SAFE_INTEGER : limit;
+    }
     else if (!end && name === "--check-parameters") {
       if (result.checkParameters !== undefined) throw new Error("--check-parameters cannot be specified more than once");
       const setting = value();

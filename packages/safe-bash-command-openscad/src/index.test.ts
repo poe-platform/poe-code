@@ -588,3 +588,55 @@ test.each([
   if (warning) expect(result.stderr).toContain(warning);
   else expect(result.stderr).toBe("");
 });
+
+test.each([{ flags: [] }, { flags: ["--preview=throwntogether"] }])("limits preview normalization while preserving simultaneous solid exports: $flags", async ({ flags }) => {
+  const source = "difference(){cube(6);translate([2,0,0])cube(6);}";
+  const empty = await run(["model.scad", "-o", "out.png", "--imgsize=32,24", ...flags], "");
+  const limited = await run(["model.scad", "-o", "out.png", "-o", "out.html", "-o", "out.off", "--imgsize=32,24", "--csglimit=0", ...flags], source);
+  expect(limited.exitCode, limited.stderr).toBe(0);
+  expect(limited.stderr).toContain("Normalized tree is growing past 0 elements. Aborting normalization.");
+  expect(await readFuseFile(limited.fs, "/out.png")).toEqual(await readFuseFile(empty.fs, "/out.png"));
+  expect(new TextDecoder().decode(await readFuseFile(limited.fs, "/out.html"))).toContain("<canvas");
+  const { scene } = await evaluateScad('import("/out.off");');
+  const solid = await buildGeometry(scene, { readFile: filename => readFuseFile(limited.fs, filename) });
+  if (solid?.dimension !== 3) throw new Error("Expected the exported solid");
+  expect(solid.vertices.length).toBeGreaterThan(0);
+  const passing = await run(["model.scad", "-o", "out.png", "--imgsize=32,24", "--csglimit", "1", ...flags], source);
+  expect(passing.exitCode, passing.stderr).toBe(0);
+  expect(passing.stderr).toBe("");
+  expect(await readFuseFile(passing.fs, "/out.png")).not.toEqual(await readFuseFile(empty.fs, "/out.png"));
+});
+
+test("preview normalization supports SDK defaults, CLI overrides and hardwarnings", async () => {
+  const source = "cube();translate([2,0,0])cube();";
+  const limited = await run(["model.scad", "-o", "out.png", "--hardwarnings"], source, { csgLimit: 0 });
+  expect(limited.exitCode).toBe(1);
+  expect(limited.stderr).toContain("Aborting normalization");
+  await expect(readFuseFile(limited.fs, "/out.png")).rejects.toThrow();
+  const passing = await run(["model.scad", "-o", "out.png", "--imgsize=32,24", "--csglimit=1", "--hardwarnings"], source, { csgLimit: 0 });
+  expect(passing.exitCode, passing.stderr).toBe(0);
+  const rendered = await run(["model.scad", "-o", "out.png", "--imgsize=32,24", "--render", "--hardwarnings"], source, { csgLimit: 0 });
+  expect(rendered.exitCode, rendered.stderr).toBe(0);
+  for (const csgLimit of [-1, 0.5, Infinity, NaN]) expect(() => createOpenScadCommand({ csgLimit })).toThrow("csgLimit must be a nonnegative safe integer");
+});
+
+test.each(["1", "+1", "01", "-1", "-2147483649", "4294967295"])("accepts native integer syntax for preview limits: %s", async value => {
+  const result = await run(["model.scad", "-o", "out.png", "--imgsize=32,24", "--csglimit=" + value, "--hardwarnings"], "cube();cube(2);");
+  expect(result.exitCode, result.stderr).toBe(0);
+});
+
+test.each(["", "foo", "1.0", "1e2", " 1", "1 ", "9007199254740992"])("rejects invalid or inexact preview limits: %s", async value => {
+  const result = await run(["model.scad", "-o", "out.png", "--csglimit=" + value]);
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain("--csglimit requires a safe integer");
+  await expect(readFuseFile(result.fs, "/out.png")).rejects.toThrow();
+});
+
+test("rejects repeated or missing preview limits", async () => {
+  const repeated = await run(["model.scad", "-o", "out.png", "--csglimit=1", "--csglimit=2"]);
+  expect(repeated.exitCode).toBe(1);
+  expect(repeated.stderr).toContain("--csglimit cannot be specified more than once");
+  const missing = await run(["model.scad", "-o", "out.png", "--csglimit"]);
+  expect(missing.exitCode).toBe(1);
+  expect(missing.stderr).toContain("--csglimit requires a value");
+});

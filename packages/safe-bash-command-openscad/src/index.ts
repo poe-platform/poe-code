@@ -42,6 +42,7 @@ export interface OpenScadCommandsOptions {
   readonly camera?: Camera;
   readonly colorScheme?: string;
   readonly checkParameters?: boolean;
+  readonly csgLimit?: number;
   readonly preview?: boolean | "throwntogether";
   readonly viewAll?: boolean;
   readonly autoCenter?: boolean;
@@ -56,6 +57,7 @@ export interface OpenScadCommandsOptions {
 
 export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): CommandDefinition {
   imageColors(options.colorScheme, 3, false);
+  if (options.csgLimit !== undefined && (!Number.isSafeInteger(options.csgLimit) || options.csgLimit < 0)) throw new RangeError("csgLimit must be a nonnegative safe integer");
   if (options.checkParameters !== undefined && typeof options.checkParameters !== "boolean") throw new TypeError("checkParameters must be a boolean");
   if (options.preview !== undefined && options.preview !== "throwntogether" && typeof options.preview !== "boolean") throw new TypeError('preview must be a boolean or "throwntogether"');
   if (options.edges !== undefined && typeof options.edges !== "boolean") throw new TypeError("edges must be a boolean");
@@ -244,7 +246,7 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
                 csg = await exportCsg(evaluation!.scene, { ...limits, filename, maxOutputBytes: limits.maxOutputBytes - outputBytes, signal: context.signal });
               if (outputs.some(output => output.preview === preview && output.format !== "echo" && output.format !== "csg" && output.format !== "param" && output.format !== "ast")) {
                 try {
-                  const geometryOptions = { ...limits, preview, maxAssetBytes: limits.maxInputBytes, maxAssetFiles: limits.maxFiles, fonts: evaluation!.fonts, readFile, signal: context.signal, onDiagnostic };
+                  const geometryOptions = { ...limits, preview, csgLimit: args.csgLimit ?? options.csgLimit ?? 100_000, maxAssetBytes: limits.maxInputBytes, maxAssetFiles: limits.maxFiles, fonts: evaluation!.fonts, readFile, signal: context.signal, onDiagnostic };
                   if (preview && thrownTogether) previewGeometry = await buildGeometry(evaluation!.scene, { ...geometryOptions, preview: "throwntogether" });
                   else geometry = await buildGeometry(evaluation!.scene, geometryOptions);
                 } finally { await flushDiagnostics(); }

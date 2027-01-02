@@ -234,3 +234,11 @@ Use `--check-parameters=false` or the SDK option `checkParameters: false` to
 suppress undeclared and excess argument warnings for user functions and modules.
 Duplicate arguments and builtin validation still report warnings, including
 when `--hardwarnings` is enabled.
+
+Use `--csglimit COUNT` or the SDK option `csgLimit` to bound expanded preview
+operations (default 100000). An over-limit preview reports warnings and omits
+the affected tree; `--hardwarnings` stops the command. Solid exports and
+`--render` ignore this preview limit. Direct product expansion can have lower
+cutoffs than native OpenSCAD's repeated rewrite passes. CLI negative values
+effectively remove this preview limit; the engine's hard resource budgets still
+apply. SDK limits must be nonnegative safe integers.

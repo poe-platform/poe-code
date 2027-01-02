@@ -42,8 +42,10 @@ impl Color {
         });
         let alpha = if self.opacity.is_nan() {
             1.
+        } else if self.opacity <= 0. {
+            0.
         } else {
-            self.opacity.clamp(0., 1.)
+            self.opacity.min(1.)
         };
         if alpha == 1. {
             format!("rgb({}, {}, {})", v[0], v[1], v[2])
@@ -509,6 +511,47 @@ mod tests {
     use super::*;
 
     #[test]
+    fn css_opacity_matches_recorded_zero_and_nonfinite_boundaries() {
+        let fixture = mcp_protocol_rust::json::parse(
+            include_bytes!("../test/color-alpha-reference.json"),
+            Default::default(),
+        )
+        .unwrap();
+        let Value::Array(cases) = fixture.get("cases").unwrap() else {
+            panic!()
+        };
+        let mut failures = Vec::new();
+        for case in cases {
+            let space = crate::value::text(case.get("space").unwrap());
+            let space = match space.as_str() {
+                "rgb" => "rgb",
+                "hsl" => "hsl",
+                "lab" => "lab",
+                "hcl" => "hcl",
+                "cubehelix" => "cubehelix",
+                _ => panic!(),
+            };
+            let Value::Array(channels) = case.get("channels").unwrap() else {
+                panic!()
+            };
+            let color = Color {
+                space,
+                channels: std::array::from_fn(|i| crate::value::number(&channels[i])),
+                opacity: crate::value::number(case.get("opacity").unwrap()),
+            };
+            let actual = color.css();
+            let expected = crate::value::text(case.get("css").unwrap());
+            if actual != expected {
+                failures.push(format!(
+                    "{}: {actual:?} != {expected:?}",
+                    crate::value::text(case.get("id").unwrap())
+                ));
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
     fn hsl_conversion_matches_recorded_finite_and_nonfinite_channels() {
         let fixture = mcp_protocol_rust::json::parse(
             include_bytes!("../test/hsl-conversion-reference.json"),
@@ -550,13 +593,7 @@ mod tests {
             let Value::String(css) = case.get("css").unwrap() else {
                 panic!()
             };
-            let css_exact = if color.opacity.to_bits() == (-0_f64).to_bits() {
-                // Existing formatter boundary, separate from HSL conversion.
-                assert_eq!(String::from_utf16_lossy(css), "rgba(128, 128, 128, 0)");
-                color.css() == "rgba(128, 128, 128, -0)"
-            } else {
-                color.css() == String::from_utf16_lossy(css)
-            };
+            let css_exact = color.css() == String::from_utf16_lossy(css);
             if !rgb_exact || !css_exact {
                 failures.push(format!(
                     "{:?}: rgb {actual:?}, expected {expected:?}; css {:?}, expected {:?}",

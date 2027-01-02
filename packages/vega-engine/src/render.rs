@@ -4936,7 +4936,9 @@ impl Renderer<'_> {
                 } else {
                     0.5
                 };
-                let start = number(&scale.map(value, self.budget)?);
+                let start = scale
+                    .map(&E::from_value(value, self.budget, 0)?, self.budget)?
+                    .number();
                 let mut position = if is_extra && band == 0. {
                     f64::NAN
                 } else {
@@ -5870,7 +5872,7 @@ impl Renderer<'_> {
             };
             if !cfg.contains_key("values")
                 && let Some(first) = symbol_values.first()
-                && scale.map(first, self.budget)? == Value::Number(0.)
+                && scale.map(&E::from_value(first, self.budget, 0)?, self.budget)? == E::Number(0.)
             {
                 symbol_values.remove(0);
             }
@@ -5941,12 +5943,24 @@ impl Renderer<'_> {
             for value in &symbol_values {
                 let mut dimensions = [
                     if let Some(name) = cfg.get("size") {
-                        number(&context.scale(&text(name), value, self.budget)?)
+                        context
+                            .scale(
+                                &text(name),
+                                &E::from_value(value, self.budget, 0)?,
+                                self.budget,
+                            )?
+                            .number()
                     } else {
                         num(&cfg, "symbolSize", 100.)
                     },
                     if let Some(name) = cfg.get("strokeWidth") {
-                        number(&context.scale(&text(name), value, self.budget)?)
+                        context
+                            .scale(
+                                &text(name),
+                                &E::from_value(value, self.budget, 0)?,
+                                self.budget,
+                            )?
+                            .number()
                     } else {
                         stroke_width
                     },
@@ -6246,7 +6260,13 @@ impl Renderer<'_> {
                     if let Some(scale_name) = cfg.get(key) {
                         symbol.insert(
                             key.into(),
-                            context.scale(&text(scale_name), value, self.budget)?,
+                            context
+                                .scale(
+                                    &text(scale_name),
+                                    &E::from_value(value, self.budget, 0)?,
+                                    self.budget,
+                                )?
+                                .into_value(self.budget, 0)?,
                         );
                     }
                 }
@@ -6968,7 +6988,12 @@ impl Renderer<'_> {
                                     length * (next - fraction)
                                 }),
                             ),
-                            ("fill".into(), scale.map(&value, self.budget)?),
+                            (
+                                "fill".into(),
+                                scale
+                                    .map(&E::from_value(&value, self.budget, 0)?, self.budget)?
+                                    .into_value(self.budget, 0)?,
+                            ),
                             (
                                 "opacity".into(),
                                 Value::Number(num(&cfg, "gradientOpacity", 1.)),
@@ -7997,7 +8022,11 @@ fn legend_fractions(
     ]))?;
     values
         .iter()
-        .map(|value| fraction.map(value, budget).map(|value| number(&value)))
+        .map(|value| {
+            fraction
+                .map(&E::from_value(value, budget, 0)?, budget)
+                .map(|value| value.number())
+        })
         .collect()
 }
 

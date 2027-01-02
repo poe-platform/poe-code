@@ -1,5 +1,6 @@
 use crate::{
     Budget,
+    expression::RuntimeValue as R,
     value::{Value, number, string, text, work as value_work},
 };
 
@@ -21,7 +22,7 @@ pub struct Scale {
     scheme_extent: [f64; 2],
     interpolation: String,
     gamma: f64,
-    unknown: Value,
+    unknown: Option<Value>,
     indices: std::collections::BTreeMap<String, usize>,
 }
 
@@ -216,7 +217,6 @@ impl Scale {
         let mut scale = Self {
             domain,
             range,
-            kind,
             bins,
             clamp: spec.get("clamp") == Some(&Value::Bool(true)),
             round: spec.get("round") == Some(&Value::Bool(true)),
@@ -230,8 +230,15 @@ impl Scale {
             scheme_extent,
             interpolation,
             gamma,
-            unknown: spec.get("unknown").cloned().unwrap_or(Value::Null),
+            unknown: if matches!(kind.as_str(), "band" | "point" | "bin-ordinal")
+                || (kind == "ordinal" && !raw_domain && spec.get("domain").is_some())
+            {
+                None
+            } else {
+                spec.get("unknown").cloned()
+            },
             indices,
+            kind,
         };
         if !raw_domain
             && !categorical
@@ -520,6 +527,7 @@ impl Scale {
         budget.charge(values.len())?;
         let mut stops = Vec::with_capacity(values.len());
         for value in values.drain(..) {
+            let runtime = R::from_value(&value, budget, 0)?;
             let offset = if expanded {
                 value.clone()
             } else if !span.is_finite() {
@@ -530,11 +538,14 @@ impl Scale {
                     let len = fraction.indices.len();
                     fraction.indices.entry(key).or_insert(len);
                 }
-                fraction.map(&value, budget)?
+                fraction.map(&runtime, budget)?.into_value(budget, 0)?
             };
             stops.push(object([
                 ("offset".into(), offset),
-                ("color".into(), scale.map(&value, budget)?),
+                (
+                    "color".into(),
+                    scale.map(&runtime, budget)?.into_value(budget, 0)?,
+                ),
             ]));
         }
         let point = |value: &Value, index: usize, fallback: f64| match value {
@@ -551,22 +562,45 @@ impl Scale {
         ]))
     }
 
-    pub fn map(&self, value: &Value, budget: &mut Budget) -> Result<Value, String> {
+    pub fn map(&self, value: &R, budget: &mut Budget) -> Result<R, String> {
         budget.charge(1)?;
-        if self.kind == "identity" {
-            return Ok(Value::Number(numeric(value, budget)?));
+        let unknown = |budget: &mut Budget| match &self.unknown {
+            Some(value) => R::from_value(value, budget, 0),
+            None => Ok(R::Undefined),
+        };
+        if matches!(value, R::Undefined) {
+            return unknown(budget);
         }
         if ["ordinal", "band", "point"].contains(&self.kind.as_str()) {
-            value_work(value, budget, 0)?;
-            let key = mcp_protocol_rust::json::stringify(value);
+            if let R::String(value) = value {
+                budget.charge(value.len())?;
+            }
+            let value = value.clone().into_value(budget, 0)?;
+            value_work(&value, budget, 0)?;
+            let key = mcp_protocol_rust::json::stringify(&value);
             budget.charge(key.len().saturating_add(1).saturating_mul(
                 (self.indices.len().saturating_add(1).ilog2() as usize + 1) * 12,
             ))?;
             let Some(mut index) = self.indices.get(&key).copied() else {
-                return copy_value(&self.unknown, budget, 0);
+                return unknown(budget);
             };
+            // JSON keys encode nonfinite numbers as null. Validate the indexed
+            // candidate without performing another lookup or aliasing a null key.
+            let candidate = self.domain.get(index);
+            if let Value::Number(input) = &value {
+                if !input.is_finite()
+                    && !matches!(candidate, Some(Value::Number(domain))
+                        if input == domain || (input.is_nan() && domain.is_nan()))
+                {
+                    return unknown(budget);
+                }
+            } else if matches!(value, Value::Null)
+                && matches!(candidate, Some(Value::Number(domain)) if !domain.is_finite())
+            {
+                return unknown(budget);
+            }
             if self.kind == "ordinal" {
-                return copy_value(&self.range[index % self.range.len()], budget, 0);
+                return R::from_value(&self.range[index % self.range.len()], budget, 0);
             }
             numeric(&self.range[0], budget)?;
             numeric(self.range.last().unwrap(), budget)?;
@@ -574,14 +608,21 @@ impl Scale {
             if reverse {
                 index = self.domain.len() - 1 - index;
             }
-            return Ok(Value::Number(start + index as f64 * step));
+            return Ok(R::Number(start + index as f64 * step));
         }
-        if matches!(value, Value::Null) {
-            return copy_value(&self.unknown, budget, 0);
+        if matches!(value, R::Null) {
+            return unknown(budget);
         }
-        let x = numeric(value, budget)?;
-        if x.is_nan() || self.domain.is_empty() {
-            return copy_value(&self.unknown, budget, 0);
+        value.coercion_work(budget)?;
+        let x = value.number();
+        if x.is_nan() {
+            return unknown(budget);
+        }
+        if self.kind == "identity" {
+            return Ok(R::Number(x));
+        }
+        if self.domain.is_empty() {
+            return unknown(budget);
         }
         if self.kind == "bin-ordinal" {
             let mut low = 0;
@@ -594,15 +635,11 @@ impl Scale {
                     high = mid;
                 }
             }
-            return copy_value(
-                if low == 0 {
-                    &self.unknown
-                } else {
-                    &self.range[(low - 1) % self.range.len()]
-                },
-                budget,
-                0,
-            );
+            return if low == 0 {
+                unknown(budget)
+            } else {
+                R::from_value(&self.range[(low - 1) % self.range.len()], budget, 0)
+            };
         }
         if self.interpolating && self.domain.len() >= 2 && self.range.len() >= 2 {
             let a = self.transform(numeric(&self.domain[0], budget)?);
@@ -632,7 +669,7 @@ impl Scale {
             let t = self.scheme_extent[0] + (self.scheme_extent[1] - self.scheme_extent[0]) * t;
             let p = t * (self.range.len() - 1) as f64;
             let index = (p.floor() as usize).min(self.range.len() - 2);
-            return interpolate(
+            let result = interpolate(
                 &self.range[index],
                 &self.range[index + 1],
                 p - index as f64,
@@ -640,7 +677,8 @@ impl Scale {
                 self.gamma,
                 budget,
                 0,
-            );
+            )?;
+            return R::from_value(&result, budget, 0);
         }
         let n = self.range.len();
         if ["threshold", "quantize", "quantile"].contains(&self.kind.as_str()) {
@@ -660,11 +698,11 @@ impl Scale {
                 }
             }
             let i = i.min(n - 1);
-            return copy_value(&self.range[i], budget, 0);
+            return R::from_value(&self.range[i], budget, 0);
         }
         let n = self.domain.len().min(self.range.len());
         if n < 2 {
-            return copy_value(&self.range[0], budget, 0);
+            return R::from_value(&self.range[0], budget, 0);
         }
         let descending = numeric(&self.domain[0], budget)? > numeric(&self.domain[n - 1], budget)?;
         let mut boundary = n - 1;
@@ -708,14 +746,15 @@ impl Scale {
             budget,
             0,
         )?;
-        Ok(if self.round && self.interpolation == "value" {
+        let result = if self.round && self.interpolation == "value" {
             match result {
                 Value::Number(n) => Value::Number((n + 0.5).floor()),
                 other => other,
             }
         } else {
             result
-        })
+        };
+        R::from_value(&result, budget, 0)
     }
     pub fn invert(&self, value: f64, budget: &mut Budget) -> Result<f64, String> {
         budget.charge(1)?;
@@ -761,11 +800,12 @@ impl Scale {
             budget.charge(bins.len())?;
             let mut ticks = Vec::new();
             for value in bins {
-                let mapped = self.map(value, budget)?;
-                if matches!(mapped, Value::Null) {
+                let mapped = self.map(&R::from_value(value, budget, 0)?, budget)?;
+                if matches!(mapped, R::Undefined | R::Null) {
                     continue;
                 }
-                let position = numeric(&mapped, budget)?;
+                mapped.coercion_work(budget)?;
+                let position = mapped.number();
                 if position >= low && position <= high {
                     ticks.push((copy_value(value, budget, 0)?, position));
                 }
@@ -1316,8 +1356,8 @@ mod tests {
             };
             let mut matches = true;
             for (key, expected) in ["a", "b", "c"].iter().zip(positions) {
-                let actual = scale.map(&string(key), &mut budget).unwrap();
-                matches &= (number(&actual) - number(expected)).abs() < 1e-8;
+                let actual = scale.map(&R::string(key), &mut budget).unwrap();
+                matches &= (actual.number() - number(expected)).abs() < 1e-8;
             }
             matches &= (scale.bandwidth() - number(expected.get("band").unwrap())).abs() < 1e-8;
             matches &= (scale.step() - number(expected.get("stepSize").unwrap())).abs() < 1e-8;
@@ -1351,12 +1391,12 @@ mod tests {
             scale.range = range;
             assert!(
                 scale
-                    .map(&Value::Number(0.5), &mut Budget::new(32, 1000))
+                    .map(&R::Number(0.5), &mut Budget::new(32, 1000))
                     .is_err()
             );
             assert!(
                 scale
-                    .map(&Value::Number(0.5), &mut Budget::new(100_000, 1000))
+                    .map(&R::Number(0.5), &mut Budget::new(100_000, 1000))
                     .is_ok()
             );
         }
@@ -1369,12 +1409,12 @@ mod tests {
             scale.range = vec![left, nested.clone()];
             assert!(
                 scale
-                    .map(&Value::Number(0.5), &mut Budget::new(16, 1000))
+                    .map(&R::Number(0.5), &mut Budget::new(16, 1000))
                     .is_err()
             );
             assert!(
                 scale
-                    .map(&Value::Number(0.5), &mut Budget::new(100_000, 1000))
+                    .map(&R::Number(0.5), &mut Budget::new(100_000, 1000))
                     .unwrap_err()
                     .contains("nesting limit")
             );
@@ -1382,7 +1422,7 @@ mod tests {
         scale.range = vec![Value::Null, Value::Array(vec![Value::Number(1.); 8])];
         assert!(
             scale
-                .map(&Value::Number(0.5), &mut Budget::new(100_000, 4))
+                .map(&R::Number(0.5), &mut Budget::new(100_000, 4))
                 .unwrap_err()
                 .contains("item limit")
         );
@@ -1393,11 +1433,7 @@ mod tests {
             r#"{"domain":[0,10],"range":[0,100],"bins":[0,5,10]}"#,
         ))
         .unwrap();
-        assert!(
-            scale
-                .map(&Value::Number(5.), &mut Budget::new(0, 100))
-                .is_err()
-        );
+        assert!(scale.map(&R::Number(5.), &mut Budget::new(0, 100)).is_err());
         assert!(scale.invert(50., &mut Budget::new(0, 100)).is_err());
         assert!(scale.ticks(5, &mut Budget::new(0, 100)).is_err());
         assert!(
@@ -1423,7 +1459,13 @@ mod tests {
             };
             for sample in samples {
                 let Value::Array(pair) = sample else { panic!() };
-                let actual = scale.map(&pair[0], &mut budget).unwrap();
+                let actual = scale
+                    .map(
+                        &R::from_value(&pair[0], &mut budget, 0).unwrap(),
+                        &mut budget,
+                    )
+                    .unwrap();
+                let actual = actual.into_value(&mut budget, 0).unwrap();
                 if actual != pair[1] {
                     failures.push(format!(
                         "{} at {:?}: {actual:?} != {:?}",
@@ -1483,8 +1525,7 @@ mod tests {
                         (2., if clamp { 90. } else { 130. }),
                         (f64::INFINITY, if clamp { 90. } else { f64::NAN }),
                     ] {
-                        let actual =
-                            number(&scale.map(&Value::Number(input), &mut budget).unwrap());
+                        let actual = scale.map(&R::Number(input), &mut budget).unwrap().number();
                         assert!(
                             (actual.is_nan() && expected.is_nan())
                                 || (actual - expected).abs() < 1e-10,
@@ -1504,14 +1545,11 @@ mod tests {
         ))
         .unwrap();
         assert_eq!(
-            s.map(&Value::Number(15.), &mut budget).unwrap(),
-            Value::Number(125.)
+            s.map(&R::Number(15.), &mut budget).unwrap(),
+            R::Number(125.)
         );
         let s = Scale::new(&parse(r#"{"type":"linear","domain":[10,20],"range":[0,100],"zero":false,"clamp":true,"reverse":true}"#)).unwrap();
-        assert_eq!(
-            s.map(&Value::Number(5.), &mut budget).unwrap(),
-            Value::Number(100.)
-        );
+        assert_eq!(s.map(&R::Number(5.), &mut budget).unwrap(), R::Number(100.));
         assert_eq!(s.invert(25., &mut budget).unwrap(), 17.5);
     }
     #[test]
@@ -1523,21 +1561,22 @@ mod tests {
         .unwrap();
         assert!((s.bandwidth() - 87.0967741935484).abs() < 1e-10);
         assert!(
-            (number(&s.map(&string("a"), &mut budget).unwrap()) - 9.677419354838719).abs() < 1e-10
+            (s.map(&R::string("a"), &mut budget).unwrap().number() - 9.677419354838719).abs()
+                < 1e-10
         );
         let s = Scale::new(&parse(
             r#"{"type":"point","domain":["a","b","c"],"range":[0,100]}"#,
         ))
         .unwrap();
-        assert_eq!(
-            s.map(&string("b"), &mut budget).unwrap(),
-            Value::Number(50.)
-        );
+        assert_eq!(s.map(&R::string("b"), &mut budget).unwrap(), R::Number(50.));
         let s = Scale::new(&parse(
             r#"{"type":"ordinal","domain":["a","b","c"],"range":["red","blue"]}"#,
         ))
         .unwrap();
-        assert_eq!(s.map(&string("c"), &mut budget).unwrap(), string("red"));
+        assert_eq!(
+            s.map(&R::string("c"), &mut budget).unwrap(),
+            R::string("red")
+        );
     }
     #[test]
     fn bin_ordinal_uses_lower_boundaries_and_cycles_the_range() {
@@ -1548,22 +1587,19 @@ mod tests {
         .unwrap();
         assert_eq!(Value::Array(scale.domain.clone()), parse("[5,10,20]"));
         for (value, color) in [
-            (4., Value::Null),
-            (5., string("red")),
-            (9.9, string("red")),
-            (10., string("blue")),
-            (20., string("red")),
-            (30., string("red")),
+            (4., R::Undefined),
+            (5., R::string("red")),
+            (9.9, R::string("red")),
+            (10., R::string("blue")),
+            (20., R::string("red")),
+            (30., R::string("red")),
         ] {
-            assert_eq!(
-                scale.map(&Value::Number(value), &mut budget).unwrap(),
-                color
-            );
+            assert_eq!(scale.map(&R::Number(value), &mut budget).unwrap(), color);
         }
-        assert_eq!(scale.map(&Value::Null, &mut budget).unwrap(), Value::Null);
+        assert_eq!(scale.map(&R::Null, &mut budget).unwrap(), R::Undefined);
         assert_eq!(
-            scale.map(&Value::Number(f64::NAN), &mut budget).unwrap(),
-            Value::Null
+            scale.map(&R::Number(f64::NAN), &mut budget).unwrap(),
+            R::Undefined
         );
         let scale = Scale::new(&parse(
             r#"{"domain":[0,10],"range":[0,100],"bins":[0,3,6,9]}"#,
@@ -1616,8 +1652,8 @@ mod tests {
                 Scale::new(&parse(&format!(r#"{{"domain":[0,1],"range":{range}}}"#))).unwrap();
             for (t, expected) in [0., 0.5, 1.].into_iter().zip(expected) {
                 assert_eq!(
-                    scale.map(&Value::Number(t), &mut budget).unwrap(),
-                    string(expected)
+                    scale.map(&R::Number(t), &mut budget).unwrap(),
+                    R::string(expected)
                 );
             }
         }
@@ -1640,8 +1676,8 @@ mod tests {
             )))
             .unwrap();
             assert_eq!(
-                scale.map(&Value::Number(0.5), &mut budget).unwrap(),
-                string(expected)
+                scale.map(&R::Number(0.5), &mut budget).unwrap(),
+                R::string(expected)
             );
         }
     }
@@ -1660,8 +1696,13 @@ mod tests {
             for sample in samples {
                 let Value::Array(pair) = sample else { panic!() };
                 assert_eq!(
-                    scale.map(&pair[0], &mut budget).unwrap(),
-                    pair[1],
+                    scale
+                        .map(
+                            &R::from_value(&pair[0], &mut budget, 0).unwrap(),
+                            &mut budget
+                        )
+                        .unwrap(),
+                    R::from_value(&pair[1], &mut budget, 0).unwrap(),
                     "{case:?}"
                 );
             }
@@ -1676,12 +1717,12 @@ mod tests {
         .unwrap();
         assert_eq!(Value::Array(scale.domain.clone()), parse("[0,1,2,3]"));
         assert_eq!(
-            scale.map(&Value::Number(0.8), &mut budget).unwrap(),
-            string("a")
+            scale.map(&R::Number(0.8), &mut budget).unwrap(),
+            R::string("a")
         );
         assert_eq!(
-            scale.map(&Value::Number(1.), &mut budget).unwrap(),
-            string("b")
+            scale.map(&R::Number(1.), &mut budget).unwrap(),
+            R::string("b")
         );
     }
     #[test]
@@ -1690,21 +1731,18 @@ mod tests {
         for (kind, x, want) in [("log", 10., 50.), ("sqrt", 25., 50.), ("pow", 50., 25.)] {
             let low = if kind == "log" { 1. } else { 0. };
             let s=Scale::new(&parse(&format!(r#"{{"type":"{kind}","domain":[{low},100],"range":[0,100],"zero":false,"exponent":2}}"#))).unwrap();
-            assert!((number(&s.map(&Value::Number(x), &mut budget).unwrap()) - want).abs() < 1e-8);
+            assert!((s.map(&R::Number(x), &mut budget).unwrap().number() - want).abs() < 1e-8);
         }
         let s = Scale::new(&parse(
             r#"{"type":"threshold","domain":[5,10],"range":["a","b","c"]}"#,
         ))
         .unwrap();
-        assert_eq!(s.map(&Value::Number(5.), &mut budget).unwrap(), string("b"));
+        assert_eq!(s.map(&R::Number(5.), &mut budget).unwrap(), R::string("b"));
         let s = Scale::new(&parse(
             r#"{"type":"quantile","domain":[1,2,3,4],"range":["a","b"]}"#,
         ))
         .unwrap();
-        assert_eq!(
-            s.map(&Value::Number(2.5), &mut budget).unwrap(),
-            string("b")
-        );
+        assert_eq!(s.map(&R::Number(2.5), &mut budget).unwrap(), R::string("b"));
     }
     #[test]
     fn numerical_ticks_do_not_accumulate_rounding_error() {
@@ -1792,9 +1830,9 @@ mod tests {
         .unwrap();
         assert_eq!(s.invert(125., &mut budget).unwrap(), 15.);
         let s = Scale::new(&parse(r#"{"domain":[0,100],"range":[0,200],"padding":10}"#)).unwrap();
-        assert!((number(&s.map(&Value::Number(0.), &mut budget).unwrap()) - 10.).abs() < 1e-10);
-        assert!((number(&s.map(&Value::Number(100.), &mut budget).unwrap()) - 190.).abs() < 1e-10);
+        assert!((s.map(&R::Number(0.), &mut budget).unwrap().number() - 10.).abs() < 1e-10);
+        assert!((s.map(&R::Number(100.), &mut budget).unwrap().number() - 190.).abs() < 1e-10);
         let s = Scale::new(&parse(r#"{"domain":[0,10],"range":[0,100],"unknown":5}"#)).unwrap();
-        assert_eq!(s.map(&Value::Null, &mut budget).unwrap(), Value::Number(5.));
+        assert_eq!(s.map(&R::Null, &mut budget).unwrap(), R::Number(5.));
     }
 }

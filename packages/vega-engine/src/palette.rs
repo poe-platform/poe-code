@@ -55,11 +55,13 @@ mod tests {
             };
             for (t, expected) in [0., 0.1, 0.25, 0.5, 0.75, 0.9, 1.].into_iter().zip(samples) {
                 assert_eq!(
-                    text(
-                        &scale
-                            .map(&Value::Number(t), &mut crate::Budget::new(100000, 10000))
-                            .unwrap()
-                    ),
+                    scale
+                        .map(
+                            &crate::expression::RuntimeValue::Number(t),
+                            &mut crate::Budget::new(100000, 10000)
+                        )
+                        .unwrap()
+                        .text(),
                     text(&expected),
                     "{name}({t})"
                 );

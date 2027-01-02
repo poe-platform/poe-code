@@ -1958,10 +1958,9 @@ fn initialize_pass(
                         let sampler = Scale::new(&sampler_spec)?;
                         (0..count)
                             .map(|i| {
-                                sampler.map(
-                                    &Value::Number((i + 1) as f64 / (count + 1) as f64),
-                                    budget,
-                                )
+                                sampler
+                                    .map(&R::Number((i + 1) as f64 / (count + 1) as f64), budget)?
+                                    .into_value(budget, 0)
                             })
                             .collect::<Result<Vec<_>, _>>()?
                     } else if kind == "bin-ordinal" {
@@ -3036,9 +3035,9 @@ mod tests {
         assert_eq!(c.width, 200.);
         assert_eq!(c.scales["x"].bandwidth(), 100.);
         assert_eq!(
-            c.scale("y", &Value::Number(5.), &mut Budget::new(100000, 10000))
+            c.scale("y", &R::Number(5.), &mut Budget::new(100000, 10000))
                 .unwrap(),
-            Value::Number(0.)
+            R::Number(0.)
         );
     }
     #[test]
@@ -3244,7 +3243,14 @@ mod tests {
             for sample in samples {
                 let Value::Array(pair) = sample else { panic!() };
                 let actual = context
-                    .scale("s", &pair[0], &mut Budget::new(100000, 10000))
+                    .scale(
+                        "s",
+                        &R::from_value(&pair[0], &mut Budget::new(100000, 10000), 0).unwrap(),
+                        &mut Budget::new(100000, 10000),
+                    )
+                    .unwrap();
+                let actual = actual
+                    .into_value(&mut Budget::new(100000, 10000), 0)
                     .unwrap();
                 if let (Value::Number(actual), Value::Number(expected)) = (&actual, &pair[1]) {
                     assert!(
@@ -3334,7 +3340,9 @@ mod tests {
             );
             assert_eq!(
                 context
-                    .scale("s", &Value::Number(0.5), &mut budget)
+                    .scale("s", &R::Number(0.5), &mut budget)
+                    .unwrap()
+                    .into_value(&mut budget, 0)
                     .unwrap(),
                 parse(mapped),
                 "{range}"
@@ -3381,9 +3389,13 @@ mod tests {
                 let Value::Array(pair) = sample else { panic!() };
                 assert_eq!(
                     context
-                        .scale("c", &pair[0], &mut Budget::new(100000, 10000))
+                        .scale(
+                            "c",
+                            &R::from_value(&pair[0], &mut Budget::new(100000, 10000), 0).unwrap(),
+                            &mut Budget::new(100000, 10000)
+                        )
                         .unwrap(),
-                    pair[1],
+                    R::from_value(&pair[1], &mut Budget::new(100000, 10000), 0).unwrap(),
                     "{case:?}"
                 );
             }
@@ -3402,13 +3414,9 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            c.scale(
-                "color",
-                &Value::Number(0.5),
-                &mut Budget::new(100000, 10000)
-            )
-            .unwrap(),
-            string("rgb(255, 0, 0)")
+            c.scale("color", &R::Number(0.5), &mut Budget::new(100000, 10000))
+                .unwrap(),
+            R::string("rgb(255, 0, 0)")
         );
     }
     #[test]
@@ -3540,8 +3548,8 @@ mod tests {
                 panic!()
             };
             for (key, expected) in ["a", "b", "c"].iter().zip(positions) {
-                let actual = scale.map(&string(key), &mut budget).unwrap();
-                matches &= (number(&actual) - number(expected)).abs() < 1e-8;
+                let actual = scale.map(&R::string(key), &mut budget).unwrap();
+                matches &= (actual.number() - number(expected)).abs() < 1e-8;
             }
             if !matches {
                 failures.push(text(case.get("name").unwrap()));

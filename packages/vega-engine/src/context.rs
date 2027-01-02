@@ -204,7 +204,7 @@ impl RenderContext {
     pub fn data(&self, name: &str) -> Option<&[R]> {
         self.datasets.get(name).map(Vec::as_slice)
     }
-    pub fn scale(&self, name: &str, value: &Value, budget: &mut Budget) -> Result<Value, String> {
+    pub fn scale(&self, name: &str, value: &R, budget: &mut Budget) -> Result<R, String> {
         self.scales
             .get(name)
             .ok_or_else(|| format!("Unknown Vega scale: {name}"))?
@@ -280,6 +280,24 @@ impl RenderContext {
         let first = args.first().unwrap_or(&R::Undefined);
         let second = args.get(1).unwrap_or(&R::Undefined);
         match name {
+            "scale" => {
+                let name = first.text();
+                if let Some(projection) = self.projections.get(&name) {
+                    let Value::Array(point) = second.clone().into_value(budget, 0)? else {
+                        return Err("Projection coordinates must be a pair".into());
+                    };
+                    if point.len() != 2 {
+                        return Err("Projection coordinates must be a pair".into());
+                    }
+                    return Ok(Some(
+                        projection
+                            .project(number(&point[0]), number(&point[1]))
+                            .map(|p| R::array(p.map(R::Number).to_vec()))
+                            .unwrap_or(R::Null),
+                    ));
+                }
+                return self.scale(&name, second, budget).map(Some);
+            }
             "vlSelectionTest" | "vlSelectionIdTest" => {
                 let dataset = first.text();
                 let rows = self.data(&dataset).unwrap_or(&[]);
@@ -454,8 +472,7 @@ impl RenderContext {
         // typed expression values stay in the runtime above and in builtin evaluation.
         if !matches!(
             name,
-            "scale"
-                | "invert"
+            "invert"
                 | "bandwidth"
                 | "domain"
                 | "range"
@@ -498,7 +515,6 @@ impl RenderContext {
         let first = args.first().unwrap_or(&Value::Null);
         let second = args.get(1).unwrap_or(&Value::Null);
         if [
-            "scale",
             "invert",
             "bandwidth",
             "domain",
@@ -514,7 +530,7 @@ impl RenderContext {
                 )));
             }
             if let Some(projection) = self.projections.get(&text(first))
-                && matches!(name, "scale" | "invert")
+                && name == "invert"
             {
                 let Value::Array(point) = second else {
                     return Err("Projection coordinates must be a pair".into());
@@ -522,11 +538,7 @@ impl RenderContext {
                 if point.len() != 2 {
                     return Err("Projection coordinates must be a pair".into());
                 }
-                let value = if name == "scale" {
-                    projection.project(number(&point[0]), number(&point[1]))
-                } else {
-                    projection.invert(number(&point[0]), number(&point[1]), budget)?
-                };
+                let value = projection.invert(number(&point[0]), number(&point[1]), budget)?;
                 return Ok(Some(
                     value
                         .map(|p| Value::Array(p.map(Value::Number).to_vec()))
@@ -538,7 +550,6 @@ impl RenderContext {
                 .get(&text(first))
                 .ok_or_else(|| format!("Unknown Vega scale: {}", text(first)))?;
             return Ok(Some(match name {
-                "scale" => scale.map(second, budget)?,
                 "invert" => match second {
                     Value::Array(values) => Value::Array(
                         values
@@ -631,19 +642,12 @@ impl RenderContext {
                     number(band)
                 };
                 if encoding.get("field").is_some() || encoding.get("value").is_some() {
-                    R::Number(
-                        number(&scale.map(&value.into_value(budget, 0)?, budget)?)
-                            + scale.bandwidth() * band,
-                    )
+                    R::Number(scale.map(&value, budget)?.number() + scale.bandwidth() * band)
                 } else {
                     R::Number(scale.bandwidth() * band)
                 }
             } else {
-                R::from_value(
-                    &scale.map(&value.into_value(budget, 0)?, budget)?,
-                    budget,
-                    0,
-                )?
+                scale.map(&value, budget)?
             };
         }
         if let Some(exponent) = encoding.get("exponent") {
@@ -712,6 +716,129 @@ mod tests {
     fn parse(source: &str) -> Value {
         mcp_protocol_rust::json::parse(source.as_bytes(), Default::default()).unwrap()
     }
+    #[test]
+    fn non_growing_scale_results_preserve_undefined_null_and_known_values() {
+        let fixture = parse(include_str!("../test/scale-undefined-reference.json"));
+        let Value::Array(cases) = fixture.get("cases").unwrap() else {
+            panic!()
+        };
+        let mut failures = Vec::new();
+        for case in cases {
+            let mut budget = Budget::new(1_000_000, 10_000);
+            let spec = crate::value::object([(
+                "scales".into(),
+                Value::Array(vec![case.get("scale").unwrap().clone()]),
+            )]);
+            let context =
+                crate::prepare::prepare(&spec, &Value::Null, &BTreeMap::new(), &mut budget)
+                    .unwrap();
+            let scoped = context
+                .scoped(&parse("{}"), &R::Null, 100., 100., "$/0:0", &mut budget)
+                .unwrap();
+            let Value::Array(inputs) = case.get("inputs").unwrap() else {
+                panic!()
+            };
+            let Value::Array(expected) = case.get("expected").unwrap() else {
+                panic!()
+            };
+            for context in [&context, &scoped] {
+                for _ in 0..2 {
+                    for (input, expected) in inputs.iter().zip(expected.iter().skip(1)) {
+                        let expected = match expected.get("type").map(text).as_deref() {
+                            Some("undefined") => R::Undefined,
+                            Some("number") => {
+                                R::Number(match text(expected.get("value").unwrap()).as_str() {
+                                    "NaN" => f64::NAN,
+                                    "Infinity" => f64::INFINITY,
+                                    "-Infinity" => f64::NEG_INFINITY,
+                                    _ => panic!(),
+                                })
+                            }
+                            _ => R::from_value(expected, &mut budget, 0).unwrap(),
+                        };
+                        let expression = text(input.get("expr").unwrap());
+                        let actual = context
+                            .evaluate(
+                                &format!("scale('s',{expression})"),
+                                &R::Undefined,
+                                &mut budget,
+                            )
+                            .unwrap();
+                        let datum = R::object([(
+                            "key".into(),
+                            context
+                                .evaluate(&expression, &R::Undefined, &mut budget)
+                                .unwrap(),
+                        )]);
+                        let encoded = context
+                            .encode(
+                                &parse(r#"{"scale":"s","field":"key"}"#),
+                                &datum,
+                                &mut budget,
+                            )
+                            .unwrap();
+                        if !expression::set::same(&actual, &expected)
+                            || !expression::set::same(&encoded, &expected)
+                        {
+                            failures.push(format!("{} / {} / {}: expression {actual:?}, encoding {encoded:?}, expected {expected:?}", text(case.get("name").unwrap()), context.scope, text(input.get("name").unwrap())));
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(cases.len(), 18);
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn scale_unknown_results_keep_budget_errors_and_missing_scale_errors() {
+        let mut context = RenderContext::default();
+        let fallback = "x".repeat(256);
+        context.scales.insert(
+            "s".into(),
+            Scale::new(&crate::value::object([
+                ("domain".into(), parse("[0,1]")),
+                ("range".into(), parse("[0,100]")),
+                ("unknown".into(), crate::value::string(&fallback)),
+            ]))
+            .unwrap(),
+        );
+        for input in [R::Undefined, R::Null, R::Number(f64::NAN)] {
+            assert!(
+                context
+                    .scale("s", &input, &mut Budget::new(16, 1000))
+                    .is_err()
+            );
+            assert_eq!(
+                context
+                    .scale("s", &input, &mut Budget::new(10000, 1000))
+                    .unwrap(),
+                R::string(&fallback)
+            );
+        }
+        assert!(
+            context
+                .scale("s", &R::Number(0.5), &mut Budget::new(0, 1000))
+                .is_err()
+        );
+        assert!(
+            context
+                .call_runtime(
+                    "scale",
+                    &[R::string("missing"), R::Undefined],
+                    &mut Budget::new(10000, 1000)
+                )
+                .unwrap_err()
+                .contains("Unknown Vega scale")
+        );
+        assert_eq!(
+            context
+                .scale("s", &R::Number(0.5), &mut Budget::new(10000, 1000))
+                .unwrap(),
+            R::Number(50.)
+        );
+    }
+
     #[test]
     fn scale_gradients_match_recorded_encodings_and_expression_calls() {
         let Value::Array(cases) = parse(include_str!("../test/scale-gradient-reference.json"))

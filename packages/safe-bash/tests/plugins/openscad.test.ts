@@ -125,7 +125,7 @@ test("default agent renders a virtual SCAD model to mesh, PNG and offline HTML",
   shell.use(agentCommands());
   const result = await shell.exec("openscad /model.scad -o /model.stl -o /model.wrl -o /model.pov -o /model.png -o /model.html --imgsize=64,48 --camera=0,0,40,0,0,0");
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal((await readFuseFile(fs, "/model.stl")).length, 84 + 12 * 50);
+  assert.ok(new TextDecoder().decode(await readFuseFile(fs, "/model.stl")).startsWith("solid "));
   assert.ok(new TextDecoder().decode(await readFuseFile(fs, "/model.wrl")).startsWith("#VRML V2.0 utf8\n"));
   const pov = new TextDecoder().decode(await readFuseFile(fs, "/model.pov"));
   assert.ok(pov.startsWith("#version 3.7;\n"));

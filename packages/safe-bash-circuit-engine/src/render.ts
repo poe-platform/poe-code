@@ -962,7 +962,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         }
         emit(`<path d="M${f(left)} 0L${f(position < count ? right : center)} ${position < count ? (count === 2 ? (2 * position - 1) * 16 : (position - Math.floor((count - 1) / 2)) * 16) : -14}"/>`);
       } else {
-        lead(); emit(`<circle cx="${f(left)}" cy="0" r="2.5"/><circle cx="${f(right)}" cy="0" r="2.5"/><path d="M${f(left)} 0L${f(right)} ${element.params[0] ? -14 : 0}"/>`);
+        lead(); emit(`<circle cx="${f(left)}" cy="0" r="2.5"/><circle cx="${f(right)}" cy="0" r="2.5" stroke="${voltageColor(measurement.voltages[1]!)}"/><path d="M${f(left)} 0L${f(right)} ${element.params[0] ? -14 : 0}"/>`);
       }
     } else if (element.kind === "audio-output") emit(`<path d="M0 0H${f(length)}"/>`);
     else if (element.kind === "ammeter") {

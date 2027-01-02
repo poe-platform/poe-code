@@ -1,0 +1,182 @@
+[
+  {
+    "action": "initial",
+    "same": true,
+    "rows": [
+      {
+        "x": 0.7,
+        "y": 0,
+        "bin0": 0,
+        "bin1": 1
+      },
+      {
+        "x": 1.7,
+        "y": 0,
+        "bin0": 1,
+        "bin1": 2
+      }
+    ]
+  },
+  {
+    "action": "metadata-only",
+    "same": true,
+    "rows": [
+      {
+        "x": 0.7,
+        "y": 0,
+        "bin0": 0,
+        "bin1": 1
+      },
+      {
+        "x": 1.7,
+        "y": 0,
+        "bin0": 1,
+        "bin1": 2
+      }
+    ]
+  },
+  {
+    "action": "unrelated-mod",
+    "same": true,
+    "rows": [
+      {
+        "x": 0.7,
+        "y": 2,
+        "bin0": 0,
+        "bin1": 1
+      },
+      {
+        "x": 1.7,
+        "y": 0,
+        "bin0": 1,
+        "bin1": 2
+      }
+    ]
+  },
+  {
+    "action": "same-x-mod",
+    "same": true,
+    "rows": [
+      {
+        "x": 0.7,
+        "y": 2,
+        "bin0": 0,
+        "bin1": 100
+      },
+      {
+        "x": 1.7,
+        "y": 0,
+        "bin0": 1,
+        "bin1": 2
+      }
+    ]
+  },
+  {
+    "action": "changed-x-mod",
+    "same": true,
+    "rows": [
+      {
+        "x": 1.7,
+        "y": 2,
+        "bin0": 1,
+        "bin1": 101
+      },
+      {
+        "x": 1.7,
+        "y": 0,
+        "bin0": 1,
+        "bin1": 2
+      }
+    ]
+  },
+  {
+    "action": "add",
+    "same": true,
+    "rows": [
+      {
+        "x": 1.7,
+        "y": 2,
+        "bin0": 1,
+        "bin1": 101
+      },
+      {
+        "x": 1.7,
+        "y": 0,
+        "bin0": 1,
+        "bin1": 2
+      },
+      {
+        "x": 2.7,
+        "y": 0,
+        "bin0": 2,
+        "bin1": 102
+      }
+    ]
+  },
+  {
+    "action": "remove",
+    "same": true,
+    "rows": [
+      {
+        "x": 1.7,
+        "y": 0,
+        "bin0": 1,
+        "bin1": 2
+      },
+      {
+        "x": 2.7,
+        "y": 0,
+        "bin0": 2,
+        "bin1": 102
+      }
+    ]
+  },
+  {
+    "action": "reinsert",
+    "same": true,
+    "rows": [
+      {
+        "x": 1.7,
+        "y": 0,
+        "bin0": 1,
+        "bin1": 2
+      },
+      {
+        "x": 2.7,
+        "y": 0,
+        "bin0": 2,
+        "bin1": 102
+      },
+      {
+        "x": 1.7,
+        "y": 2,
+        "bin0": 1,
+        "bin1": 101
+      }
+    ]
+  },
+  {
+    "action": "parameter",
+    "same": false,
+    "rows": [
+      {
+        "x": 1.7,
+        "y": 0,
+        "bin0": 0,
+        "bin1": 2
+      },
+      {
+        "x": 2.7,
+        "y": 0,
+        "bin0": 2,
+        "bin1": 4
+      },
+      {
+        "x": 1.7,
+        "y": 2,
+        "bin0": 0,
+        "bin1": 2
+      }
+    ]
+  }
+]

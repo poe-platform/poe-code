@@ -1,0 +1,633 @@
+[
+  {
+    "label": "width ref",
+    "spec": {
+      "width": {
+        "signal": "100+phase*20"
+      },
+      "height": 60,
+      "padding": 5,
+      "signals": [
+        {
+          "name": "phase",
+          "value": 0
+        }
+      ],
+      "marks": [
+        {
+          "type": "rect",
+          "encode": {
+            "update": {
+              "x": {
+                "value": -10
+              },
+              "y": {
+                "value": -5
+              },
+              "width": {
+                "value": 20
+              },
+              "height": {
+                "value": 10
+              },
+              "fill": {
+                "value": "steelblue"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "states": [
+      {
+        "phase": 0,
+        "inner": [
+          100,
+          60
+        ],
+        "dimensions": [
+          120.0,
+          75.0
+        ],
+        "origin": [
+          15,
+          10
+        ]
+      },
+      {
+        "phase": 1,
+        "inner": [
+          120,
+          60
+        ],
+        "dimensions": [
+          140.0,
+          75.0
+        ],
+        "origin": [
+          15,
+          10
+        ]
+      },
+      {
+        "phase": 1,
+        "inner": [
+          120,
+          60
+        ],
+        "dimensions": [
+          140.0,
+          75.0
+        ],
+        "origin": [
+          15,
+          10
+        ]
+      },
+      {
+        "phase": 2,
+        "inner": [
+          140,
+          60
+        ],
+        "dimensions": [
+          160.0,
+          75.0
+        ],
+        "origin": [
+          15,
+          10
+        ]
+      }
+    ]
+  },
+  {
+    "label": "width config ref",
+    "spec": {
+      "height": 60,
+      "padding": 5,
+      "signals": [
+        {
+          "name": "phase",
+          "value": 0
+        }
+      ],
+      "marks": [
+        {
+          "type": "rect",
+          "encode": {
+            "update": {
+              "x": {
+                "value": -10
+              },
+              "y": {
+                "value": -5
+              },
+              "width": {
+                "value": 20
+              },
+              "height": {
+                "value": 10
+              },
+              "fill": {
+                "value": "steelblue"
+              }
+            }
+          }
+        }
+      ],
+      "config": {
+        "width": {
+          "signal": "100+phase*20"
+        }
+      }
+    },
+    "states": [
+      {
+        "phase": 0,
+        "inner": [
+          100,
+          60
+        ],
+        "dimensions": [
+          120.0,
+          75.0
+        ],
+        "origin": [
+          15,
+          10
+        ]
+      },
+      {
+        "phase": 1,
+        "inner": [
+          120,
+          60
+        ],
+        "dimensions": [
+          140.0,
+          75.0
+        ],
+        "origin": [
+          15,
+          10
+        ]
+      },
+      {
+        "phase": 1,
+        "inner": [
+          120,
+          60
+        ],
+        "dimensions": [
+          140.0,
+          75.0
+        ],
+        "origin": [
+          15,
+          10
+        ]
+      },
+      {
+        "phase": 2,
+        "inner": [
+          140,
+          60
+        ],
+        "dimensions": [
+          160.0,
+          75.0
+        ],
+        "origin": [
+          15,
+          10
+        ]
+      }
+    ]
+  },
+  {
+    "label": "width ref authored value",
+    "spec": {
+      "width": {
+        "signal": "100+phase*20"
+      },
+      "height": 60,
+      "padding": 5,
+      "signals": [
+        {
+          "name": "phase",
+          "value": 0
+        },
+        {
+          "name": "width",
+          "value": 50
+        }
+      ],
+      "marks": [
+        {
+          "type": "rect",
+          "encode": {
+            "update": {
+              "x": {
+                "value": -10
+              },
+              "y": {
+                "value": -5
+              },
+              "width": {
+                "value": 20
+              },
+              "height": {
+                "value": 10
+              },
+              "fill": {
+                "value": "steelblue"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "states": [
+      {
+        "phase": 0,
+        "inner": [
+          100,
+          60
+        ],
+        "dimensions": [
+          120.0,
+          75.0
+        ],
+        "origin": [
+          15,
+          10
+        ]
+      },
+      {
+        "phase": 1,
+        "inner": [
+          120,
+          60
+        ],
+        "dimensions": [
+          140.0,
+          75.0
+        ],
+        "origin": [
+          15,
+          10
+        ]
+      },
+      {
+        "phase": 1,
+        "inner": [
+          120,
+          60
+        ],
+        "dimensions": [
+          140.0,
+          75.0
+        ],
+        "origin": [
+          15,
+          10
+        ]
+      },
+      {
+        "phase": 2,
+        "inner": [
+          140,
+          60
+        ],
+        "dimensions": [
+          160.0,
+          75.0
+        ],
+        "origin": [
+          15,
+          10
+        ]
+      }
+    ]
+  },
+  {
+    "label": "width ref authored update",
+    "spec": {
+      "width": {
+        "signal": "100+phase*20"
+      },
+      "height": 60,
+      "padding": 5,
+      "signals": [
+        {
+          "name": "phase",
+          "value": 0
+        },
+        {
+          "name": "width",
+          "update": "80+phase*10"
+        }
+      ],
+      "marks": [
+        {
+          "type": "rect",
+          "encode": {
+            "update": {
+              "x": {
+                "value": -10
+              },
+              "y": {
+                "value": -5
+              },
+              "width": {
+                "value": 20
+              },
+              "height": {
+                "value": 10
+              },
+              "fill": {
+                "value": "steelblue"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "states": [
+      {
+        "phase": 0,
+        "inner": [
+          80,
+          60
+        ],
+        "dimensions": [
+          100.0,
+          75.0
+        ],
+        "origin": [
+          15,
+          10
+        ]
+      },
+      {
+        "phase": 1,
+        "inner": [
+          90,
+          60
+        ],
+        "dimensions": [
+          110.0,
+          75.0
+        ],
+        "origin": [
+          15,
+          10
+        ]
+      },
+      {
+        "phase": 1,
+        "inner": [
+          90,
+          60
+        ],
+        "dimensions": [
+          110.0,
+          75.0
+        ],
+        "origin": [
+          15,
+          10
+        ]
+      },
+      {
+        "phase": 2,
+        "inner": [
+          100,
+          60
+        ],
+        "dimensions": [
+          120.0,
+          75.0
+        ],
+        "origin": [
+          15,
+          10
+        ]
+      }
+    ]
+  },
+  {
+    "label": "height ref",
+    "spec": {
+      "width": 100,
+      "height": {
+        "signal": "60+phase*20"
+      },
+      "padding": 5,
+      "signals": [
+        {
+          "name": "phase",
+          "value": 0
+        }
+      ],
+      "marks": [
+        {
+          "type": "rect",
+          "encode": {
+            "update": {
+              "x": {
+                "value": -10
+              },
+              "y": {
+                "value": -5
+              },
+              "width": {
+                "value": 20
+              },
+              "height": {
+                "value": 10
+              },
+              "fill": {
+                "value": "steelblue"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "states": [
+      {
+        "phase": 0,
+        "inner": [
+          100,
+          60
+        ],
+        "dimensions": [
+          120.0,
+          75.0
+        ],
+        "origin": [
+          15,
+          10
+        ]
+      },
+      {
+        "phase": 1,
+        "inner": [
+          100,
+          80
+        ],
+        "dimensions": [
+          120.0,
+          95.0
+        ],
+        "origin": [
+          15,
+          10
+        ]
+      },
+      {
+        "phase": 1,
+        "inner": [
+          100,
+          80
+        ],
+        "dimensions": [
+          120.0,
+          95.0
+        ],
+        "origin": [
+          15,
+          10
+        ]
+      },
+      {
+        "phase": 2,
+        "inner": [
+          100,
+          100
+        ],
+        "dimensions": [
+          120.0,
+          115.0
+        ],
+        "origin": [
+          15,
+          10
+        ]
+      }
+    ]
+  },
+  {
+    "label": "width authored on",
+    "spec": {
+      "width": 100,
+      "height": 60,
+      "padding": 5,
+      "signals": [
+        {
+          "name": "phase",
+          "value": 0
+        },
+        {
+          "name": "width",
+          "on": [
+            {
+              "events": {
+                "signal": "phase"
+              },
+              "update": "100+phase*20"
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "type": "rect",
+          "encode": {
+            "update": {
+              "x": {
+                "value": -10
+              },
+              "y": {
+                "value": -5
+              },
+              "width": {
+                "value": 20
+              },
+              "height": {
+                "value": 10
+              },
+              "fill": {
+                "value": "steelblue"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "states": [
+      {
+        "phase": 0,
+        "inner": [
+          100,
+          60
+        ],
+        "dimensions": [
+          120.0,
+          75.0
+        ],
+        "origin": [
+          15,
+          10
+        ]
+      },
+      {
+        "phase": 1,
+        "inner": [
+          120,
+          60
+        ],
+        "dimensions": [
+          140.0,
+          75.0
+        ],
+        "origin": [
+          15,
+          10
+        ]
+      },
+      {
+        "phase": 1,
+        "inner": [
+          120,
+          60
+        ],
+        "dimensions": [
+          140.0,
+          75.0
+        ],
+        "origin": [
+          15,
+          10
+        ]
+      },
+      {
+        "phase": 2,
+        "inner": [
+          140,
+          60
+        ],
+        "dimensions": [
+          160.0,
+          75.0
+        ],
+        "origin": [
+          15,
+          10
+        ]
+      }
+    ]
+  }
+]

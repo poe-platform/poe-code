@@ -1,0 +1,117 @@
+{
+  "keys": [
+    "start",
+    "stop",
+    "step",
+    "fields",
+    "fname"
+  ],
+  "calls": [
+    {
+      "input": {
+        "$undefined": true
+      },
+      "result": {
+        "error": "Cannot read properties of undefined (reading 'x')"
+      }
+    },
+    {
+      "input": null,
+      "result": {
+        "error": "Cannot read properties of null (reading 'x')"
+      }
+    },
+    {
+      "input": {},
+      "result": null
+    },
+    {
+      "input": 0,
+      "result": null
+    },
+    {
+      "input": 0.25,
+      "result": null
+    },
+    {
+      "input": {
+        "x": null
+      },
+      "result": null
+    },
+    {
+      "input": {
+        "x": {
+          "$undefined": true
+        }
+      },
+      "result": null
+    },
+    {
+      "input": {
+        "x": ""
+      },
+      "result": null
+    },
+    {
+      "input": {
+        "x": "0.25"
+      },
+      "result": 0.2
+    },
+    {
+      "input": {
+        "x": 0
+      },
+      "result": 0
+    },
+    {
+      "input": {
+        "x": 1
+      },
+      "result": 0.9
+    },
+    {
+      "input": {
+        "x": 1.01
+      },
+      "result": {
+        "$number": "Infinity"
+      }
+    },
+    {
+      "input": {
+        "x": -0.1
+      },
+      "result": {
+        "$number": "-Infinity"
+      }
+    }
+  ],
+  "extra": 0.2,
+  "sameAfterInsert": true,
+  "sameAfterStep": false,
+  "oldAfterStep": 0.2,
+  "newAfterStep": 0.2,
+  "afterProperties": {
+    "call": 0.2,
+    "start": 99,
+    "fields": [
+      "y"
+    ],
+    "fname": "edited"
+  },
+  "expression": {
+    "error": "Unrecognized function: bins"
+  },
+  "path": {
+    "fname": "bin_a.b",
+    "fields": [
+      "a.b"
+    ],
+    "call": 0.2,
+    "missing": {
+      "error": "Cannot read properties of undefined (reading 'b')"
+    }
+  }
+}

@@ -1,0 +1,350 @@
+{
+  "cases": [
+    {
+      "field": "a.b",
+      "fields": [
+        "a.b"
+      ],
+      "fname": "a.b",
+      "name": "",
+      "length": 1,
+      "keys": [
+        "fields",
+        "fname"
+      ],
+      "symbols": [
+        "vega_selection_getter"
+      ],
+      "value": 7
+    },
+    {
+      "field": "a\\.b",
+      "fields": [
+        "a.b"
+      ],
+      "fname": "a.b",
+      "name": "",
+      "length": 1,
+      "keys": [
+        "fields",
+        "fname"
+      ],
+      "symbols": [
+        "vega_selection_getter"
+      ],
+      "value": 8
+    },
+    {
+      "field": "items[0].x",
+      "fields": [
+        "items[0].x"
+      ],
+      "fname": "items[0].x",
+      "name": "",
+      "length": 1,
+      "keys": [
+        "fields",
+        "fname"
+      ],
+      "symbols": [
+        "vega_selection_getter"
+      ],
+      "value": 9
+    },
+    {
+      "field": "[\"a.b\"]",
+      "fields": [
+        "a.b"
+      ],
+      "fname": "a.b",
+      "name": "",
+      "length": 1,
+      "keys": [
+        "fields",
+        "fname"
+      ],
+      "symbols": [
+        "vega_selection_getter"
+      ],
+      "value": 8
+    },
+    {
+      "field": "[\"a\\\"b\"]",
+      "fields": [
+        "a\"b"
+      ],
+      "fname": "a\"b",
+      "name": "",
+      "length": 1,
+      "keys": [
+        "fields",
+        "fname"
+      ],
+      "symbols": [
+        "vega_selection_getter"
+      ],
+      "value": 12
+    },
+    {
+      "field": "[\"\"]",
+      "fields": [
+        ""
+      ],
+      "fname": "",
+      "name": "",
+      "length": 1,
+      "keys": [
+        "fields",
+        "fname"
+      ],
+      "symbols": [
+        "vega_selection_getter"
+      ],
+      "value": 10
+    },
+    {
+      "field": "",
+      "fields": [
+        ""
+      ],
+      "fname": "",
+      "name": "",
+      "length": 1,
+      "keys": [
+        "fields",
+        "fname"
+      ],
+      "symbols": [
+        "vega_selection_getter"
+      ],
+      "value": {
+        "datum": true
+      }
+    },
+    {
+      "field": ".",
+      "fields": [
+        "."
+      ],
+      "fname": ".",
+      "name": "",
+      "length": 1,
+      "keys": [
+        "fields",
+        "fname"
+      ],
+      "symbols": [
+        "vega_selection_getter"
+      ],
+      "value": {
+        "datum": true
+      }
+    },
+    {
+      "field": "..a..b",
+      "fields": [
+        "..a..b"
+      ],
+      "fname": "..a..b",
+      "name": "",
+      "length": 1,
+      "keys": [
+        "fields",
+        "fname"
+      ],
+      "symbols": [
+        "vega_selection_getter"
+      ],
+      "value": 7
+    },
+    {
+      "field": "a[",
+      "error": "Access path missing closing bracket: a["
+    },
+    {
+      "field": "a]",
+      "error": "Access path missing open bracket: a]"
+    },
+    {
+      "field": "a[\"b]",
+      "error": "Access path missing closing bracket: a[\"b]"
+    },
+    {
+      "field": "a[0]x",
+      "fields": [
+        "a[0]x"
+      ],
+      "fname": "a[0]x",
+      "name": "",
+      "length": 1,
+      "keys": [
+        "fields",
+        "fname"
+      ],
+      "symbols": [
+        "vega_selection_getter"
+      ],
+      "value": {
+        "error": "Cannot read properties of undefined (reading 'x')"
+      }
+    },
+    {
+      "field": "constructor",
+      "fields": [
+        "constructor"
+      ],
+      "fname": "constructor",
+      "name": "",
+      "length": 1,
+      "keys": [
+        "fields",
+        "fname"
+      ],
+      "symbols": [
+        "vega_selection_getter"
+      ],
+      "value": 11
+    },
+    {
+      "field": 0,
+      "fields": [
+        0
+      ],
+      "fname": 0,
+      "name": "",
+      "length": 1,
+      "keys": [
+        "fields",
+        "fname"
+      ],
+      "symbols": [
+        "vega_selection_getter"
+      ],
+      "value": {
+        "datum": true
+      }
+    },
+    {
+      "field": 3,
+      "fields": [
+        3
+      ],
+      "fname": 3,
+      "name": "",
+      "length": 1,
+      "keys": [
+        "fields",
+        "fname"
+      ],
+      "symbols": [
+        "vega_selection_getter"
+      ],
+      "value": {
+        "datum": true
+      }
+    },
+    {
+      "field": false,
+      "fields": [
+        false
+      ],
+      "fname": false,
+      "name": "",
+      "length": 1,
+      "keys": [
+        "fields",
+        "fname"
+      ],
+      "symbols": [
+        "vega_selection_getter"
+      ],
+      "value": {
+        "datum": true
+      }
+    },
+    {
+      "field": [],
+      "fields": [
+        []
+      ],
+      "fname": [],
+      "name": "",
+      "length": 1,
+      "keys": [
+        "fields",
+        "fname"
+      ],
+      "symbols": [
+        "vega_selection_getter"
+      ],
+      "value": {
+        "datum": true
+      }
+    },
+    {
+      "field": [
+        "a",
+        "b"
+      ],
+      "fields": [
+        "a,b"
+      ],
+      "fname": "a,b",
+      "name": "",
+      "length": 1,
+      "keys": [
+        "fields",
+        "fname"
+      ],
+      "symbols": [
+        "vega_selection_getter"
+      ],
+      "value": {
+        "undefined": true
+      }
+    },
+    {
+      "field": null,
+      "error": "Cannot read properties of null (reading 'length')"
+    }
+  ],
+  "cache": {
+    "same": true,
+    "changedFieldSame": true,
+    "changedFieldValue": 7,
+    "otherAuthoredSame": true,
+    "arbitraryReplaced": true,
+    "arbitraryValue": 7
+  },
+  "identity": {
+    "original": true,
+    "functionResult": true,
+    "functionInput": true
+  },
+  "missing": [
+    {
+      "error": "Cannot read properties of undefined (reading 'b')"
+    },
+    {
+      "error": "Cannot read properties of null (reading 'b')"
+    },
+    {
+      "undefined": true
+    },
+    {
+      "error": "Cannot read properties of null (reading 'a')"
+    },
+    {
+      "error": "Cannot read properties of undefined (reading 'a')"
+    }
+  ],
+  "brand": {
+    "value": true,
+    "writable": true,
+    "enumerable": true,
+    "configurable": true,
+    "replaced": true,
+    "oldStillCallable": 7,
+    "newPathValue": 9
+  }
+}

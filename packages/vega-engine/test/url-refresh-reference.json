@@ -1,0 +1,222 @@
+{
+  "spec": {
+    "signals": [
+      {
+        "name": "url",
+        "value": "a"
+      },
+      {
+        "name": "prop",
+        "value": "a"
+      },
+      {
+        "name": "tick",
+        "value": 0
+      },
+      {
+        "name": "other",
+        "value": 0
+      }
+    ],
+    "data": [
+      {
+        "name": "direct",
+        "url": {
+          "signal": "url"
+        },
+        "format": {
+          "property": {
+            "signal": "prop"
+          }
+        },
+        "transform": [
+          {
+            "type": "formula",
+            "expr": "other",
+            "as": "z"
+          }
+        ]
+      },
+      {
+        "name": "computed",
+        "url": {
+          "signal": "tick ? 'a' : 'a'"
+        },
+        "format": {
+          "property": "a"
+        }
+      },
+      {
+        "name": "formatted",
+        "url": "a",
+        "format": {
+          "property": {
+            "signal": "tick ? 'a' : 'a'"
+          }
+        }
+      }
+    ]
+  },
+  "steps": [
+    {
+      "values": [
+        1,
+        2,
+        3
+      ],
+      "calls": [
+        "a",
+        "a",
+        "a"
+      ]
+    },
+    {
+      "name": "other",
+      "value": 1,
+      "force": false,
+      "values": [
+        1,
+        2,
+        3
+      ],
+      "calls": [
+        "a",
+        "a",
+        "a"
+      ]
+    },
+    {
+      "name": "url",
+      "value": "a",
+      "force": true,
+      "values": [
+        4,
+        2,
+        3
+      ],
+      "calls": [
+        "a",
+        "a",
+        "a",
+        "a"
+      ]
+    },
+    {
+      "name": "prop",
+      "value": "a",
+      "force": true,
+      "values": [
+        5,
+        2,
+        3
+      ],
+      "calls": [
+        "a",
+        "a",
+        "a",
+        "a",
+        "a"
+      ]
+    },
+    {
+      "name": "tick",
+      "value": 1,
+      "force": false,
+      "values": [
+        5,
+        2,
+        6
+      ],
+      "calls": [
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a"
+      ]
+    },
+    {
+      "name": "prop",
+      "value": "b",
+      "force": false,
+      "values": [
+        70,
+        2,
+        6
+      ],
+      "calls": [
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a"
+      ]
+    },
+    {
+      "name": "url",
+      "value": "b",
+      "force": false,
+      "values": [
+        80,
+        2,
+        6
+      ],
+      "calls": [
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "b"
+      ]
+    },
+    {
+      "name": "prop",
+      "value": "a",
+      "force": false,
+      "values": [
+        9,
+        2,
+        6
+      ],
+      "calls": [
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "b",
+        "b"
+      ]
+    },
+    {
+      "name": "url",
+      "value": "a",
+      "force": false,
+      "values": [
+        10,
+        2,
+        6
+      ],
+      "calls": [
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "b",
+        "b",
+        "a"
+      ]
+    }
+  ]
+}

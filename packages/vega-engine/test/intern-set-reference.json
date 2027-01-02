@@ -1,0 +1,79 @@
+{
+  "type": {
+    "constructor": "InternSet",
+    "set": true,
+    "array": false,
+    "tag": "[object Set]",
+    "size": 3,
+    "values": [
+      3,
+      1,
+      2
+    ],
+    "has": [
+      true,
+      false
+    ],
+    "json": "{}",
+    "keys": [],
+    "ownNames": [
+      "_intern",
+      "_key"
+    ]
+  },
+  "intern": {
+    "size": 8,
+    "firstDate": true,
+    "date": true,
+    "number": true,
+    "objects": [
+      true,
+      false
+    ],
+    "nan": true,
+    "positiveZero": true,
+    "negativeZero": false,
+    "valueIdentities": [
+      "d1",
+      "o1",
+      "NaN",
+      0,
+      null,
+      "d3",
+      "o2",
+      "undefined"
+    ]
+  },
+  "mutatedDate": {
+    "oldKey": true,
+    "newKey": false,
+    "number100": true,
+    "number300": false,
+    "afterAdd100": {
+      "size": 1,
+      "firstSame": true
+    },
+    "afterAdd300": {
+      "size": 2,
+      "secondSame": false
+    }
+  },
+  "clear": {
+    "size": 1,
+    "retainsOriginal": true,
+    "internSize": 1,
+    "deleteEqual": true,
+    "afterDeleteRetainsFresh": true
+  },
+  "mutation": {
+    "addReturnsSelf": true,
+    "hasSelf": true,
+    "size": 2,
+    "delete": true,
+    "deleteMissing": false,
+    "keys": [
+      "note"
+    ],
+    "noteAlias": true
+  }
+}

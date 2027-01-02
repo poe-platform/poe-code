@@ -1,0 +1,22 @@
+[package]
+name = "vega-engine"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT"
+description = "Independent Vega grammar, dataflow and rendering engine"
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+mcp-protocol-rust = { path = "../mcp-protocol-rust" }
+svg-renderer-rust = { path = "../svg-renderer-rust" }
+
+[workspace]
+
+[profile.release]
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

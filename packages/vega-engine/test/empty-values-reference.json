@@ -1,0 +1,109 @@
+[
+  {
+    "name": "literal empty",
+    "data": {
+      "values": ""
+    },
+    "calls": [],
+    "logs": [],
+    "rows": []
+  },
+  {
+    "name": "literal whitespace",
+    "data": {
+      "values": " "
+    },
+    "calls": [],
+    "logs": [],
+    "error": "SyntaxError: Unexpected end of JSON input"
+  },
+  {
+    "name": "literal bad JSON",
+    "data": {
+      "values": "{bad"
+    },
+    "calls": [],
+    "logs": [],
+    "error": "SyntaxError: Expected property name or '}' in JSON at position 1 (line 1 column 2)"
+  },
+  {
+    "name": "literal empty invalid type",
+    "data": {
+      "values": "",
+      "format": {
+        "type": "wrong"
+      }
+    },
+    "calls": [],
+    "logs": [],
+    "rows": []
+  },
+  {
+    "name": "literal empty invalid property",
+    "data": {
+      "values": "",
+      "format": {
+        "property": 17
+      }
+    },
+    "calls": [],
+    "logs": [],
+    "rows": []
+  },
+  {
+    "name": "literal empty format17",
+    "data": {
+      "values": "",
+      "format": 17
+    },
+    "calls": [],
+    "logs": [],
+    "rows": []
+  },
+  {
+    "name": "literal empty missing format signal",
+    "data": {
+      "values": "",
+      "format": {
+        "signal": "missing"
+      }
+    },
+    "calls": [],
+    "logs": [],
+    "rows": []
+  },
+  {
+    "name": "literal empty with format signal",
+    "data": {
+      "values": "",
+      "format": {
+        "signal": "fmt"
+      }
+    },
+    "signals": [
+      {
+        "name": "fmt",
+        "value": 17
+      }
+    ],
+    "calls": [],
+    "logs": [],
+    "rows": []
+  },
+  {
+    "name": "literal empty with URL",
+    "data": {
+      "values": "",
+      "url": "rows.json"
+    },
+    "calls": [
+      "rows.json"
+    ],
+    "logs": [],
+    "rows": [
+      {
+        "from": "loader"
+      }
+    ]
+  }
+]

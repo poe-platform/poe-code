@@ -1,0 +1,43 @@
+name: CI vega-engine
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - packages/vega-engine/**
+      - packages/svg-renderer-rust/**
+      - packages/image-codecs-rust/**
+      - packages/mcp-protocol-rust/src/**
+      - packages/safe-bash-byte-codec-engine/src/**
+      - packages/safe-bash-byte-codec-engine/Cargo.toml
+      - .github/workflows/ci-github-vega-engine.yml
+      - scripts/isolated-package.mjs
+      - .nvmrc
+      - packages/mcp-protocol-rust/Cargo.toml
+  pull_request:
+    paths:
+      - packages/vega-engine/**
+      - packages/svg-renderer-rust/**
+      - packages/image-codecs-rust/**
+      - packages/mcp-protocol-rust/src/**
+      - packages/safe-bash-byte-codec-engine/src/**
+      - packages/safe-bash-byte-codec-engine/Cargo.toml
+      - .github/workflows/ci-github-vega-engine.yml
+      - .github/workflows/package-github.yml
+      - scripts/isolated-package.mjs
+      - .nvmrc
+      - turbo.json
+      - packages/mcp-protocol-rust/Cargo.toml
+  workflow_dispatch: {}
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: ci-vega-engine-${{ github.ref }}
+  queue: single
+  cancel-in-progress: false
+jobs:
+  check:
+    uses: ./.github/workflows/package-github.yml
+    with:
+      package: vega-engine
+      publish: ${{ github.event_name != 'pull_request' }}

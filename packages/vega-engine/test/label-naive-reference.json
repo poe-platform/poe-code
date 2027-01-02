@@ -1,0 +1,1336 @@
+[
+  {
+    "name": "widest vertical strip",
+    "rows": [
+      {
+        "text": "L",
+        "fontSize": 10,
+        "datum": {
+          "x": 70,
+          "y": 90,
+          "mark": {
+            "marktype": "group"
+          },
+          "bounds": {
+            "x1": 10,
+            "y1": 20,
+            "x2": 90,
+            "y2": 80
+          },
+          "items": [
+            {
+              "marktype": "area",
+              "items": [
+                {
+                  "x": 10,
+                  "y": 10,
+                  "y2": 20
+                },
+                {
+                  "x": 40,
+                  "y": 20,
+                  "y2": 60
+                },
+                {
+                  "x": 70,
+                  "y": 5,
+                  "y2": 25
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "op": {
+      "size": [
+        100,
+        100
+      ]
+    },
+    "expected": [
+      {
+        "x": 40,
+        "y": 40,
+        "opacity": 1,
+        "align": "center",
+        "baseline": "middle"
+      }
+    ]
+  },
+  {
+    "name": "last equal width wins including undefined area sample",
+    "rows": [
+      {
+        "text": "L",
+        "fontSize": 10,
+        "datum": {
+          "x": 70,
+          "y": 90,
+          "mark": {
+            "marktype": "group"
+          },
+          "bounds": {
+            "x1": 10,
+            "y1": 20,
+            "x2": 90,
+            "y2": 80
+          },
+          "items": [
+            {
+              "marktype": "area",
+              "items": [
+                {
+                  "x": 10,
+                  "y": 20,
+                  "y2": 60
+                },
+                {
+                  "x": 70,
+                  "y": 20,
+                  "y2": 60,
+                  "defined": false
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "op": {
+      "size": [
+        100,
+        100
+      ]
+    },
+    "expected": [
+      {
+        "x": 70,
+        "y": 40,
+        "opacity": 1,
+        "align": "center",
+        "baseline": "middle"
+      }
+    ]
+  },
+  {
+    "name": "horizontal strip",
+    "rows": [
+      {
+        "text": "L",
+        "fontSize": 10,
+        "datum": {
+          "x": 70,
+          "y": 90,
+          "mark": {
+            "marktype": "group"
+          },
+          "bounds": {
+            "x1": 10,
+            "y1": 20,
+            "x2": 90,
+            "y2": 80
+          },
+          "items": [
+            {
+              "marktype": "area",
+              "items": [
+                {
+                  "x": 10,
+                  "x2": 50,
+                  "y": 30
+                },
+                {
+                  "x": 20,
+                  "x2": 90,
+                  "y": 70
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "op": {
+      "size": [
+        100,
+        100
+      ]
+    },
+    "expected": [
+      {
+        "x": 55,
+        "y": 70,
+        "opacity": 1,
+        "align": "center",
+        "baseline": "middle"
+      }
+    ]
+  },
+  {
+    "name": "diagonal uses absolute summed deltas",
+    "rows": [
+      {
+        "text": "L",
+        "fontSize": 10,
+        "datum": {
+          "x": 70,
+          "y": 90,
+          "mark": {
+            "marktype": "group"
+          },
+          "bounds": {
+            "x1": 10,
+            "y1": 20,
+            "x2": 90,
+            "y2": 80
+          },
+          "items": [
+            {
+              "marktype": "area",
+              "items": [
+                {
+                  "x": 0,
+                  "x2": 80,
+                  "y": 80,
+                  "y2": 0
+                },
+                {
+                  "x": 40,
+                  "x2": 60,
+                  "y": 20,
+                  "y2": 30
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "op": {
+      "size": [
+        100,
+        100
+      ]
+    },
+    "expected": [
+      {
+        "x": 50,
+        "y": 25,
+        "opacity": 1,
+        "align": "center",
+        "baseline": "middle"
+      }
+    ]
+  },
+  {
+    "name": "empty samples retain bounds midpoint",
+    "rows": [
+      {
+        "text": "L",
+        "fontSize": 10,
+        "datum": {
+          "x": 70,
+          "y": 90,
+          "mark": {
+            "marktype": "group"
+          },
+          "bounds": {
+            "x1": 10,
+            "y1": 20,
+            "x2": 90,
+            "y2": 80
+          },
+          "items": [
+            {
+              "marktype": "area",
+              "items": []
+            }
+          ]
+        }
+      }
+    ],
+    "op": {
+      "size": [
+        100,
+        100
+      ]
+    },
+    "expected": [
+      {
+        "x": 50,
+        "y": 50,
+        "opacity": 1,
+        "align": "center",
+        "baseline": "middle"
+      }
+    ]
+  },
+  {
+    "name": "absent second coordinates choose last zero width sample",
+    "rows": [
+      {
+        "text": "L",
+        "fontSize": 10,
+        "datum": {
+          "x": 70,
+          "y": 90,
+          "mark": {
+            "marktype": "group"
+          },
+          "bounds": {
+            "x1": 10,
+            "y1": 20,
+            "x2": 90,
+            "y2": 80
+          },
+          "items": [
+            {
+              "marktype": "area",
+              "items": [
+                {
+                  "x": 10,
+                  "y": 20
+                },
+                {
+                  "x": 70,
+                  "y": 60
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "op": {
+      "size": [
+        100,
+        100
+      ]
+    },
+    "expected": [
+      {
+        "x": 70,
+        "y": 60,
+        "opacity": 1,
+        "align": "center",
+        "baseline": "middle"
+      }
+    ]
+  },
+  {
+    "name": "missing coordinate skips invalid sample",
+    "rows": [
+      {
+        "text": "L",
+        "fontSize": 10,
+        "datum": {
+          "x": 70,
+          "y": 90,
+          "mark": {
+            "marktype": "group"
+          },
+          "bounds": {
+            "x1": 10,
+            "y1": 20,
+            "x2": 90,
+            "y2": 80
+          },
+          "items": [
+            {
+              "marktype": "area",
+              "items": [
+                {
+                  "x": 10,
+                  "y": 20,
+                  "y2": 50
+                },
+                {
+                  "y": 0,
+                  "y2": 90
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "op": {
+      "size": [
+        100,
+        100
+      ]
+    },
+    "expected": [
+      {
+        "x": 10,
+        "y": 35,
+        "opacity": 1,
+        "align": "center",
+        "baseline": "middle"
+      }
+    ]
+  },
+  {
+    "name": "boundary left",
+    "rows": [
+      {
+        "text": "L",
+        "fontSize": 10,
+        "datum": {
+          "x": 70,
+          "y": 90,
+          "mark": {
+            "marktype": "group"
+          },
+          "bounds": {
+            "x1": 10,
+            "y1": 20,
+            "x2": 90,
+            "y2": 80
+          },
+          "items": [
+            {
+              "marktype": "area",
+              "items": [
+                {
+                  "x": 0,
+                  "y": 50,
+                  "y2": 50
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "op": {
+      "size": [
+        100,
+        100
+      ]
+    },
+    "expected": [
+      {
+        "x": 0,
+        "y": 50,
+        "opacity": 1,
+        "align": "left",
+        "baseline": "middle"
+      }
+    ]
+  },
+  {
+    "name": "boundary right",
+    "rows": [
+      {
+        "text": "L",
+        "fontSize": 10,
+        "datum": {
+          "x": 70,
+          "y": 90,
+          "mark": {
+            "marktype": "group"
+          },
+          "bounds": {
+            "x1": 10,
+            "y1": 20,
+            "x2": 90,
+            "y2": 80
+          },
+          "items": [
+            {
+              "marktype": "area",
+              "items": [
+                {
+                  "x": 100,
+                  "y": 50,
+                  "y2": 50
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "op": {
+      "size": [
+        100,
+        100
+      ]
+    },
+    "expected": [
+      {
+        "x": 100,
+        "y": 50,
+        "opacity": 1,
+        "align": "right",
+        "baseline": "middle"
+      }
+    ]
+  },
+  {
+    "name": "boundary top",
+    "rows": [
+      {
+        "text": "L",
+        "fontSize": 10,
+        "datum": {
+          "x": 70,
+          "y": 90,
+          "mark": {
+            "marktype": "group"
+          },
+          "bounds": {
+            "x1": 10,
+            "y1": 20,
+            "x2": 90,
+            "y2": 80
+          },
+          "items": [
+            {
+              "marktype": "area",
+              "items": [
+                {
+                  "x": 50,
+                  "y": 0,
+                  "y2": 0
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "op": {
+      "size": [
+        100,
+        100
+      ]
+    },
+    "expected": [
+      {
+        "x": 50,
+        "y": 0,
+        "opacity": 1,
+        "align": "center",
+        "baseline": "top"
+      }
+    ]
+  },
+  {
+    "name": "boundary bottom",
+    "rows": [
+      {
+        "text": "L",
+        "fontSize": 10,
+        "datum": {
+          "x": 70,
+          "y": 90,
+          "mark": {
+            "marktype": "group"
+          },
+          "bounds": {
+            "x1": 10,
+            "y1": 20,
+            "x2": 90,
+            "y2": 80
+          },
+          "items": [
+            {
+              "marktype": "area",
+              "items": [
+                {
+                  "x": 50,
+                  "y": 100,
+                  "y2": 100
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "op": {
+      "size": [
+        100,
+        100
+      ]
+    },
+    "expected": [
+      {
+        "x": 50,
+        "y": 100,
+        "opacity": 1,
+        "align": "center",
+        "baseline": "bottom"
+      }
+    ]
+  },
+  {
+    "name": "boundary beyond both",
+    "rows": [
+      {
+        "text": "L",
+        "fontSize": 10,
+        "datum": {
+          "x": 70,
+          "y": 90,
+          "mark": {
+            "marktype": "group"
+          },
+          "bounds": {
+            "x1": 10,
+            "y1": 20,
+            "x2": 90,
+            "y2": 80
+          },
+          "items": [
+            {
+              "marktype": "area",
+              "items": [
+                {
+                  "x": -50,
+                  "y": -50,
+                  "y2": -50
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "op": {
+      "size": [
+        100,
+        100
+      ]
+    },
+    "expected": [
+      {
+        "x": -50,
+        "y": -50,
+        "opacity": 1,
+        "align": "left",
+        "baseline": "top"
+      }
+    ]
+  },
+  {
+    "name": "label wider than layout stays centered",
+    "rows": [
+      {
+        "text": "a long label",
+        "fontSize": 100,
+        "datum": {
+          "x": 70,
+          "y": 90,
+          "mark": {
+            "marktype": "group"
+          },
+          "bounds": {
+            "x1": 10,
+            "y1": 20,
+            "x2": 90,
+            "y2": 80
+          },
+          "items": [
+            {
+              "marktype": "area",
+              "items": [
+                {
+                  "x": 5,
+                  "y": 5
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "op": {
+      "size": [
+        10,
+        10
+      ]
+    },
+    "expected": [
+      {
+        "x": 5,
+        "y": 5,
+        "opacity": 1,
+        "align": "center",
+        "baseline": "middle"
+      }
+    ]
+  },
+  {
+    "name": "zero layout has no bitmap error",
+    "rows": [
+      {
+        "text": "L",
+        "fontSize": 10,
+        "datum": {
+          "x": 70,
+          "y": 90,
+          "mark": {
+            "marktype": "group"
+          },
+          "bounds": {
+            "x1": 10,
+            "y1": 20,
+            "x2": 90,
+            "y2": 80
+          },
+          "items": [
+            {
+              "marktype": "area",
+              "items": [
+                {
+                  "x": 10,
+                  "y": 10,
+                  "y2": 20
+                },
+                {
+                  "x": 40,
+                  "y": 20,
+                  "y2": 60
+                },
+                {
+                  "x": 70,
+                  "y": 5,
+                  "y2": 25
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "op": {
+      "size": [
+        0,
+        0
+      ]
+    },
+    "expected": [
+      {
+        "x": 40,
+        "y": 40,
+        "opacity": 1,
+        "align": "right",
+        "baseline": "bottom"
+      }
+    ]
+  },
+  {
+    "name": "overlap and masks ignored",
+    "rows": [
+      {
+        "text": "L",
+        "fontSize": 10,
+        "datum": {
+          "x": 70,
+          "y": 90,
+          "mark": {
+            "marktype": "group"
+          },
+          "bounds": {
+            "x1": 10,
+            "y1": 20,
+            "x2": 90,
+            "y2": 80
+          },
+          "items": [
+            {
+              "marktype": "area",
+              "items": [
+                {
+                  "x": 10,
+                  "y": 10,
+                  "y2": 20
+                },
+                {
+                  "x": 40,
+                  "y": 20,
+                  "y2": 60
+                },
+                {
+                  "x": 70,
+                  "y": 5,
+                  "y2": 25
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "text": "L",
+        "fontSize": 10,
+        "datum": {
+          "x": 70,
+          "y": 90,
+          "mark": {
+            "marktype": "group"
+          },
+          "bounds": {
+            "x1": 10,
+            "y1": 20,
+            "x2": 90,
+            "y2": 80
+          },
+          "items": [
+            {
+              "marktype": "area",
+              "items": [
+                {
+                  "x": 10,
+                  "y": 10,
+                  "y2": 20
+                },
+                {
+                  "x": 40,
+                  "y": 20,
+                  "y2": 60
+                },
+                {
+                  "x": 70,
+                  "y": 5,
+                  "y2": 25
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "op": {
+      "size": [
+        100,
+        100
+      ],
+      "avoidBaseMark": true,
+      "avoidMarks": [
+        "absent"
+      ],
+      "sort": {
+        "field": "text",
+        "order": "descending"
+      },
+      "anchor": [
+        "sideways"
+      ],
+      "offset": 999,
+      "padding": 0
+    },
+    "expected": [
+      {
+        "x": 40,
+        "y": 40,
+        "opacity": 1,
+        "align": "center",
+        "baseline": "middle"
+      },
+      {
+        "x": 40,
+        "y": 40,
+        "opacity": 1,
+        "align": "center",
+        "baseline": "middle"
+      }
+    ]
+  },
+  {
+    "name": "rotation ignored for alignment",
+    "rows": [
+      {
+        "text": "L",
+        "fontSize": 10,
+        "datum": {
+          "x": 70,
+          "y": 90,
+          "mark": {
+            "marktype": "group"
+          },
+          "bounds": {
+            "x1": 10,
+            "y1": 20,
+            "x2": 90,
+            "y2": 80
+          },
+          "items": [
+            {
+              "marktype": "area",
+              "items": [
+                {
+                  "x": 0,
+                  "y": 50
+                }
+              ]
+            }
+          ]
+        },
+        "angle": 90
+      }
+    ],
+    "op": {
+      "size": [
+        100,
+        100
+      ]
+    },
+    "expected": [
+      {
+        "x": 0,
+        "y": 50,
+        "opacity": 1,
+        "align": "left",
+        "baseline": "middle"
+      }
+    ]
+  },
+  {
+    "name": "mark index selects second area",
+    "rows": [
+      {
+        "text": "L",
+        "fontSize": 10,
+        "datum": {
+          "x": 70,
+          "y": 90,
+          "mark": {
+            "marktype": "group"
+          },
+          "bounds": {
+            "x1": 10,
+            "y1": 20,
+            "x2": 90,
+            "y2": 80
+          },
+          "items": [
+            {
+              "marktype": "line",
+              "items": [
+                {
+                  "x": 5,
+                  "y": 5
+                }
+              ]
+            },
+            {
+              "marktype": "area",
+              "items": [
+                {
+                  "x": 80,
+                  "y": 20,
+                  "y2": 60
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "op": {
+      "size": [
+        100,
+        100
+      ],
+      "markIndex": 1
+    },
+    "expected": [
+      {
+        "x": 80,
+        "y": 40,
+        "opacity": 1,
+        "align": "center",
+        "baseline": "middle"
+      }
+    ]
+  },
+  {
+    "name": "nonarea method naive",
+    "rows": [
+      {
+        "text": "L",
+        "fontSize": 10,
+        "x": 40,
+        "y": 40
+      }
+    ],
+    "op": {
+      "size": [
+        100,
+        100
+      ],
+      "method": "naive",
+      "avoidBaseMark": false,
+      "anchor": [
+        "right"
+      ],
+      "offset": 2
+    },
+    "expected": [
+      {
+        "x": 42,
+        "y": 40,
+        "opacity": 1,
+        "align": "left",
+        "baseline": "middle"
+      }
+    ]
+  },
+  {
+    "name": "area method naive",
+    "rows": [
+      {
+        "text": "L",
+        "fontSize": 10,
+        "datum": {
+          "x": 70,
+          "y": 90,
+          "mark": {
+            "marktype": "group"
+          },
+          "bounds": {
+            "x1": 10,
+            "y1": 20,
+            "x2": 90,
+            "y2": 80
+          },
+          "items": [
+            {
+              "marktype": "area",
+              "items": [
+                {
+                  "x": 10,
+                  "y": 10,
+                  "y2": 20
+                },
+                {
+                  "x": 40,
+                  "y": 20,
+                  "y2": 60
+                },
+                {
+                  "x": 70,
+                  "y": 5,
+                  "y2": 25
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "op": {
+      "size": [
+        100,
+        100
+      ],
+      "method": "naive"
+    },
+    "expected": [
+      {
+        "x": 40,
+        "y": 40,
+        "opacity": 1,
+        "align": "center",
+        "baseline": "middle"
+      }
+    ]
+  },
+  {
+    "name": "nonarea method reduced-search",
+    "rows": [
+      {
+        "text": "L",
+        "fontSize": 10,
+        "x": 40,
+        "y": 40
+      }
+    ],
+    "op": {
+      "size": [
+        100,
+        100
+      ],
+      "method": "reduced-search",
+      "avoidBaseMark": false,
+      "anchor": [
+        "right"
+      ],
+      "offset": 2
+    },
+    "expected": [
+      {
+        "x": 42,
+        "y": 40,
+        "opacity": 1,
+        "align": "left",
+        "baseline": "middle"
+      }
+    ]
+  },
+  {
+    "name": "nonarea method floodfill",
+    "rows": [
+      {
+        "text": "L",
+        "fontSize": 10,
+        "x": 40,
+        "y": 40
+      }
+    ],
+    "op": {
+      "size": [
+        100,
+        100
+      ],
+      "method": "floodfill",
+      "avoidBaseMark": false,
+      "anchor": [
+        "right"
+      ],
+      "offset": 2
+    },
+    "expected": [
+      {
+        "x": 42,
+        "y": 40,
+        "opacity": 1,
+        "align": "left",
+        "baseline": "middle"
+      }
+    ]
+  },
+  {
+    "name": "nonarea method unknown",
+    "rows": [
+      {
+        "text": "L",
+        "fontSize": 10,
+        "x": 40,
+        "y": 40
+      }
+    ],
+    "op": {
+      "size": [
+        100,
+        100
+      ],
+      "method": "unknown",
+      "avoidBaseMark": false,
+      "anchor": [
+        "right"
+      ],
+      "offset": 2
+    },
+    "expected": [
+      {
+        "x": 42,
+        "y": 40,
+        "opacity": 1,
+        "align": "left",
+        "baseline": "middle"
+      }
+    ]
+  },
+  {
+    "name": "nonarea method ",
+    "rows": [
+      {
+        "text": "L",
+        "fontSize": 10,
+        "x": 40,
+        "y": 40
+      }
+    ],
+    "op": {
+      "size": [
+        100,
+        100
+      ],
+      "method": "",
+      "avoidBaseMark": false,
+      "anchor": [
+        "right"
+      ],
+      "offset": 2
+    },
+    "expected": [
+      {
+        "x": 42,
+        "y": 40,
+        "opacity": 1,
+        "align": "left",
+        "baseline": "middle"
+      }
+    ]
+  },
+  {
+    "name": "area method ",
+    "rows": [
+      {
+        "text": "L",
+        "fontSize": 10,
+        "datum": {
+          "x": 70,
+          "y": 90,
+          "mark": {
+            "marktype": "group"
+          },
+          "bounds": {
+            "x1": 10,
+            "y1": 20,
+            "x2": 90,
+            "y2": 80
+          },
+          "items": [
+            {
+              "marktype": "area",
+              "items": [
+                {
+                  "x": 10,
+                  "y": 10,
+                  "y2": 20
+                },
+                {
+                  "x": 40,
+                  "y": 20,
+                  "y2": 60
+                },
+                {
+                  "x": 70,
+                  "y": 5,
+                  "y2": 25
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "op": {
+      "size": [
+        100,
+        100
+      ],
+      "method": ""
+    },
+    "expected": [
+      {
+        "x": 40,
+        "y": 40,
+        "opacity": 1,
+        "align": "center",
+        "baseline": "middle"
+      }
+    ]
+  },
+  {
+    "name": "nonarea method null",
+    "rows": [
+      {
+        "text": "L",
+        "fontSize": 10,
+        "x": 40,
+        "y": 40
+      }
+    ],
+    "op": {
+      "size": [
+        100,
+        100
+      ],
+      "method": null,
+      "avoidBaseMark": false,
+      "anchor": [
+        "right"
+      ],
+      "offset": 2
+    },
+    "expected": [
+      {
+        "x": 42,
+        "y": 40,
+        "opacity": 1,
+        "align": "left",
+        "baseline": "middle"
+      }
+    ]
+  },
+  {
+    "name": "area method null",
+    "rows": [
+      {
+        "text": "L",
+        "fontSize": 10,
+        "datum": {
+          "x": 70,
+          "y": 90,
+          "mark": {
+            "marktype": "group"
+          },
+          "bounds": {
+            "x1": 10,
+            "y1": 20,
+            "x2": 90,
+            "y2": 80
+          },
+          "items": [
+            {
+              "marktype": "area",
+              "items": [
+                {
+                  "x": 10,
+                  "y": 10,
+                  "y2": 20
+                },
+                {
+                  "x": 40,
+                  "y": 20,
+                  "y2": 60
+                },
+                {
+                  "x": 70,
+                  "y": 5,
+                  "y2": 25
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "op": {
+      "size": [
+        100,
+        100
+      ],
+      "method": null
+    },
+    "expected": [
+      {
+        "x": 40,
+        "y": 40,
+        "opacity": 1,
+        "align": "center",
+        "baseline": "middle"
+      }
+    ]
+  },
+  {
+    "name": "empty data ignores method",
+    "rows": [],
+    "op": {
+      "size": [
+        100,
+        100
+      ],
+      "method": "unknown"
+    },
+    "expected": []
+  }
+]

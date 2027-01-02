@@ -1,0 +1,1026 @@
+use crate::{
+    Budget, expression,
+    expression::RuntimeValue as R,
+    scale::Scale,
+    value::{Value, number, text, truthy},
+};
+use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
+#[path = "context_selection.rs"]
+mod selection;
+
+#[derive(Clone, Debug)]
+pub enum Resource {
+    Text(String),
+    Failed(String),
+}
+
+#[derive(Clone, Debug)]
+pub struct RenderContext {
+    pub projections: BTreeMap<String, crate::data::geo::Projection>,
+    pub hierarchies: BTreeMap<String, crate::data::hierarchy::Hierarchy>,
+    pub active_dataset: String,
+    pub(crate) extents: Rc<RefCell<crate::diagnostics::Extents>>,
+    pub(crate) identifiers: Rc<RefCell<crate::data::identifier::State>>,
+    pub(crate) field_accessors: Rc<RefCell<BTreeMap<String, crate::data::fields::Scope>>>,
+    pub(crate) bin_states: Rc<RefCell<BTreeMap<String, crate::data::bin::State>>>,
+    pub(crate) formula_states: Rc<RefCell<BTreeMap<String, crate::data::formula::State>>>,
+    pub(crate) aggregate_states: Rc<RefCell<BTreeMap<String, crate::data::aggregate::State>>>,
+    pub(crate) force_states: Rc<RefCell<BTreeMap<String, crate::data::force::ForceState>>>,
+    pub(crate) viewport: Option<crate::render::Viewport>,
+    pub(crate) svg_prefix: String,
+    pub width: f64,
+    pub height: f64,
+    pub style: String,
+    pub signals: BTreeMap<String, R>,
+    pub datasets: BTreeMap<String, Vec<R>>,
+    pub(crate) declared_marks: BTreeSet<String>,
+    pub(crate) mutations: Rc<RefCell<Vec<crate::mutations::Pending>>>,
+    pub(crate) triggers: Rc<RefCell<BTreeMap<String, crate::mutations::Trigger>>>,
+    pub(crate) signal_nodes: Rc<RefCell<BTreeMap<String, crate::prepare::SignalNode>>>,
+    pub(crate) scale_nodes: Rc<RefCell<BTreeMap<String, crate::prepare::ScaleNode>>>,
+    pub(crate) dataflow: Rc<RefCell<BTreeMap<String, crate::prepare::DataNode>>>,
+    pub(crate) revisions: BTreeMap<String, u64>,
+    pub(crate) sources: Rc<RefCell<BTreeMap<String, Vec<R>>>>,
+    pub scene: Rc<RefCell<BTreeMap<String, R>>>,
+    pub(crate) mark_membership: Rc<RefCell<BTreeMap<String, crate::render::MarkMembership>>>,
+    pub scales: BTreeMap<String, Scale>,
+    pub locale: Value,
+    pub random: Rc<Cell<f64>>,
+    pub(crate) expressions: Rc<RefCell<BTreeMap<String, Rc<expression::Expression>>>>,
+    pub(crate) selection_units: RefCell<BTreeSet<String>>,
+    pub(crate) guide_config: Rc<Value>,
+    pub(crate) environment: Rc<Value>,
+    pub emit_interaction_metadata: bool,
+    pub resources: Rc<BTreeMap<String, Resource>>,
+    pub scope: String,
+    pub state: Option<Rc<RefCell<crate::events::State>>>,
+    pub event: R,
+    pub(crate) graph: Rc<RefCell<expression::transport::GraphTracker>>,
+}
+
+pub(crate) fn retain_scoped<T>(
+    values: &mut BTreeMap<String, T>,
+    scopes: &BTreeSet<String>,
+    budget: &mut Budget,
+) -> Result<(), String> {
+    for key in values.keys() {
+        budget.charge(key.len() + 1)?;
+    }
+    values.retain(|key, _| {
+        key.match_indices(':')
+            .any(|(offset, _)| scopes.contains(&key[..offset]))
+    });
+    Ok(())
+}
+
+impl Default for RenderContext {
+    fn default() -> Self {
+        Self {
+            projections: BTreeMap::new(),
+            hierarchies: BTreeMap::new(),
+            active_dataset: String::new(),
+            extents: Rc::new(RefCell::new(crate::diagnostics::Extents::default())),
+            force_states: Rc::new(RefCell::new(BTreeMap::new())),
+            aggregate_states: Rc::new(RefCell::new(BTreeMap::new())),
+            identifiers: Rc::new(RefCell::new(crate::data::identifier::State::default())),
+            field_accessors: Rc::new(RefCell::new(BTreeMap::new())),
+            bin_states: Rc::new(RefCell::new(BTreeMap::new())),
+            formula_states: Rc::new(RefCell::new(BTreeMap::new())),
+            viewport: None,
+            svg_prefix: String::new(),
+            width: 500.,
+            height: 300.,
+            style: "native".into(),
+            signals: BTreeMap::new(),
+            datasets: BTreeMap::new(),
+            declared_marks: BTreeSet::new(),
+            mutations: Rc::new(RefCell::new(Vec::new())),
+            triggers: Rc::new(RefCell::new(BTreeMap::new())),
+            signal_nodes: Rc::new(RefCell::new(BTreeMap::new())),
+            scale_nodes: Rc::new(RefCell::new(BTreeMap::new())),
+            dataflow: Rc::new(RefCell::new(BTreeMap::new())),
+            revisions: BTreeMap::new(),
+            sources: Rc::new(RefCell::new(BTreeMap::new())),
+            scene: Rc::new(RefCell::new(BTreeMap::new())),
+            mark_membership: Rc::new(RefCell::new(BTreeMap::new())),
+            scales: BTreeMap::new(),
+            locale: Value::Null,
+            random: Rc::new(Cell::new(1.)),
+            expressions: Rc::new(RefCell::new(BTreeMap::new())),
+            selection_units: RefCell::new(BTreeSet::new()),
+            guide_config: Rc::new(Value::Null),
+            environment: Rc::new(Value::Null),
+            emit_interaction_metadata: false,
+            resources: Rc::new(BTreeMap::new()),
+            scope: "$".into(),
+            state: None,
+            event: R::Null,
+            graph: Rc::new(RefCell::new(expression::transport::GraphTracker::default())),
+        }
+    }
+}
+impl RenderContext {
+    pub(crate) fn set_environment(
+        &mut self,
+        value: &Value,
+        budget: &mut Budget,
+    ) -> Result<(), String> {
+        crate::value::work(value, budget, 0)?;
+        if self.environment.as_ref() != value {
+            self.environment = Rc::new(value.clone());
+        }
+        Ok(())
+    }
+    pub(crate) fn signal_versions<'a>(
+        &self,
+        names: impl Iterator<Item = &'a String>,
+    ) -> BTreeMap<String, u64> {
+        let Some(state) = &self.state else {
+            return BTreeMap::new();
+        };
+        let state = state.borrow();
+        names
+            .map(|name| {
+                let mut scope = self.scope.as_str();
+                let version = loop {
+                    if state
+                        .signals
+                        .get(scope)
+                        .is_some_and(|signals| signals.contains_key(name))
+                    {
+                        break state
+                            .signal_versions
+                            .get(scope)
+                            .and_then(|versions| versions.get(name))
+                            .copied()
+                            .unwrap_or(0);
+                    }
+                    let Some((parent, _)) = scope.rsplit_once('/') else {
+                        break 0;
+                    };
+                    scope = parent;
+                };
+                (name.clone(), version)
+            })
+            .collect()
+    }
+
+    pub(crate) fn prune_scopes(&mut self, budget: &mut Budget) -> Result<(), String> {
+        let mut scopes = BTreeSet::from([self.scope.clone()]);
+        for (id, item) in self.scene.borrow().iter() {
+            budget.charge(1)?;
+            if item.field("mark.marktype").text() == "group" {
+                scopes.insert(id.clone());
+            }
+        }
+        retain_scoped(&mut self.sources.borrow_mut(), &scopes, budget)?;
+        self.extents.borrow_mut().retain_scopes(&scopes, budget)?;
+        retain_scoped(&mut self.dataflow.borrow_mut(), &scopes, budget)?;
+        retain_scoped(&mut self.signal_nodes.borrow_mut(), &scopes, budget)?;
+        retain_scoped(&mut self.scale_nodes.borrow_mut(), &scopes, budget)?;
+        retain_scoped(&mut self.triggers.borrow_mut(), &scopes, budget)?;
+        retain_scoped(&mut self.force_states.borrow_mut(), &scopes, budget)?;
+        retain_scoped(&mut self.aggregate_states.borrow_mut(), &scopes, budget)?;
+        budget.charge(self.field_accessors.borrow().len())?;
+        self.field_accessors
+            .borrow_mut()
+            .retain(|scope, _| scopes.contains(scope));
+        retain_scoped(&mut self.bin_states.borrow_mut(), &scopes, budget)?;
+        retain_scoped(&mut self.formula_states.borrow_mut(), &scopes, budget)?;
+        retain_scoped(&mut self.identifiers.borrow_mut().inputs, &scopes, budget)?;
+        budget.charge(self.mutations.borrow().len())?;
+        self.mutations
+            .borrow_mut()
+            .retain(|pending| scopes.contains(&pending.scope));
+        if let Some(state) = &self.state {
+            state.borrow_mut().retain_scopes(&scopes, budget)?;
+        }
+        Ok(())
+    }
+    pub fn data(&self, name: &str) -> Option<&[R]> {
+        self.datasets.get(name).map(Vec::as_slice)
+    }
+    pub fn scale(&self, name: &str, value: &Value, budget: &mut Budget) -> Result<Value, String> {
+        self.scales
+            .get(name)
+            .ok_or_else(|| format!("Unknown Vega scale: {name}"))?
+            .map(value, budget)
+    }
+    pub(crate) fn cached_expression(
+        &self,
+        source: &str,
+        budget: &mut Budget,
+    ) -> Result<Rc<expression::Expression>, String> {
+        let cached = self.expressions.borrow().get(source).cloned();
+        let expression = if let Some(expression) = cached {
+            expression
+        } else {
+            budget.items(self.expressions.borrow().len() + 1)?;
+            let expression = Rc::new(expression::Expression::parse(source, budget)?);
+            self.expressions
+                .borrow_mut()
+                .insert(source.into(), expression.clone());
+            expression
+        };
+        Ok(expression)
+    }
+    pub(crate) fn compiled(
+        &self,
+        source: &str,
+        budget: &mut Budget,
+    ) -> Result<Rc<expression::Expression>, String> {
+        let expression = self.cached_expression(source, budget)?;
+        for name in &expression.selection_unit_dependencies {
+            budget.charge(name.len() + 1)?;
+            budget.items(self.selection_units.borrow().len() + 1)?;
+            self.selection_units.borrow_mut().insert(name.clone());
+        }
+        Ok(expression)
+    }
+    pub fn evaluate(&self, source: &str, datum: &R, budget: &mut Budget) -> Result<R, String> {
+        let expression = self.compiled(source, budget)?;
+        let mut variables = BTreeMap::new();
+        for name in expression.dependencies() {
+            let value = match name.as_str() {
+                "datum" => datum.clone(),
+                "width" => R::Number(self.width),
+                "height" => R::Number(self.height),
+                "event" => self.event.clone(),
+                _ => {
+                    let Some(value) = self.signals.get(name) else {
+                        continue;
+                    };
+                    value.clone()
+                }
+            };
+            variables.insert(name.clone(), value);
+        }
+        expression.evaluate_runtime(&variables, budget, &|name, args, budget| {
+            self.call_runtime(name, args, budget)
+        })
+    }
+    pub fn call_runtime(
+        &self,
+        name: &str,
+        args: &[R],
+        budget: &mut Budget,
+    ) -> Result<Option<R>, String> {
+        budget.charge(1)?;
+        if let Some(value) = crate::data::hierarchy::expression_call(name, args, self, budget)? {
+            return Ok(Some(value));
+        }
+        if let Some(value) = crate::data::geo::expression_call(name, args, self, budget)? {
+            return Ok(Some(value));
+        }
+        let item = self.event.get("item").unwrap_or(R::Undefined);
+        let first = args.first().unwrap_or(&R::Undefined);
+        let second = args.get(1).unwrap_or(&R::Undefined);
+        match name {
+            "vlSelectionTest" | "vlSelectionIdTest" => {
+                let dataset = first.text();
+                let rows = self.data(&dataset).unwrap_or(&[]);
+                return selection::test(
+                    rows,
+                    second,
+                    args.get(2) == Some(&R::string("intersect")),
+                    self.selection_units.borrow().contains(&dataset),
+                    name == "vlSelectionIdTest",
+                    budget,
+                )
+                .map(Some);
+            }
+            "vlSelectionTuples" => return selection::tuples(first, second, budget).map(Some),
+            "vlSelectionResolve" => {
+                let rows = self.data(&first.text()).unwrap_or(&[]);
+                let op = if second.truthy() {
+                    second.text()
+                } else {
+                    "union".into()
+                };
+                return selection::resolve(
+                    rows,
+                    &op,
+                    args.get(2).is_some_and(R::truthy),
+                    args.get(3).is_some_and(R::truthy),
+                    budget,
+                )
+                .map(Some);
+            }
+            "now" => return Ok(Some(self.event.get("now").unwrap_or(R::Number(0.)))),
+            "windowSize" | "containerSize" => {
+                budget.items(2)?;
+                budget.charge(2)?;
+                let size = self.environment.get(if name == "windowSize" {
+                    "window"
+                } else {
+                    "container"
+                });
+                let mut values = Vec::with_capacity(2);
+                for key in ["width", "height"] {
+                    values.push(match size.and_then(|s| s.get(key)) {
+                        Some(value) => R::from_value(value, budget, 0)?,
+                        None => R::Undefined,
+                    });
+                }
+                return Ok(Some(R::array(values)));
+            }
+            "screen" => {
+                let Some(screen) = self.environment.get("screen").filter(|s| truthy(s)) else {
+                    return Ok(Some(R::object([])));
+                };
+                budget.items(9)?;
+                budget.charge(9)?;
+                let mut fields = Vec::with_capacity(9);
+                for key in [
+                    "width",
+                    "height",
+                    "availWidth",
+                    "availHeight",
+                    "availLeft",
+                    "availTop",
+                    "colorDepth",
+                    "pixelDepth",
+                    "orientation",
+                ] {
+                    budget.charge(key.len())?;
+                    fields.push((
+                        key.into(),
+                        match screen.get(key) {
+                            Some(value) => R::from_value(value, budget, 0)?,
+                            None => R::Undefined,
+                        },
+                    ));
+                }
+                return Ok(Some(R::object(fields)));
+            }
+            "item" => return Ok(Some(item)),
+            "event" => return Ok(Some(self.event.clone())),
+            "group" => {
+                return Ok(Some(
+                    item.get("group")
+                        .or_else(|| self.signals.get("group").cloned())
+                        .unwrap_or_else(|| {
+                            R::object([
+                                ("width".into(), R::Number(self.width)),
+                                ("height".into(), R::Number(self.height)),
+                            ])
+                        }),
+                ));
+            }
+            "x" | "y" | "xy" => {
+                let scope = first
+                    .get("scope")
+                    .map(|v| v.text())
+                    .unwrap_or_else(|| self.scope.clone());
+                let positions = self.event.get("positions").and_then(|p| p.get(&scope));
+                let (x, y) = if let Some(R::Array(p)) = positions {
+                    (
+                        p.borrow().values.first().cloned().unwrap_or(R::Number(0.)),
+                        p.borrow().values.get(1).cloned().unwrap_or(R::Number(0.)),
+                    )
+                } else {
+                    (
+                        self.event.get("x").unwrap_or(R::Number(0.)),
+                        self.event.get("y").unwrap_or(R::Number(0.)),
+                    )
+                };
+                return Ok(Some(match name {
+                    "x" => x,
+                    "y" => y,
+                    _ => R::array(vec![x, y]),
+                }));
+            }
+            "data" => {
+                let name = first.text();
+                let Some(rows) = self.data(&name) else {
+                    return Ok(Some(if self.declared_marks.contains(&name) {
+                        R::Null
+                    } else {
+                        R::array(vec![])
+                    }));
+                };
+                budget.charge(rows.len())?;
+                return Ok(Some(R::array(rows.to_vec())));
+            }
+            "indata" => {
+                let rows = self
+                    .data(&first.text())
+                    .ok_or_else(|| format!("Unknown Vega dataset: {}", first.text()))?;
+                let value = args.get(2).unwrap_or(&R::Undefined);
+                let mut count = 0;
+                for row in rows {
+                    budget.charge(1)?;
+                    if row.field(&second.text()) == *value {
+                        count += 1;
+                    }
+                }
+                return Ok(Some(R::Number(count as f64)));
+            }
+            "setdata" | "modify" => {
+                let rows = self
+                    .data(&first.text())
+                    .ok_or_else(|| format!("Unknown Vega dataset: {}", first.text()))?;
+                let mark = rows.first().is_some_and(|row| {
+                    self.scene.borrow().get(&row.field("id").text()) == Some(row)
+                });
+                let args = if name == "setdata" {
+                    vec![second.clone(), R::Bool(true), R::Null, R::Null, R::Null]
+                } else {
+                    (0..5)
+                        .map(|i| args.get(i + 1).cloned().unwrap_or(R::Null))
+                        .collect()
+                };
+                budget.items(self.mutations.borrow().len() + 1)?;
+                self.mutations.borrow_mut().push(crate::mutations::Pending {
+                    scope: self.scope.clone(),
+                    name: first.text(),
+                    args,
+                    mark,
+                });
+                return Ok(Some(R::Number(1.)));
+            }
+            "random" => {
+                let next = (1103515245. * self.random.get() + 12345.) % 2147483647.;
+                self.random.set(next);
+                return Ok(Some(R::Number(next / 2147483647.)));
+            }
+            _ => (),
+        }
+        // These numerical/formatting interfaces consume scalar JSON values; tuple and
+        // typed expression values stay in the runtime above and in builtin evaluation.
+        if !matches!(
+            name,
+            "scale"
+                | "invert"
+                | "bandwidth"
+                | "domain"
+                | "range"
+                | "gradient"
+                | "bandspace"
+                | "format"
+                | "timeFormat"
+                | "utcFormat"
+                | "timeParse"
+                | "utcParse"
+        ) {
+            return Ok(None);
+        }
+        let args = args
+            .iter()
+            .cloned()
+            .map(|v| v.into_value(budget, 0))
+            .collect::<Result<Vec<_>, _>>()?;
+        self.call(name, &args, budget)?
+            .map(|v| match (name, v) {
+                ("timeParse" | "utcParse", Value::Number(n)) => {
+                    Ok(R::Date(Rc::new(std::cell::Cell::new(n))))
+                }
+                (_, v) => R::from_value(&v, budget, 0),
+            })
+            .transpose()
+    }
+    pub fn call(
+        &self,
+        name: &str,
+        args: &[Value],
+        budget: &mut Budget,
+    ) -> Result<Option<Value>, String> {
+        budget.charge(1)?;
+        if self.locale != Value::Null
+            && let Some(value) = expression::locale_call(name, args, &self.locale, budget)?
+        {
+            return Ok(Some(value));
+        }
+        let first = args.first().unwrap_or(&Value::Null);
+        let second = args.get(1).unwrap_or(&Value::Null);
+        if [
+            "scale",
+            "invert",
+            "bandwidth",
+            "domain",
+            "range",
+            "gradient",
+            "bandspace",
+        ]
+        .contains(&name)
+        {
+            if name == "bandspace" {
+                return Ok(Some(Value::Number(
+                    number(first) - number(second) + 2. * args.get(2).map(number).unwrap_or(0.),
+                )));
+            }
+            if let Some(projection) = self.projections.get(&text(first))
+                && matches!(name, "scale" | "invert")
+            {
+                let Value::Array(point) = second else {
+                    return Err("Projection coordinates must be a pair".into());
+                };
+                if point.len() != 2 {
+                    return Err("Projection coordinates must be a pair".into());
+                }
+                let value = if name == "scale" {
+                    projection.project(number(&point[0]), number(&point[1]))
+                } else {
+                    projection.invert(number(&point[0]), number(&point[1]), budget)?
+                };
+                return Ok(Some(
+                    value
+                        .map(|p| Value::Array(p.map(Value::Number).to_vec()))
+                        .unwrap_or(Value::Null),
+                ));
+            }
+            let scale = self
+                .scales
+                .get(&text(first))
+                .ok_or_else(|| format!("Unknown Vega scale: {}", text(first)))?;
+            return Ok(Some(match name {
+                "scale" => scale.map(second, budget)?,
+                "invert" => match second {
+                    Value::Array(values) => Value::Array(
+                        values
+                            .iter()
+                            .map(|v| scale.invert(number(v), budget).map(Value::Number))
+                            .collect::<Result<_, _>>()?,
+                    ),
+                    _ => Value::Number(scale.invert(number(second), budget)?),
+                },
+                "bandwidth" => Value::Number(scale.bandwidth()),
+                "domain" => Value::Array(scale.domain.clone()),
+                "gradient" => scale.gradient(
+                    second,
+                    args.get(2).unwrap_or(&Value::Null),
+                    args.get(3).map(number).unwrap_or(0.),
+                    budget,
+                )?,
+                _ => Value::Array(scale.range.clone()),
+            }));
+        }
+        Ok(None)
+    }
+    pub fn encode(&self, encoding: &Value, datum: &R, budget: &mut Budget) -> Result<R, String> {
+        budget.charge(1)?;
+        if let Value::Array(rules) = encoding {
+            for rule in rules {
+                if let Some(test) = rule.get("test")
+                    && !self.evaluate(&text(test), datum, budget)?.truthy()
+                {
+                    continue;
+                }
+                return self.encode(rule, datum, budget);
+            }
+            return Ok(R::Undefined);
+        }
+        if !matches!(encoding, Value::Object(_)) {
+            return R::from_value(encoding, budget, 0);
+        }
+        if let Some(name) = encoding.get("gradient") {
+            let name = if matches!(name, Value::Object(_)) {
+                if name.get("signal").is_some() {
+                    self.encode(name, datum, budget)?
+                } else {
+                    self.field_reference(name, datum, budget)?
+                }
+            } else {
+                R::from_value(name, budget, 0)?
+            };
+            let value = self
+                .call(
+                    "gradient",
+                    &[
+                        Value::String(name.text().encode_utf16().collect()),
+                        encoding.get("start").cloned().unwrap_or(Value::Null),
+                        encoding.get("stop").cloned().unwrap_or(Value::Null),
+                        encoding.get("count").cloned().unwrap_or(Value::Null),
+                    ],
+                    budget,
+                )?
+                .unwrap();
+            return R::from_value(&value, budget, 0);
+        }
+        let mut value = if let Some(signal) = encoding.get("signal") {
+            self.evaluate(&text(signal), datum, budget)?
+        } else if let Some(value) = encoding.get("value") {
+            R::from_value(value, budget, 0)?
+        } else if let Some(name) = encoding.get("field") {
+            self.field_reference(name, datum, budget)?
+        } else if let Some(group) = encoding.get("group") {
+            self.encode(group, datum, budget)?
+        } else {
+            R::Undefined
+        };
+        if let Some(name) = encoding.get("scale") {
+            let name = if name.get("signal").is_some() {
+                self.encode(name, datum, budget)?
+            } else if matches!(name, Value::Object(_)) {
+                self.field_reference(name, datum, budget)?
+            } else {
+                R::from_value(name, budget, 0)?
+            };
+            let scale = self
+                .scales
+                .get(&name.text())
+                .ok_or_else(|| format!("Unknown Vega scale: {}", name.text()))?;
+            value = if let Some(band) = encoding.get("band") {
+                let band = if band == &Value::Bool(true) {
+                    1.
+                } else {
+                    number(band)
+                };
+                if encoding.get("field").is_some() || encoding.get("value").is_some() {
+                    R::Number(
+                        number(&scale.map(&value.into_value(budget, 0)?, budget)?)
+                            + scale.bandwidth() * band,
+                    )
+                } else {
+                    R::Number(scale.bandwidth() * band)
+                }
+            } else {
+                R::from_value(
+                    &scale.map(&value.into_value(budget, 0)?, budget)?,
+                    budget,
+                    0,
+                )?
+            };
+        }
+        if let Some(exponent) = encoding.get("exponent") {
+            value = R::Number(
+                value
+                    .number()
+                    .powf(self.encode(exponent, datum, budget)?.number()),
+            );
+        }
+        if let Some(mult) = encoding.get("mult") {
+            value = R::Number(value.number() * self.encode(mult, datum, budget)?.number());
+        }
+        if let Some(offset) = encoding.get("offset") {
+            value = R::Number(value.number() + self.encode(offset, datum, budget)?.number());
+        }
+        if encoding.get("round").is_some_and(truthy) {
+            value = R::Number(value.number().round());
+        }
+        Ok(value)
+    }
+    pub fn field_reference(
+        &self,
+        reference: &Value,
+        datum: &R,
+        budget: &mut Budget,
+    ) -> Result<R, String> {
+        budget.charge(1)?;
+        if matches!(reference, Value::String(_)) {
+            return Ok(datum.field(&text(reference)));
+        }
+        if let Some(signal) = reference.get("signal") {
+            return Ok(datum.field(&self.evaluate(&text(signal), datum, budget)?.text()));
+        }
+        let parent = self.signals.get("parent").unwrap_or(&R::Undefined);
+        let (source, key) = if let Some(key) = reference.get("parent") {
+            (parent, key)
+        } else if let Some(key) = reference.get("datum") {
+            (datum, key)
+        } else if let Some(key) = reference.get("group") {
+            return Ok(match text(key).as_str() {
+                "width" => R::Number(self.width),
+                "height" => R::Number(self.height),
+                "datum" => parent.clone(),
+                other => self
+                    .signals
+                    .get("group")
+                    .map(|g| g.field(other))
+                    .unwrap_or(R::Undefined),
+            });
+        } else {
+            return Err("Invalid Vega field reference".into());
+        };
+        let key = if matches!(key, Value::Object(_)) {
+            self.field_reference(key, datum, budget)?.text()
+        } else {
+            text(key)
+        };
+        Ok(source.field(&key))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(source: &str) -> Value {
+        mcp_protocol_rust::json::parse(source.as_bytes(), Default::default()).unwrap()
+    }
+    #[test]
+    fn scale_gradients_match_recorded_encodings_and_expression_calls() {
+        let Value::Array(cases) = parse(include_str!("../test/scale-gradient-reference.json"))
+        else {
+            panic!()
+        };
+        fn compare(actual: &Value, expected: &Value) {
+            match (actual, expected) {
+                (Value::Number(a), Value::Number(b)) => {
+                    assert!((a - b).abs() < 1e-12, "{a} != {b}")
+                }
+                (Value::Array(a), Value::Array(b)) => {
+                    assert_eq!(a.len(), b.len());
+                    for (a, b) in a.iter().zip(b) {
+                        compare(a, b);
+                    }
+                }
+                (Value::Object(a), Value::Object(b)) => {
+                    assert_eq!(a.len(), b.len());
+                    for (key, b) in b {
+                        compare(&a.iter().find(|(k, _)| k == key).unwrap().1, b);
+                    }
+                }
+                _ => assert_eq!(actual, expected),
+            }
+        }
+        for case in cases {
+            if case.get("error").is_some() {
+                continue;
+            }
+            let mut budget = Budget::new(100_000, 10_000);
+            let mut scale = case.get("scale").unwrap().clone();
+            crate::value::set_field(&mut scale, "name", crate::value::string("c")).unwrap();
+            let ctx = crate::prepare::prepare(
+                &crate::value::object([("scales".into(), Value::Array(vec![scale]))]),
+                &Value::Null,
+                &BTreeMap::new(),
+                &mut budget,
+            )
+            .unwrap();
+            let encoding = case.get("encoding").unwrap();
+            let actual = ctx
+                .encode(encoding, &R::Undefined, &mut budget)
+                .unwrap()
+                .into_value(&mut budget, 0)
+                .unwrap();
+            compare(&actual, case.get("expected").unwrap());
+            let args = ["start", "stop", "count"].map(|key| {
+                mcp_protocol_rust::json::stringify(encoding.get(key).unwrap_or(&Value::Null))
+            });
+            let expr = format!("gradient('c',{},{},{})", args[0], args[1], args[2]);
+            let actual = ctx
+                .evaluate(&expr, &R::Undefined, &mut budget)
+                .unwrap()
+                .into_value(&mut budget, 0)
+                .unwrap();
+            compare(&actual, case.get("expected").unwrap());
+        }
+    }
+    #[test]
+    fn gradients_resolve_dynamic_names_and_bound_sampling() {
+        let mut ctx = RenderContext::default();
+        ctx.scales.insert(
+            "a".into(),
+            Scale::new(&parse(r#"{"domain":[0,1],"range":["red","blue"]}"#)).unwrap(),
+        );
+        ctx.scales.insert(
+            "b".into(),
+            Scale::new(&parse(r#"{"domain":[0,1],"range":["white","black"]}"#)).unwrap(),
+        );
+        let encoding =
+            parse(r#"{"gradient":{"signal":"chosen"},"start":[0,1],"stop":[1,0],"count":2}"#);
+        for (name, color) in [("a", "rgb(255, 0, 0)"), ("b", "rgb(255, 255, 255)")] {
+            ctx.signals.insert("chosen".into(), R::string(name));
+            let gradient = ctx
+                .encode(&encoding, &R::Undefined, &mut Budget::new(10000, 1000))
+                .unwrap();
+            assert_eq!(gradient.field("stops[0].color").text(), color);
+            assert_eq!(gradient.field("y1"), R::Number(1.));
+        }
+        let encoding = parse(r#"{"gradient":"a","start":[0,0],"stop":[1,0],"count":100000}"#);
+        assert!(
+            ctx.encode(&encoding, &R::Undefined, &mut Budget::new(100, 100))
+                .is_err()
+        );
+        assert!(
+            ctx.evaluate(
+                "gradient('missing')",
+                &R::Undefined,
+                &mut Budget::new(10000, 1000)
+            )
+            .unwrap_err()
+            .contains("Unknown Vega scale")
+        );
+        ctx.scales.insert(
+            "bad".into(),
+            Scale::new(&parse(
+                r#"{"type":"ordinal","domain":["a","b"],"range":["red","blue"]}"#,
+            ))
+            .unwrap(),
+        );
+        assert!(
+            ctx.evaluate(
+                "gradient('bad')",
+                &R::Undefined,
+                &mut Budget::new(10000, 1000)
+            )
+            .is_err()
+        );
+    }
+    #[test]
+    fn data_hook_retains_tuple_identity() {
+        let mut context = RenderContext::default();
+        let mut budget = Budget::new(10000, 1000);
+        let datum = parse(r#"{"x":1}"#);
+        let datum = R::from_value(&datum, &mut budget, 0).unwrap();
+        context.datasets.insert("table".into(), vec![datum.clone()]);
+        assert!(
+            context
+                .evaluate("datum === data('table')[0]", &datum, &mut budget)
+                .unwrap()
+                .truthy()
+        );
+    }
+    #[test]
+    fn encodings_resolve_rules_fields_signals_scales_and_offsets() {
+        let mut ctx = RenderContext::default();
+        ctx.scales.insert(
+            "x".into(),
+            Scale::new(&parse(
+                r#"{"type":"band","domain":["A","B"],"range":[0,100]}"#,
+            ))
+            .unwrap(),
+        );
+        let datum = R::from_value(
+            &parse(r#"{"label":"B","n":3}"#),
+            &mut Budget::new(10000, 1000),
+            0,
+        )
+        .unwrap();
+        let mut budget = Budget::new(10000, 1000);
+        assert_eq!(
+            ctx.encode(
+                &parse(r#"{"scale":"x","field":"label","band":0.5,"offset":2}"#),
+                &datum,
+                &mut budget
+            )
+            .unwrap(),
+            R::Number(77.)
+        );
+        assert_eq!(
+            ctx.encode(
+                &parse(r#"[{"test":"datum.n>2","value":"yes"},{"value":"no"}]"#),
+                &datum,
+                &mut budget
+            )
+            .unwrap(),
+            R::string("yes")
+        );
+        assert_eq!(
+            ctx.encode(&parse(r#"{"signal":"datum.n*2"}"#), &datum, &mut budget)
+                .unwrap(),
+            R::Number(6.)
+        );
+    }
+    #[test]
+    fn field_references_retain_datum_parent_and_group_meanings() {
+        let mut ctx = RenderContext {
+            width: 120.,
+            ..Default::default()
+        };
+        ctx.signals.insert(
+            "parent".into(),
+            R::from_value(
+                &parse(r#"{"key":"metric","scale":"x"}"#),
+                &mut Budget::new(10000, 1000),
+                0,
+            )
+            .unwrap(),
+        );
+        ctx.scales.insert(
+            "x".into(),
+            Scale::new(&parse(r#"{"domain":[0,10],"range":[0,100]}"#)).unwrap(),
+        );
+        let datum = R::from_value(
+            &parse(r#"{"metric":3,"key":"metric"}"#),
+            &mut Budget::new(10000, 1000),
+            0,
+        )
+        .unwrap();
+        let mut budget = Budget::new(10000, 1000);
+        assert_eq!(
+            ctx.encode(
+                &parse(r#"{"field":{"group":"width"}}"#),
+                &datum,
+                &mut budget
+            )
+            .unwrap(),
+            R::Number(120.)
+        );
+        assert_eq!(
+            ctx.encode(
+                &parse(r#"{"field":{"datum":{"parent":"key"}}}"#),
+                &datum,
+                &mut budget
+            )
+            .unwrap(),
+            R::Number(3.)
+        );
+        assert_eq!(
+            ctx.encode(
+                &parse(r#"{"field":"metric","scale":{"parent":"scale"},"exponent":2}"#),
+                &datum,
+                &mut budget
+            )
+            .unwrap(),
+            R::Number(900.)
+        );
+    }
+}
+
+#[cfg(test)]
+mod environment_tests {
+    use super::*;
+
+    #[test]
+    fn environment_functions_match_headless_vega_defaults() {
+        let mut budget = Budget::new(100000, 1000);
+        let context = RenderContext::default();
+        for source in ["containerSize()", "windowSize()"] {
+            let value = context
+                .evaluate(source, &R::Undefined, &mut budget)
+                .unwrap();
+            let values = value.as_array().unwrap();
+            assert_eq!(&*values, &[R::Undefined, R::Undefined], "{source}");
+        }
+        let screen = context
+            .evaluate("screen()", &R::Undefined, &mut budget)
+            .unwrap();
+        assert_eq!(
+            screen.into_value(&mut budget, 0).unwrap(),
+            Value::Object(vec![])
+        );
+    }
+
+    #[test]
+    fn browser_environment_copies_host_measurements_without_chart_size_or_aliases() {
+        let options = mcp_protocol_rust::json::parse(br#"{"environment":{"window":{"width":640,"height":480},"container":{"width":305,"height":185},"screen":{"width":1024,"height":768,"availWidth":1024,"availHeight":768,"availLeft":0,"availTop":0,"colorDepth":24,"pixelDepth":24,"orientation":{"type":"landscape-primary","angle":0}}}}"#, Default::default()).unwrap();
+        let spec =
+            mcp_protocol_rust::json::parse(br#"{"width":37,"height":19}"#, Default::default())
+                .unwrap();
+        let mut budget = Budget::new(100000, 1000);
+        let context =
+            crate::prepare::prepare(&spec, &options, &BTreeMap::new(), &mut budget).unwrap();
+        for (source, expected) in [
+            ("windowSize()[0]", 640.),
+            ("windowSize()[1]", 480.),
+            ("containerSize()[0]", 305.),
+            ("containerSize()[1]", 185.),
+            ("screen().width", 1024.),
+            ("screen().orientation.angle", 0.),
+        ] {
+            assert_eq!(
+                context
+                    .evaluate(source, &R::Undefined, &mut budget)
+                    .unwrap(),
+                R::Number(expected)
+            );
+        }
+        for source in [
+            "windowSize()===windowSize()",
+            "containerSize()===containerSize()",
+            "screen()===screen()",
+            "screen().orientation===screen().orientation",
+        ] {
+            assert_eq!(
+                context
+                    .evaluate(source, &R::Undefined, &mut budget)
+                    .unwrap(),
+                R::Bool(false)
+            );
+        }
+        let mut screen = context
+            .evaluate("screen()", &R::Undefined, &mut budget)
+            .unwrap();
+        screen
+            .set_field("width", R::Number(-1.), &mut budget)
+            .unwrap();
+        screen
+            .field("orientation")
+            .set_field("angle", R::Number(-1.), &mut budget)
+            .unwrap();
+        assert_eq!(
+            context
+                .evaluate("screen().width", &R::Undefined, &mut budget)
+                .unwrap(),
+            R::Number(1024.)
+        );
+        assert_eq!(
+            context
+                .evaluate("screen().orientation.angle", &R::Undefined, &mut budget)
+                .unwrap(),
+            R::Number(0.)
+        );
+        assert!(
+            context
+                .evaluate("screen()", &R::Undefined, &mut Budget::new(1, 100))
+                .unwrap_err()
+                .contains("limit")
+        );
+    }
+}

@@ -1,0 +1,908 @@
+[
+  {
+    "name": "translated sibling",
+    "spec": {
+      "width": 200,
+      "height": 200,
+      "data": [
+        {
+          "name": "empty",
+          "values": []
+        }
+      ],
+      "marks": [
+        {
+          "name": "areas",
+          "type": "group",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 5
+              },
+              "y": {
+                "value": 7
+              }
+            }
+          },
+          "marks": [
+            {
+              "type": "area",
+              "from": {
+                "data": "empty"
+              },
+              "encode": {
+                "update": {
+                  "x": {
+                    "field": "x"
+                  },
+                  "y": {
+                    "field": "y"
+                  },
+                  "y2": {
+                    "field": "y2"
+                  }
+                }
+              }
+            },
+            {
+              "type": "rect",
+              "encode": {
+                "update": {
+                  "x": {
+                    "value": 20
+                  },
+                  "y": {
+                    "value": 40
+                  },
+                  "width": {
+                    "value": 30
+                  },
+                  "height": {
+                    "value": 20
+                  },
+                  "fill": {
+                    "value": "lightblue"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "labels",
+          "type": "text",
+          "from": {
+            "data": "areas"
+          },
+          "encode": {
+            "update": {
+              "text": {
+                "value": "Empty area"
+              },
+              "fontSize": {
+                "value": 10
+              }
+            }
+          },
+          "transform": [
+            {
+              "type": "label",
+              "method": "naive",
+              "size": [
+                100,
+                100
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "bounds": [
+      [
+        25,
+        47,
+        55,
+        67
+      ]
+    ],
+    "labels": [
+      [
+        40,
+        57,
+        1,
+        "center",
+        "middle"
+      ]
+    ]
+  },
+  {
+    "name": "empty",
+    "spec": {
+      "width": 200,
+      "height": 200,
+      "data": [
+        {
+          "name": "empty",
+          "values": []
+        }
+      ],
+      "marks": [
+        {
+          "name": "areas",
+          "type": "group",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 5
+              },
+              "y": {
+                "value": 7
+              }
+            }
+          },
+          "marks": [
+            {
+              "type": "area",
+              "from": {
+                "data": "empty"
+              },
+              "encode": {
+                "update": {
+                  "x": {
+                    "field": "x"
+                  },
+                  "y": {
+                    "field": "y"
+                  },
+                  "y2": {
+                    "field": "y2"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "labels",
+          "type": "text",
+          "from": {
+            "data": "areas"
+          },
+          "encode": {
+            "update": {
+              "text": {
+                "value": "Empty area"
+              },
+              "fontSize": {
+                "value": 10
+              }
+            }
+          },
+          "transform": [
+            {
+              "type": "label",
+              "method": "naive",
+              "size": [
+                100,
+                100
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "bounds": [
+      [
+        1.7976931348623157e+308,
+        1.7976931348623157e+308,
+        -1.7976931348623157e+308,
+        -1.7976931348623157e+308
+      ]
+    ],
+    "labels": [
+      [
+        0,
+        0,
+        1,
+        "left",
+        "top"
+      ]
+    ]
+  },
+  {
+    "name": "invalid sample",
+    "spec": {
+      "width": 200,
+      "height": 200,
+      "data": [
+        {
+          "name": "empty",
+          "values": [
+            {
+              "y": 20,
+              "y2": 40
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "name": "areas",
+          "type": "group",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 5
+              },
+              "y": {
+                "value": 7
+              }
+            }
+          },
+          "marks": [
+            {
+              "type": "area",
+              "from": {
+                "data": "empty"
+              },
+              "encode": {
+                "update": {
+                  "x": {
+                    "field": "x"
+                  },
+                  "y": {
+                    "field": "y"
+                  },
+                  "y2": {
+                    "field": "y2"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "labels",
+          "type": "text",
+          "from": {
+            "data": "areas"
+          },
+          "encode": {
+            "update": {
+              "text": {
+                "value": "Empty area"
+              },
+              "fontSize": {
+                "value": 10
+              }
+            }
+          },
+          "transform": [
+            {
+              "type": "label",
+              "method": "naive",
+              "size": [
+                100,
+                100
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "bounds": [
+      [
+        5,
+        27,
+        5,
+        47
+      ]
+    ],
+    "labels": [
+      [
+        5,
+        37,
+        1,
+        "left",
+        "middle"
+      ]
+    ]
+  },
+  {
+    "name": "zero dimensions",
+    "spec": {
+      "width": 200,
+      "height": 200,
+      "data": [
+        {
+          "name": "empty",
+          "values": []
+        }
+      ],
+      "marks": [
+        {
+          "name": "areas",
+          "type": "group",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 5
+              },
+              "y": {
+                "value": 7
+              },
+              "width": {
+                "value": 0
+              },
+              "height": {
+                "value": 0
+              }
+            }
+          },
+          "marks": [
+            {
+              "type": "area",
+              "from": {
+                "data": "empty"
+              },
+              "encode": {
+                "update": {
+                  "x": {
+                    "field": "x"
+                  },
+                  "y": {
+                    "field": "y"
+                  },
+                  "y2": {
+                    "field": "y2"
+                  }
+                }
+              }
+            },
+            {
+              "type": "rect",
+              "encode": {
+                "update": {
+                  "x": {
+                    "value": 20
+                  },
+                  "y": {
+                    "value": 40
+                  },
+                  "width": {
+                    "value": 30
+                  },
+                  "height": {
+                    "value": 20
+                  },
+                  "fill": {
+                    "value": "lightblue"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "labels",
+          "type": "text",
+          "from": {
+            "data": "areas"
+          },
+          "encode": {
+            "update": {
+              "text": {
+                "value": "Empty area"
+              },
+              "fontSize": {
+                "value": 10
+              }
+            }
+          },
+          "transform": [
+            {
+              "type": "label",
+              "method": "naive",
+              "size": [
+                100,
+                100
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "bounds": [
+      [
+        25,
+        47,
+        55,
+        67
+      ]
+    ],
+    "labels": [
+      [
+        40,
+        57,
+        1,
+        "center",
+        "middle"
+      ]
+    ]
+  },
+  {
+    "name": "sized",
+    "spec": {
+      "width": 200,
+      "height": 200,
+      "data": [
+        {
+          "name": "empty",
+          "values": []
+        }
+      ],
+      "marks": [
+        {
+          "name": "areas",
+          "type": "group",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 5
+              },
+              "y": {
+                "value": 7
+              },
+              "width": {
+                "value": 100
+              },
+              "height": {
+                "value": 80
+              }
+            }
+          },
+          "marks": [
+            {
+              "type": "area",
+              "from": {
+                "data": "empty"
+              },
+              "encode": {
+                "update": {
+                  "x": {
+                    "field": "x"
+                  },
+                  "y": {
+                    "field": "y"
+                  },
+                  "y2": {
+                    "field": "y2"
+                  }
+                }
+              }
+            },
+            {
+              "type": "rect",
+              "encode": {
+                "update": {
+                  "x": {
+                    "value": 20
+                  },
+                  "y": {
+                    "value": 40
+                  },
+                  "width": {
+                    "value": 30
+                  },
+                  "height": {
+                    "value": 20
+                  },
+                  "fill": {
+                    "value": "lightblue"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "labels",
+          "type": "text",
+          "from": {
+            "data": "areas"
+          },
+          "encode": {
+            "update": {
+              "text": {
+                "value": "Empty area"
+              },
+              "fontSize": {
+                "value": 10
+              }
+            }
+          },
+          "transform": [
+            {
+              "type": "label",
+              "method": "naive",
+              "size": [
+                100,
+                100
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "bounds": [
+      [
+        5,
+        7,
+        105,
+        87
+      ]
+    ],
+    "labels": [
+      [
+        55,
+        47,
+        1,
+        "center",
+        "middle"
+      ]
+    ]
+  },
+  {
+    "name": "height only",
+    "spec": {
+      "width": 200,
+      "height": 200,
+      "data": [
+        {
+          "name": "empty",
+          "values": []
+        }
+      ],
+      "marks": [
+        {
+          "name": "areas",
+          "type": "group",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 5
+              },
+              "y": {
+                "value": 7
+              },
+              "height": {
+                "value": 80
+              }
+            }
+          },
+          "marks": [
+            {
+              "type": "area",
+              "from": {
+                "data": "empty"
+              },
+              "encode": {
+                "update": {
+                  "x": {
+                    "field": "x"
+                  },
+                  "y": {
+                    "field": "y"
+                  },
+                  "y2": {
+                    "field": "y2"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "labels",
+          "type": "text",
+          "from": {
+            "data": "areas"
+          },
+          "encode": {
+            "update": {
+              "text": {
+                "value": "Empty area"
+              },
+              "fontSize": {
+                "value": 10
+              }
+            }
+          },
+          "transform": [
+            {
+              "type": "label",
+              "method": "naive",
+              "size": [
+                100,
+                100
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "bounds": [
+      [
+        5,
+        7,
+        5,
+        87
+      ]
+    ],
+    "labels": [
+      [
+        5,
+        47,
+        1,
+        "left",
+        "middle"
+      ]
+    ]
+  },
+  {
+    "name": "clipped",
+    "spec": {
+      "width": 200,
+      "height": 200,
+      "data": [
+        {
+          "name": "empty",
+          "values": []
+        }
+      ],
+      "marks": [
+        {
+          "name": "areas",
+          "type": "group",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 5
+              },
+              "y": {
+                "value": 7
+              },
+              "width": {
+                "value": 30
+              },
+              "height": {
+                "value": 20
+              },
+              "clip": {
+                "value": true
+              }
+            }
+          },
+          "marks": [
+            {
+              "type": "area",
+              "from": {
+                "data": "empty"
+              },
+              "encode": {
+                "update": {
+                  "x": {
+                    "field": "x"
+                  },
+                  "y": {
+                    "field": "y"
+                  },
+                  "y2": {
+                    "field": "y2"
+                  }
+                }
+              }
+            },
+            {
+              "type": "rect",
+              "encode": {
+                "update": {
+                  "x": {
+                    "value": 20
+                  },
+                  "y": {
+                    "value": 40
+                  },
+                  "width": {
+                    "value": 30
+                  },
+                  "height": {
+                    "value": 20
+                  },
+                  "fill": {
+                    "value": "lightblue"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "labels",
+          "type": "text",
+          "from": {
+            "data": "areas"
+          },
+          "encode": {
+            "update": {
+              "text": {
+                "value": "Empty area"
+              },
+              "fontSize": {
+                "value": 10
+              }
+            }
+          },
+          "transform": [
+            {
+              "type": "label",
+              "method": "naive",
+              "size": [
+                100,
+                100
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "bounds": [
+      [
+        5,
+        7,
+        35,
+        27
+      ]
+    ],
+    "labels": [
+      [
+        20,
+        17,
+        1,
+        "left",
+        "middle"
+      ]
+    ]
+  },
+  {
+    "name": "nested ancestor",
+    "spec": {
+      "width": 200,
+      "height": 200,
+      "data": [
+        {
+          "name": "empty",
+          "values": []
+        }
+      ],
+      "marks": [
+        {
+          "type": "group",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 30
+              },
+              "y": {
+                "value": 50
+              }
+            }
+          },
+          "marks": [
+            {
+              "name": "areas",
+              "type": "group",
+              "encode": {
+                "update": {
+                  "x": {
+                    "value": 5
+                  },
+                  "y": {
+                    "value": 7
+                  }
+                }
+              },
+              "marks": [
+                {
+                  "type": "area",
+                  "from": {
+                    "data": "empty"
+                  },
+                  "encode": {
+                    "update": {
+                      "x": {
+                        "field": "x"
+                      },
+                      "y": {
+                        "field": "y"
+                      },
+                      "y2": {
+                        "field": "y2"
+                      }
+                    }
+                  }
+                },
+                {
+                  "type": "rect",
+                  "encode": {
+                    "update": {
+                      "x": {
+                        "value": 20
+                      },
+                      "y": {
+                        "value": 40
+                      },
+                      "width": {
+                        "value": 30
+                      },
+                      "height": {
+                        "value": 20
+                      },
+                      "fill": {
+                        "value": "lightblue"
+                      }
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "name": "labels",
+              "type": "text",
+              "from": {
+                "data": "areas"
+              },
+              "encode": {
+                "update": {
+                  "text": {
+                    "value": "Empty area"
+                  },
+                  "fontSize": {
+                    "value": 10
+                  }
+                }
+              },
+              "transform": [
+                {
+                  "type": "label",
+                  "method": "naive",
+                  "size": [
+                    100,
+                    100
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "bounds": [
+      [
+        25,
+        47,
+        55,
+        67
+      ]
+    ],
+    "labels": [
+      [
+        40,
+        57,
+        1,
+        "center",
+        "middle"
+      ]
+    ]
+  }
+]

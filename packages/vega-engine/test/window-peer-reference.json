@@ -1,0 +1,763 @@
+[
+  {
+    "name": "missing",
+    "rows": [
+      {
+        "g": "a",
+        "v": 3
+      },
+      {
+        "g": "a",
+        "v": 1
+      },
+      {
+        "g": "b",
+        "v": 1
+      },
+      {
+        "g": "b",
+        "v": 2
+      }
+    ],
+    "transforms": [
+      {
+        "type": "window",
+        "ops": [
+          "rank",
+          "dense_rank",
+          "percent_rank",
+          "cume_dist",
+          "sum",
+          "count"
+        ],
+        "fields": [
+          null,
+          null,
+          null,
+          null,
+          "v",
+          null
+        ],
+        "as": [
+          "rank",
+          "dense",
+          "percent",
+          "cume",
+          "sum",
+          "count"
+        ]
+      }
+    ],
+    "expected": [
+      {
+        "g": "a",
+        "v": 3,
+        "count": 1,
+        "sum": 3,
+        "rank": 1,
+        "dense": 1,
+        "percent": 0,
+        "cume": 0.25
+      },
+      {
+        "g": "a",
+        "v": 1,
+        "count": 2,
+        "sum": 4,
+        "rank": 2,
+        "dense": 2,
+        "percent": 0.3333333333333333,
+        "cume": 0.5
+      },
+      {
+        "g": "b",
+        "v": 1,
+        "count": 3,
+        "sum": 5,
+        "rank": 3,
+        "dense": 3,
+        "percent": 0.6666666666666666,
+        "cume": 0.75
+      },
+      {
+        "g": "b",
+        "v": 2,
+        "count": 4,
+        "sum": 7,
+        "rank": 4,
+        "dense": 4,
+        "percent": 1,
+        "cume": 1
+      }
+    ]
+  },
+  {
+    "name": "empty",
+    "rows": [
+      {
+        "g": "a",
+        "v": 3
+      },
+      {
+        "g": "a",
+        "v": 1
+      },
+      {
+        "g": "b",
+        "v": 1
+      },
+      {
+        "g": "b",
+        "v": 2
+      }
+    ],
+    "transforms": [
+      {
+        "type": "window",
+        "ops": [
+          "rank",
+          "dense_rank",
+          "percent_rank",
+          "cume_dist",
+          "sum",
+          "count"
+        ],
+        "fields": [
+          null,
+          null,
+          null,
+          null,
+          "v",
+          null
+        ],
+        "as": [
+          "rank",
+          "dense",
+          "percent",
+          "cume",
+          "sum",
+          "count"
+        ],
+        "sort": {}
+      }
+    ],
+    "expected": [
+      {
+        "g": "a",
+        "v": 3,
+        "count": 1,
+        "sum": 3,
+        "rank": 1,
+        "dense": 1,
+        "percent": 0,
+        "cume": 0.25
+      },
+      {
+        "g": "a",
+        "v": 1,
+        "count": 2,
+        "sum": 4,
+        "rank": 2,
+        "dense": 2,
+        "percent": 0.3333333333333333,
+        "cume": 0.5
+      },
+      {
+        "g": "b",
+        "v": 1,
+        "count": 3,
+        "sum": 5,
+        "rank": 3,
+        "dense": 3,
+        "percent": 0.6666666666666666,
+        "cume": 0.75
+      },
+      {
+        "g": "b",
+        "v": 2,
+        "count": 4,
+        "sum": 7,
+        "rank": 4,
+        "dense": 4,
+        "percent": 1,
+        "cume": 1
+      }
+    ]
+  },
+  {
+    "name": "empty_fields",
+    "rows": [
+      {
+        "g": "a",
+        "v": 3
+      },
+      {
+        "g": "a",
+        "v": 1
+      },
+      {
+        "g": "b",
+        "v": 1
+      },
+      {
+        "g": "b",
+        "v": 2
+      }
+    ],
+    "transforms": [
+      {
+        "type": "window",
+        "ops": [
+          "rank",
+          "dense_rank",
+          "percent_rank",
+          "cume_dist",
+          "sum",
+          "count"
+        ],
+        "fields": [
+          null,
+          null,
+          null,
+          null,
+          "v",
+          null
+        ],
+        "as": [
+          "rank",
+          "dense",
+          "percent",
+          "cume",
+          "sum",
+          "count"
+        ],
+        "sort": {
+          "field": []
+        }
+      }
+    ],
+    "expected": [
+      {
+        "g": "a",
+        "v": 3,
+        "count": 1,
+        "sum": 3,
+        "rank": 1,
+        "dense": 1,
+        "percent": 0,
+        "cume": 0.25
+      },
+      {
+        "g": "a",
+        "v": 1,
+        "count": 2,
+        "sum": 4,
+        "rank": 2,
+        "dense": 2,
+        "percent": 0.3333333333333333,
+        "cume": 0.5
+      },
+      {
+        "g": "b",
+        "v": 1,
+        "count": 3,
+        "sum": 5,
+        "rank": 3,
+        "dense": 3,
+        "percent": 0.6666666666666666,
+        "cume": 0.75
+      },
+      {
+        "g": "b",
+        "v": 2,
+        "count": 4,
+        "sum": 7,
+        "rank": 4,
+        "dense": 4,
+        "percent": 1,
+        "cume": 1
+      }
+    ]
+  },
+  {
+    "name": "sorted",
+    "rows": [
+      {
+        "g": "a",
+        "v": 3
+      },
+      {
+        "g": "a",
+        "v": 1
+      },
+      {
+        "g": "b",
+        "v": 1
+      },
+      {
+        "g": "b",
+        "v": 2
+      }
+    ],
+    "transforms": [
+      {
+        "type": "window",
+        "ops": [
+          "rank",
+          "dense_rank",
+          "percent_rank",
+          "cume_dist",
+          "sum",
+          "count"
+        ],
+        "fields": [
+          null,
+          null,
+          null,
+          null,
+          "v",
+          null
+        ],
+        "as": [
+          "rank",
+          "dense",
+          "percent",
+          "cume",
+          "sum",
+          "count"
+        ],
+        "sort": {
+          "field": "v"
+        }
+      }
+    ],
+    "expected": [
+      {
+        "g": "a",
+        "v": 3,
+        "count": 4,
+        "sum": 7,
+        "rank": 4,
+        "dense": 3,
+        "percent": 1,
+        "cume": 1
+      },
+      {
+        "g": "a",
+        "v": 1,
+        "count": 2,
+        "sum": 2,
+        "rank": 1,
+        "dense": 1,
+        "percent": 0,
+        "cume": 0.5
+      },
+      {
+        "g": "b",
+        "v": 1,
+        "count": 2,
+        "sum": 2,
+        "rank": 1,
+        "dense": 1,
+        "percent": 0,
+        "cume": 0.5
+      },
+      {
+        "g": "b",
+        "v": 2,
+        "count": 3,
+        "sum": 4,
+        "rank": 3,
+        "dense": 2,
+        "percent": 0.6666666666666666,
+        "cume": 0.75
+      }
+    ]
+  },
+  {
+    "name": "ignore",
+    "rows": [
+      {
+        "g": "a",
+        "v": 3
+      },
+      {
+        "g": "a",
+        "v": 1
+      },
+      {
+        "g": "b",
+        "v": 1
+      },
+      {
+        "g": "b",
+        "v": 2
+      }
+    ],
+    "transforms": [
+      {
+        "type": "window",
+        "ops": [
+          "rank",
+          "dense_rank",
+          "percent_rank",
+          "cume_dist",
+          "sum",
+          "count"
+        ],
+        "fields": [
+          null,
+          null,
+          null,
+          null,
+          "v",
+          null
+        ],
+        "as": [
+          "rank",
+          "dense",
+          "percent",
+          "cume",
+          "sum",
+          "count"
+        ],
+        "sort": {
+          "field": "v"
+        },
+        "ignorePeers": true
+      }
+    ],
+    "expected": [
+      {
+        "g": "a",
+        "v": 3,
+        "count": 4,
+        "sum": 7,
+        "rank": 4,
+        "dense": 3,
+        "percent": 1,
+        "cume": 1
+      },
+      {
+        "g": "a",
+        "v": 1,
+        "count": 1,
+        "sum": 1,
+        "rank": 1,
+        "dense": 1,
+        "percent": 0,
+        "cume": 0.5
+      },
+      {
+        "g": "b",
+        "v": 1,
+        "count": 2,
+        "sum": 2,
+        "rank": 1,
+        "dense": 1,
+        "percent": 0,
+        "cume": 0.5
+      },
+      {
+        "g": "b",
+        "v": 2,
+        "count": 3,
+        "sum": 4,
+        "rank": 3,
+        "dense": 2,
+        "percent": 0.6666666666666666,
+        "cume": 0.75
+      }
+    ]
+  },
+  {
+    "name": "groups",
+    "rows": [
+      {
+        "g": "a",
+        "v": 3
+      },
+      {
+        "g": "a",
+        "v": 1
+      },
+      {
+        "g": "b",
+        "v": 1
+      },
+      {
+        "g": "b",
+        "v": 2
+      }
+    ],
+    "transforms": [
+      {
+        "type": "window",
+        "ops": [
+          "rank",
+          "dense_rank",
+          "percent_rank",
+          "cume_dist",
+          "sum",
+          "count"
+        ],
+        "fields": [
+          null,
+          null,
+          null,
+          null,
+          "v",
+          null
+        ],
+        "as": [
+          "rank",
+          "dense",
+          "percent",
+          "cume",
+          "sum",
+          "count"
+        ],
+        "groupby": [
+          "g"
+        ]
+      }
+    ],
+    "expected": [
+      {
+        "g": "a",
+        "v": 3,
+        "count": 1,
+        "sum": 3,
+        "rank": 1,
+        "dense": 1,
+        "percent": 0,
+        "cume": 0.5
+      },
+      {
+        "g": "a",
+        "v": 1,
+        "count": 2,
+        "sum": 4,
+        "rank": 2,
+        "dense": 2,
+        "percent": 1,
+        "cume": 1
+      },
+      {
+        "g": "b",
+        "v": 1,
+        "count": 1,
+        "sum": 1,
+        "rank": 1,
+        "dense": 1,
+        "percent": 0,
+        "cume": 0.5
+      },
+      {
+        "g": "b",
+        "v": 2,
+        "count": 2,
+        "sum": 3,
+        "rank": 2,
+        "dense": 2,
+        "percent": 1,
+        "cume": 1
+      }
+    ]
+  },
+  {
+    "name": "row_frame",
+    "rows": [
+      {
+        "g": "a",
+        "v": 3
+      },
+      {
+        "g": "a",
+        "v": 1
+      },
+      {
+        "g": "b",
+        "v": 1
+      },
+      {
+        "g": "b",
+        "v": 2
+      }
+    ],
+    "transforms": [
+      {
+        "type": "window",
+        "ops": [
+          "rank",
+          "dense_rank",
+          "percent_rank",
+          "cume_dist",
+          "sum",
+          "count"
+        ],
+        "fields": [
+          null,
+          null,
+          null,
+          null,
+          "v",
+          null
+        ],
+        "as": [
+          "rank",
+          "dense",
+          "percent",
+          "cume",
+          "sum",
+          "count"
+        ],
+        "frame": [
+          0,
+          0
+        ]
+      }
+    ],
+    "expected": [
+      {
+        "g": "a",
+        "v": 3,
+        "count": 1,
+        "sum": 3,
+        "rank": 1,
+        "dense": 1,
+        "percent": 0,
+        "cume": 0.25
+      },
+      {
+        "g": "a",
+        "v": 1,
+        "count": 1,
+        "sum": 1,
+        "rank": 2,
+        "dense": 2,
+        "percent": 0.3333333333333333,
+        "cume": 0.5
+      },
+      {
+        "g": "b",
+        "v": 1,
+        "count": 1,
+        "sum": 1,
+        "rank": 3,
+        "dense": 3,
+        "percent": 0.6666666666666666,
+        "cume": 0.75
+      },
+      {
+        "g": "b",
+        "v": 2,
+        "count": 1,
+        "sum": 2,
+        "rank": 4,
+        "dense": 4,
+        "percent": 1,
+        "cume": 1
+      }
+    ]
+  },
+  {
+    "name": "collected",
+    "rows": [
+      {
+        "g": "a",
+        "v": 3
+      },
+      {
+        "g": "a",
+        "v": 1
+      },
+      {
+        "g": "b",
+        "v": 1
+      },
+      {
+        "g": "b",
+        "v": 2
+      }
+    ],
+    "transforms": [
+      {
+        "type": "collect",
+        "sort": {
+          "field": "v",
+          "order": "descending"
+        }
+      },
+      {
+        "type": "window",
+        "ops": [
+          "rank",
+          "dense_rank",
+          "percent_rank",
+          "cume_dist",
+          "sum",
+          "count"
+        ],
+        "fields": [
+          null,
+          null,
+          null,
+          null,
+          "v",
+          null
+        ],
+        "as": [
+          "rank",
+          "dense",
+          "percent",
+          "cume",
+          "sum",
+          "count"
+        ]
+      }
+    ],
+    "expected": [
+      {
+        "g": "a",
+        "v": 3,
+        "count": 1,
+        "sum": 3,
+        "rank": 1,
+        "dense": 1,
+        "percent": 0,
+        "cume": 0.25
+      },
+      {
+        "g": "b",
+        "v": 2,
+        "count": 2,
+        "sum": 5,
+        "rank": 2,
+        "dense": 2,
+        "percent": 0.3333333333333333,
+        "cume": 0.5
+      },
+      {
+        "g": "a",
+        "v": 1,
+        "count": 3,
+        "sum": 6,
+        "rank": 3,
+        "dense": 3,
+        "percent": 0.6666666666666666,
+        "cume": 0.75
+      },
+      {
+        "g": "b",
+        "v": 1,
+        "count": 4,
+        "sum": 7,
+        "rank": 4,
+        "dense": 4,
+        "percent": 1,
+        "cume": 1
+      }
+    ]
+  }
+]

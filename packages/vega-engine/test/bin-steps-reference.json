@@ -1,0 +1,1775 @@
+[
+  {
+    "name": "default unit",
+    "rows": [
+      {
+        "x": -1
+      },
+      {
+        "x": 0
+      },
+      {
+        "x": 0.5
+      },
+      {
+        "x": 1
+      },
+      {
+        "x": 2
+      }
+    ],
+    "op": {
+      "type": "bin",
+      "field": "x",
+      "signal": "bins",
+      "extent": [
+        0,
+        1
+      ]
+    },
+    "parameters": {
+      "start": 0,
+      "stop": 1,
+      "step": 0.05
+    },
+    "expected": [
+      {
+        "x": -1,
+        "bin0": {
+          "$number": "-Infinity"
+        },
+        "bin1": {
+          "$number": "-Infinity"
+        }
+      },
+      {
+        "x": 0,
+        "bin0": 0,
+        "bin1": 0.05
+      },
+      {
+        "x": 0.5,
+        "bin0": 0.5,
+        "bin1": 0.55
+      },
+      {
+        "x": 1,
+        "bin0": 0.9500000000000001,
+        "bin1": 1
+      },
+      {
+        "x": 2,
+        "bin0": {
+          "$number": "Infinity"
+        },
+        "bin1": {
+          "$number": "Infinity"
+        }
+      }
+    ]
+  },
+  {
+    "name": "default signed",
+    "rows": [
+      {
+        "x": -4.3
+      },
+      {
+        "x": -3.3
+      },
+      {
+        "x": 6.9
+      },
+      {
+        "x": 17.1
+      },
+      {
+        "x": 18.1
+      }
+    ],
+    "op": {
+      "type": "bin",
+      "field": "x",
+      "signal": "bins",
+      "extent": [
+        -3.3,
+        17.1
+      ]
+    },
+    "parameters": {
+      "start": -4,
+      "stop": 18,
+      "step": 2
+    },
+    "expected": [
+      {
+        "x": -4.3,
+        "bin0": {
+          "$number": "-Infinity"
+        },
+        "bin1": {
+          "$number": "-Infinity"
+        }
+      },
+      {
+        "x": -3.3,
+        "bin0": -4,
+        "bin1": -2
+      },
+      {
+        "x": 6.9,
+        "bin0": 6,
+        "bin1": 8
+      },
+      {
+        "x": 17.1,
+        "bin0": 16,
+        "bin1": 18
+      },
+      {
+        "x": 18.1,
+        "bin0": {
+          "$number": "Infinity"
+        },
+        "bin1": {
+          "$number": "Infinity"
+        }
+      }
+    ]
+  },
+  {
+    "name": "few bins",
+    "rows": [
+      {
+        "x": -1
+      },
+      {
+        "x": 0
+      },
+      {
+        "x": 50
+      },
+      {
+        "x": 100
+      },
+      {
+        "x": 101
+      }
+    ],
+    "op": {
+      "type": "bin",
+      "field": "x",
+      "signal": "bins",
+      "extent": [
+        0,
+        100
+      ],
+      "maxbins": 6
+    },
+    "parameters": {
+      "start": 0,
+      "stop": 100,
+      "step": 20
+    },
+    "expected": [
+      {
+        "x": -1,
+        "bin0": {
+          "$number": "-Infinity"
+        },
+        "bin1": {
+          "$number": "-Infinity"
+        }
+      },
+      {
+        "x": 0,
+        "bin0": 0,
+        "bin1": 20
+      },
+      {
+        "x": 50,
+        "bin0": 40,
+        "bin1": 60
+      },
+      {
+        "x": 100,
+        "bin0": 80,
+        "bin1": 100
+      },
+      {
+        "x": 101,
+        "bin0": {
+          "$number": "Infinity"
+        },
+        "bin1": {
+          "$number": "Infinity"
+        }
+      }
+    ]
+  },
+  {
+    "name": "allowed steps",
+    "rows": [
+      {
+        "x": -1
+      },
+      {
+        "x": 0
+      },
+      {
+        "x": 15
+      },
+      {
+        "x": 30
+      },
+      {
+        "x": 31
+      }
+    ],
+    "op": {
+      "type": "bin",
+      "field": "x",
+      "signal": "bins",
+      "extent": [
+        0,
+        30
+      ],
+      "maxbins": 7,
+      "steps": [
+        1,
+        2,
+        5,
+        10
+      ]
+    },
+    "parameters": {
+      "start": 0,
+      "stop": 30,
+      "step": 2
+    },
+    "expected": [
+      {
+        "x": -1,
+        "bin0": {
+          "$number": "-Infinity"
+        },
+        "bin1": {
+          "$number": "-Infinity"
+        }
+      },
+      {
+        "x": 0,
+        "bin0": 0,
+        "bin1": 2
+      },
+      {
+        "x": 15,
+        "bin0": 14,
+        "bin1": 16
+      },
+      {
+        "x": 30,
+        "bin0": 28,
+        "bin1": 30
+      },
+      {
+        "x": 31,
+        "bin0": {
+          "$number": "Infinity"
+        },
+        "bin1": {
+          "$number": "Infinity"
+        }
+      }
+    ]
+  },
+  {
+    "name": "smallest allowed",
+    "rows": [
+      {
+        "x": -1
+      },
+      {
+        "x": 0
+      },
+      {
+        "x": 0.05
+      },
+      {
+        "x": 0.1
+      },
+      {
+        "x": 1.1
+      }
+    ],
+    "op": {
+      "type": "bin",
+      "field": "x",
+      "signal": "bins",
+      "extent": [
+        0,
+        0.1
+      ],
+      "maxbins": 20,
+      "steps": [
+        1,
+        2,
+        5
+      ]
+    },
+    "parameters": {
+      "start": 0,
+      "stop": 1,
+      "step": 1
+    },
+    "expected": [
+      {
+        "x": -1,
+        "bin0": {
+          "$number": "-Infinity"
+        },
+        "bin1": {
+          "$number": "-Infinity"
+        }
+      },
+      {
+        "x": 0,
+        "bin0": 0,
+        "bin1": 1
+      },
+      {
+        "x": 0.05,
+        "bin0": 0,
+        "bin1": 1
+      },
+      {
+        "x": 0.1,
+        "bin0": 0,
+        "bin1": 1
+      },
+      {
+        "x": 1.1,
+        "bin0": {
+          "$number": "Infinity"
+        },
+        "bin1": {
+          "$number": "Infinity"
+        }
+      }
+    ]
+  },
+  {
+    "name": "last allowed",
+    "rows": [
+      {
+        "x": -1
+      },
+      {
+        "x": 0
+      },
+      {
+        "x": 50
+      },
+      {
+        "x": 100
+      },
+      {
+        "x": 101
+      }
+    ],
+    "op": {
+      "type": "bin",
+      "field": "x",
+      "signal": "bins",
+      "extent": [
+        0,
+        100
+      ],
+      "maxbins": 2,
+      "steps": [
+        1,
+        2,
+        5
+      ]
+    },
+    "parameters": {
+      "start": 0,
+      "stop": 100,
+      "step": 5
+    },
+    "expected": [
+      {
+        "x": -1,
+        "bin0": {
+          "$number": "-Infinity"
+        },
+        "bin1": {
+          "$number": "-Infinity"
+        }
+      },
+      {
+        "x": 0,
+        "bin0": 0,
+        "bin1": 5
+      },
+      {
+        "x": 50,
+        "bin0": 50,
+        "bin1": 55
+      },
+      {
+        "x": 100,
+        "bin0": 95,
+        "bin1": 100
+      },
+      {
+        "x": 101,
+        "bin0": {
+          "$number": "Infinity"
+        },
+        "bin1": {
+          "$number": "Infinity"
+        }
+      }
+    ]
+  },
+  {
+    "name": "explicit step wins",
+    "rows": [
+      {
+        "x": -1
+      },
+      {
+        "x": 0
+      },
+      {
+        "x": 1.5
+      },
+      {
+        "x": 3
+      },
+      {
+        "x": 4
+      }
+    ],
+    "op": {
+      "type": "bin",
+      "field": "x",
+      "signal": "bins",
+      "extent": [
+        0,
+        3
+      ],
+      "step": 0.7,
+      "steps": [
+        1,
+        2,
+        5
+      ],
+      "minstep": 10
+    },
+    "parameters": {
+      "start": 0,
+      "stop": 3.5,
+      "step": 0.7
+    },
+    "expected": [
+      {
+        "x": -1,
+        "bin0": {
+          "$number": "-Infinity"
+        },
+        "bin1": {
+          "$number": "-Infinity"
+        }
+      },
+      {
+        "x": 0,
+        "bin0": 0,
+        "bin1": 0.7
+      },
+      {
+        "x": 1.5,
+        "bin0": 1.4,
+        "bin1": 2.0999999999999996
+      },
+      {
+        "x": 3,
+        "bin0": 2.8,
+        "bin1": 3.5
+      },
+      {
+        "x": 4,
+        "bin0": {
+          "$number": "Infinity"
+        },
+        "bin1": {
+          "$number": "Infinity"
+        }
+      }
+    ]
+  },
+  {
+    "name": "base two",
+    "rows": [
+      {
+        "x": -2.3
+      },
+      {
+        "x": -1.3
+      },
+      {
+        "x": 4.25
+      },
+      {
+        "x": 9.8
+      },
+      {
+        "x": 10.8
+      }
+    ],
+    "op": {
+      "type": "bin",
+      "field": "x",
+      "signal": "bins",
+      "extent": [
+        -1.3,
+        9.8
+      ],
+      "base": 2,
+      "maxbins": 7,
+      "divide": [
+        2
+      ]
+    },
+    "parameters": {
+      "start": -2,
+      "stop": 10,
+      "step": 2
+    },
+    "expected": [
+      {
+        "x": -2.3,
+        "bin0": {
+          "$number": "-Infinity"
+        },
+        "bin1": {
+          "$number": "-Infinity"
+        }
+      },
+      {
+        "x": -1.3,
+        "bin0": -2,
+        "bin1": 0
+      },
+      {
+        "x": 4.25,
+        "bin0": 4,
+        "bin1": 6
+      },
+      {
+        "x": 9.8,
+        "bin0": 8,
+        "bin1": 10
+      },
+      {
+        "x": 10.8,
+        "bin0": {
+          "$number": "Infinity"
+        },
+        "bin1": {
+          "$number": "Infinity"
+        }
+      }
+    ]
+  },
+  {
+    "name": "base five",
+    "rows": [
+      {
+        "x": 0
+      },
+      {
+        "x": 1
+      },
+      {
+        "x": 65.5
+      },
+      {
+        "x": 130
+      },
+      {
+        "x": 131
+      }
+    ],
+    "op": {
+      "type": "bin",
+      "field": "x",
+      "signal": "bins",
+      "extent": [
+        1,
+        130
+      ],
+      "base": 5,
+      "maxbins": 8
+    },
+    "parameters": {
+      "start": 0,
+      "stop": 150,
+      "step": 25
+    },
+    "expected": [
+      {
+        "x": 0,
+        "bin0": 0,
+        "bin1": 25
+      },
+      {
+        "x": 1,
+        "bin0": 0,
+        "bin1": 25
+      },
+      {
+        "x": 65.5,
+        "bin0": 50,
+        "bin1": 75
+      },
+      {
+        "x": 130,
+        "bin0": 125,
+        "bin1": 150
+      },
+      {
+        "x": 131,
+        "bin0": 125,
+        "bin1": 150
+      }
+    ]
+  },
+  {
+    "name": "custom divisors",
+    "rows": [
+      {
+        "x": -1
+      },
+      {
+        "x": 0
+      },
+      {
+        "x": 50
+      },
+      {
+        "x": 100
+      },
+      {
+        "x": 101
+      }
+    ],
+    "op": {
+      "type": "bin",
+      "field": "x",
+      "signal": "bins",
+      "extent": [
+        0,
+        100
+      ],
+      "maxbins": 12,
+      "divide": [
+        3,
+        2
+      ]
+    },
+    "parameters": {
+      "start": 0,
+      "stop": 100,
+      "step": 10
+    },
+    "expected": [
+      {
+        "x": -1,
+        "bin0": {
+          "$number": "-Infinity"
+        },
+        "bin1": {
+          "$number": "-Infinity"
+        }
+      },
+      {
+        "x": 0,
+        "bin0": 0,
+        "bin1": 10
+      },
+      {
+        "x": 50,
+        "bin0": 50,
+        "bin1": 60
+      },
+      {
+        "x": 100,
+        "bin0": 90,
+        "bin1": 100
+      },
+      {
+        "x": 101,
+        "bin0": {
+          "$number": "Infinity"
+        },
+        "bin1": {
+          "$number": "Infinity"
+        }
+      }
+    ]
+  },
+  {
+    "name": "no divisors",
+    "rows": [
+      {
+        "x": -1
+      },
+      {
+        "x": 0
+      },
+      {
+        "x": 50
+      },
+      {
+        "x": 100
+      },
+      {
+        "x": 101
+      }
+    ],
+    "op": {
+      "type": "bin",
+      "field": "x",
+      "signal": "bins",
+      "extent": [
+        0,
+        100
+      ],
+      "maxbins": 12,
+      "divide": []
+    },
+    "parameters": {
+      "start": 0,
+      "stop": 100,
+      "step": 10
+    },
+    "expected": [
+      {
+        "x": -1,
+        "bin0": {
+          "$number": "-Infinity"
+        },
+        "bin1": {
+          "$number": "-Infinity"
+        }
+      },
+      {
+        "x": 0,
+        "bin0": 0,
+        "bin1": 10
+      },
+      {
+        "x": 50,
+        "bin0": 50,
+        "bin1": 60
+      },
+      {
+        "x": 100,
+        "bin0": 90,
+        "bin1": 100
+      },
+      {
+        "x": 101,
+        "bin0": {
+          "$number": "Infinity"
+        },
+        "bin1": {
+          "$number": "Infinity"
+        }
+      }
+    ]
+  },
+  {
+    "name": "minimum step",
+    "rows": [
+      {
+        "x": -1
+      },
+      {
+        "x": 0
+      },
+      {
+        "x": 2.5
+      },
+      {
+        "x": 5
+      },
+      {
+        "x": 6
+      }
+    ],
+    "op": {
+      "type": "bin",
+      "field": "x",
+      "signal": "bins",
+      "extent": [
+        0,
+        5
+      ],
+      "minstep": 3,
+      "maxbins": 20
+    },
+    "parameters": {
+      "start": 0,
+      "stop": 6,
+      "step": 3
+    },
+    "expected": [
+      {
+        "x": -1,
+        "bin0": {
+          "$number": "-Infinity"
+        },
+        "bin1": {
+          "$number": "-Infinity"
+        }
+      },
+      {
+        "x": 0,
+        "bin0": 0,
+        "bin1": 3
+      },
+      {
+        "x": 2.5,
+        "bin0": 0,
+        "bin1": 3
+      },
+      {
+        "x": 5,
+        "bin0": 3,
+        "bin1": 6
+      },
+      {
+        "x": 6,
+        "bin0": 3,
+        "bin1": 6
+      }
+    ]
+  },
+  {
+    "name": "authored bounds",
+    "rows": [
+      {
+        "x": -0.87
+      },
+      {
+        "x": 0.13
+      },
+      {
+        "x": 0.48
+      },
+      {
+        "x": 0.83
+      },
+      {
+        "x": 1.83
+      }
+    ],
+    "op": {
+      "type": "bin",
+      "field": "x",
+      "signal": "bins",
+      "extent": [
+        0.13,
+        0.83
+      ],
+      "step": 0.2,
+      "nice": false
+    },
+    "parameters": {
+      "start": 0.13,
+      "stop": 0.93,
+      "step": 0.2
+    },
+    "expected": [
+      {
+        "x": -0.87,
+        "bin0": {
+          "$number": "-Infinity"
+        },
+        "bin1": {
+          "$number": "-Infinity"
+        }
+      },
+      {
+        "x": 0.13,
+        "bin0": 0.13,
+        "bin1": 0.33
+      },
+      {
+        "x": 0.48,
+        "bin0": 0.33,
+        "bin1": 0.53
+      },
+      {
+        "x": 0.83,
+        "bin0": 0.7300000000000001,
+        "bin1": 0.93
+      },
+      {
+        "x": 1.83,
+        "bin0": {
+          "$number": "Infinity"
+        },
+        "bin1": {
+          "$number": "Infinity"
+        }
+      }
+    ]
+  },
+  {
+    "name": "authored auto bounds",
+    "rows": [
+      {
+        "x": -0.87
+      },
+      {
+        "x": 0.13
+      },
+      {
+        "x": 0.48
+      },
+      {
+        "x": 0.83
+      },
+      {
+        "x": 1.83
+      }
+    ],
+    "op": {
+      "type": "bin",
+      "field": "x",
+      "signal": "bins",
+      "extent": [
+        0.13,
+        0.83
+      ],
+      "maxbins": 4,
+      "nice": false
+    },
+    "parameters": {
+      "start": 0.13,
+      "stop": 0.93,
+      "step": 0.2
+    },
+    "expected": [
+      {
+        "x": -0.87,
+        "bin0": {
+          "$number": "-Infinity"
+        },
+        "bin1": {
+          "$number": "-Infinity"
+        }
+      },
+      {
+        "x": 0.13,
+        "bin0": 0.13,
+        "bin1": 0.33
+      },
+      {
+        "x": 0.48,
+        "bin0": 0.33,
+        "bin1": 0.53
+      },
+      {
+        "x": 0.83,
+        "bin0": 0.7300000000000001,
+        "bin1": 0.93
+      },
+      {
+        "x": 1.83,
+        "bin0": {
+          "$number": "Infinity"
+        },
+        "bin1": {
+          "$number": "Infinity"
+        }
+      }
+    ]
+  },
+  {
+    "name": "larger span",
+    "rows": [
+      {
+        "x": -1
+      },
+      {
+        "x": 0
+      },
+      {
+        "x": 0.5
+      },
+      {
+        "x": 1
+      },
+      {
+        "x": 2
+      }
+    ],
+    "op": {
+      "type": "bin",
+      "field": "x",
+      "signal": "bins",
+      "extent": [
+        0,
+        1
+      ],
+      "span": 100,
+      "maxbins": 4
+    },
+    "parameters": {
+      "start": 0,
+      "stop": 50,
+      "step": 50
+    },
+    "expected": [
+      {
+        "x": -1,
+        "bin0": {
+          "$number": "-Infinity"
+        },
+        "bin1": {
+          "$number": "-Infinity"
+        }
+      },
+      {
+        "x": 0,
+        "bin0": 0,
+        "bin1": 50
+      },
+      {
+        "x": 0.5,
+        "bin0": 0,
+        "bin1": 50
+      },
+      {
+        "x": 1,
+        "bin0": 0,
+        "bin1": 50
+      },
+      {
+        "x": 2,
+        "bin0": 0,
+        "bin1": 50
+      }
+    ]
+  },
+  {
+    "name": "smaller span",
+    "rows": [
+      {
+        "x": -1
+      },
+      {
+        "x": 0
+      },
+      {
+        "x": 0.5
+      },
+      {
+        "x": 1
+      },
+      {
+        "x": 2
+      }
+    ],
+    "op": {
+      "type": "bin",
+      "field": "x",
+      "signal": "bins",
+      "extent": [
+        0,
+        1
+      ],
+      "span": 0.05,
+      "maxbins": 4
+    },
+    "parameters": {
+      "start": 0,
+      "stop": 1,
+      "step": 0.02
+    },
+    "expected": [
+      {
+        "x": -1,
+        "bin0": {
+          "$number": "-Infinity"
+        },
+        "bin1": {
+          "$number": "-Infinity"
+        }
+      },
+      {
+        "x": 0,
+        "bin0": 0,
+        "bin1": 0.02
+      },
+      {
+        "x": 0.5,
+        "bin0": 0.5,
+        "bin1": 0.52
+      },
+      {
+        "x": 1,
+        "bin0": 0.98,
+        "bin1": 1
+      },
+      {
+        "x": 2,
+        "bin0": {
+          "$number": "Infinity"
+        },
+        "bin1": {
+          "$number": "Infinity"
+        }
+      }
+    ]
+  },
+  {
+    "name": "span anchor",
+    "rows": [
+      {
+        "x": -1.3
+      },
+      {
+        "x": -0.3
+      },
+      {
+        "x": 0.35
+      },
+      {
+        "x": 1
+      },
+      {
+        "x": 2
+      }
+    ],
+    "op": {
+      "type": "bin",
+      "field": "x",
+      "signal": "bins",
+      "extent": [
+        -0.3,
+        1
+      ],
+      "span": 0.1,
+      "maxbins": 5,
+      "anchor": 0.003
+    },
+    "parameters": {
+      "start": -0.297,
+      "stop": 1.003,
+      "step": 0.02
+    },
+    "expected": [
+      {
+        "x": -1.3,
+        "bin0": {
+          "$number": "-Infinity"
+        },
+        "bin1": {
+          "$number": "-Infinity"
+        }
+      },
+      {
+        "x": -0.3,
+        "bin0": {
+          "$number": "-Infinity"
+        },
+        "bin1": {
+          "$number": "-Infinity"
+        }
+      },
+      {
+        "x": 0.35,
+        "bin0": 0.343,
+        "bin1": 0.36300000000000004
+      },
+      {
+        "x": 1,
+        "bin0": 0.9630000000000001,
+        "bin1": 0.9830000000000001
+      },
+      {
+        "x": 2,
+        "bin0": {
+          "$number": "Infinity"
+        },
+        "bin1": {
+          "$number": "Infinity"
+        }
+      }
+    ]
+  },
+  {
+    "name": "point positive",
+    "rows": [
+      {
+        "x": 1
+      },
+      {
+        "x": 2
+      },
+      {
+        "x": 2
+      },
+      {
+        "x": 2
+      },
+      {
+        "x": 3
+      }
+    ],
+    "op": {
+      "type": "bin",
+      "field": "x",
+      "signal": "bins",
+      "extent": [
+        2,
+        2
+      ]
+    },
+    "parameters": {
+      "start": 2,
+      "stop": 2.2,
+      "step": 0.1
+    },
+    "expected": [
+      {
+        "x": 1,
+        "bin0": {
+          "$number": "-Infinity"
+        },
+        "bin1": {
+          "$number": "-Infinity"
+        }
+      },
+      {
+        "x": 2,
+        "bin0": 2,
+        "bin1": 2.1
+      },
+      {
+        "x": 2,
+        "bin0": 2,
+        "bin1": 2.1
+      },
+      {
+        "x": 2,
+        "bin0": 2,
+        "bin1": 2.1
+      },
+      {
+        "x": 3,
+        "bin0": {
+          "$number": "Infinity"
+        },
+        "bin1": {
+          "$number": "Infinity"
+        }
+      }
+    ]
+  },
+  {
+    "name": "point zero",
+    "rows": [
+      {
+        "x": -1
+      },
+      {
+        "x": 0
+      },
+      {
+        "x": 0
+      },
+      {
+        "x": 0
+      },
+      {
+        "x": 1
+      }
+    ],
+    "op": {
+      "type": "bin",
+      "field": "x",
+      "signal": "bins",
+      "extent": [
+        0,
+        0
+      ]
+    },
+    "parameters": {
+      "start": 0,
+      "stop": 0.05,
+      "step": 0.05
+    },
+    "expected": [
+      {
+        "x": -1,
+        "bin0": {
+          "$number": "-Infinity"
+        },
+        "bin1": {
+          "$number": "-Infinity"
+        }
+      },
+      {
+        "x": 0,
+        "bin0": 0,
+        "bin1": 0.05
+      },
+      {
+        "x": 0,
+        "bin0": 0,
+        "bin1": 0.05
+      },
+      {
+        "x": 0,
+        "bin0": 0,
+        "bin1": 0.05
+      },
+      {
+        "x": 1,
+        "bin0": {
+          "$number": "Infinity"
+        },
+        "bin1": {
+          "$number": "Infinity"
+        }
+      }
+    ]
+  },
+  {
+    "name": "point negative",
+    "rows": [
+      {
+        "x": -21
+      },
+      {
+        "x": -20
+      },
+      {
+        "x": -20
+      },
+      {
+        "x": -20
+      },
+      {
+        "x": -19
+      }
+    ],
+    "op": {
+      "type": "bin",
+      "field": "x",
+      "signal": "bins",
+      "extent": [
+        -20,
+        -20
+      ]
+    },
+    "parameters": {
+      "start": -20,
+      "stop": -19,
+      "step": 1
+    },
+    "expected": [
+      {
+        "x": -21,
+        "bin0": {
+          "$number": "-Infinity"
+        },
+        "bin1": {
+          "$number": "-Infinity"
+        }
+      },
+      {
+        "x": -20,
+        "bin0": -20,
+        "bin1": -19
+      },
+      {
+        "x": -20,
+        "bin0": -20,
+        "bin1": -19
+      },
+      {
+        "x": -20,
+        "bin0": -20,
+        "bin1": -19
+      },
+      {
+        "x": -19,
+        "bin0": -20,
+        "bin1": -19
+      }
+    ]
+  },
+  {
+    "name": "decimal precision",
+    "rows": [
+      {
+        "x": -0.9
+      },
+      {
+        "x": 0.09999999999999999
+      },
+      {
+        "x": 0.19999999999999998
+      },
+      {
+        "x": 0.3
+      },
+      {
+        "x": 1.3
+      }
+    ],
+    "op": {
+      "type": "bin",
+      "field": "x",
+      "signal": "bins",
+      "extent": [
+        0.09999999999999999,
+        0.3
+      ],
+      "step": 0.1
+    },
+    "parameters": {
+      "start": 0,
+      "stop": 0.4,
+      "step": 0.1
+    },
+    "expected": [
+      {
+        "x": -0.9,
+        "bin0": {
+          "$number": "-Infinity"
+        },
+        "bin1": {
+          "$number": "-Infinity"
+        }
+      },
+      {
+        "x": 0.09999999999999999,
+        "bin0": 0.1,
+        "bin1": 0.2
+      },
+      {
+        "x": 0.19999999999999998,
+        "bin0": 0.2,
+        "bin1": 0.30000000000000004
+      },
+      {
+        "x": 0.3,
+        "bin0": 0.30000000000000004,
+        "bin1": 0.4
+      },
+      {
+        "x": 1.3,
+        "bin0": {
+          "$number": "Infinity"
+        },
+        "bin1": {
+          "$number": "Infinity"
+        }
+      }
+    ]
+  },
+  {
+    "name": "tiny range",
+    "rows": [
+      {
+        "x": -0.999999999999
+      },
+      {
+        "x": 1e-12
+      },
+      {
+        "x": 5e-12
+      },
+      {
+        "x": 9e-12
+      },
+      {
+        "x": 1.000000000009
+      }
+    ],
+    "op": {
+      "type": "bin",
+      "field": "x",
+      "signal": "bins",
+      "extent": [
+        1e-12,
+        9e-12
+      ],
+      "maxbins": 6
+    },
+    "parameters": {
+      "start": 0,
+      "stop": 1e-11,
+      "step": 2e-12
+    },
+    "expected": [
+      {
+        "x": -0.999999999999,
+        "bin0": {
+          "$number": "-Infinity"
+        },
+        "bin1": {
+          "$number": "-Infinity"
+        }
+      },
+      {
+        "x": 1e-12,
+        "bin0": 0,
+        "bin1": 2e-12
+      },
+      {
+        "x": 5e-12,
+        "bin0": 4e-12,
+        "bin1": 6e-12
+      },
+      {
+        "x": 9e-12,
+        "bin0": 8e-12,
+        "bin1": 1e-11
+      },
+      {
+        "x": 1.000000000009,
+        "bin0": {
+          "$number": "Infinity"
+        },
+        "bin1": {
+          "$number": "Infinity"
+        }
+      }
+    ]
+  },
+  {
+    "name": "large offset",
+    "rows": [
+      {
+        "x": 999999999999
+      },
+      {
+        "x": 1000000000000
+      },
+      {
+        "x": 1000000000000.5
+      },
+      {
+        "x": 1000000000001
+      },
+      {
+        "x": 1000000000002
+      }
+    ],
+    "op": {
+      "type": "bin",
+      "field": "x",
+      "signal": "bins",
+      "extent": [
+        1000000000000,
+        1000000000001
+      ],
+      "step": 0.1
+    },
+    "parameters": {
+      "start": 1000000000000,
+      "stop": 1000000000001,
+      "step": 0.1
+    },
+    "expected": [
+      {
+        "x": 999999999999,
+        "bin0": {
+          "$number": "-Infinity"
+        },
+        "bin1": {
+          "$number": "-Infinity"
+        }
+      },
+      {
+        "x": 1000000000000,
+        "bin0": 1000000000000,
+        "bin1": 1000000000000.1
+      },
+      {
+        "x": 1000000000000.5,
+        "bin0": 1000000000000.5,
+        "bin1": 1000000000000.6
+      },
+      {
+        "x": 1000000000001,
+        "bin0": 1000000000000.9,
+        "bin1": 1000000000001
+      },
+      {
+        "x": 1000000000002,
+        "bin0": {
+          "$number": "Infinity"
+        },
+        "bin1": {
+          "$number": "Infinity"
+        }
+      }
+    ]
+  },
+  {
+    "name": "zero defaults",
+    "rows": [
+      {
+        "x": -1
+      },
+      {
+        "x": 0
+      },
+      {
+        "x": 3.5
+      },
+      {
+        "x": 7
+      },
+      {
+        "x": 8
+      }
+    ],
+    "op": {
+      "type": "bin",
+      "field": "x",
+      "signal": "bins",
+      "extent": [
+        0,
+        7
+      ],
+      "maxbins": 0,
+      "base": 0,
+      "minstep": 0,
+      "span": 0,
+      "step": 0
+    },
+    "parameters": {
+      "start": 0,
+      "stop": 7,
+      "step": 0.5
+    },
+    "expected": [
+      {
+        "x": -1,
+        "bin0": {
+          "$number": "-Infinity"
+        },
+        "bin1": {
+          "$number": "-Infinity"
+        }
+      },
+      {
+        "x": 0,
+        "bin0": 0,
+        "bin1": 0.5
+      },
+      {
+        "x": 3.5,
+        "bin0": 3.5,
+        "bin1": 4
+      },
+      {
+        "x": 7,
+        "bin0": 6.5,
+        "bin1": 7
+      },
+      {
+        "x": 8,
+        "bin0": {
+          "$number": "Infinity"
+        },
+        "bin1": {
+          "$number": "Infinity"
+        }
+      }
+    ]
+  },
+  {
+    "name": "negative anchor",
+    "rows": [
+      {
+        "x": -3.3
+      },
+      {
+        "x": -2.3
+      },
+      {
+        "x": 1.2000000000000002
+      },
+      {
+        "x": 4.7
+      },
+      {
+        "x": 5.7
+      }
+    ],
+    "op": {
+      "type": "bin",
+      "field": "x",
+      "signal": "bins",
+      "extent": [
+        -2.3,
+        4.7
+      ],
+      "maxbins": 7,
+      "anchor": -1.123
+    },
+    "parameters": {
+      "start": -2.123,
+      "stop": 5.877,
+      "step": 1
+    },
+    "expected": [
+      {
+        "x": -3.3,
+        "bin0": {
+          "$number": "-Infinity"
+        },
+        "bin1": {
+          "$number": "-Infinity"
+        }
+      },
+      {
+        "x": -2.3,
+        "bin0": {
+          "$number": "-Infinity"
+        },
+        "bin1": {
+          "$number": "-Infinity"
+        }
+      },
+      {
+        "x": 1.2000000000000002,
+        "bin0": 0.8769999999999998,
+        "bin1": 1.8769999999999998
+      },
+      {
+        "x": 4.7,
+        "bin0": 3.877,
+        "bin1": 4.877
+      },
+      {
+        "x": 5.7,
+        "bin0": 4.877,
+        "bin1": 5.877
+      }
+    ]
+  }
+]

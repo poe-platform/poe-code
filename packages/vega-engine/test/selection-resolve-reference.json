@@ -1,0 +1,3394 @@
+[
+  {
+    "name": "empty",
+    "rows": [],
+    "op": "union",
+    "multi": false,
+    "expected": {}
+  },
+  {
+    "name": "empty",
+    "rows": [],
+    "op": "union",
+    "multi": true,
+    "expected": {}
+  },
+  {
+    "name": "empty",
+    "rows": [],
+    "op": "intersect",
+    "multi": false,
+    "expected": {}
+  },
+  {
+    "name": "empty",
+    "rows": [],
+    "op": "intersect",
+    "multi": true,
+    "expected": {}
+  },
+  {
+    "name": "single",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          2
+        ]
+      }
+    ],
+    "op": "union",
+    "multi": false,
+    "expected": {
+      "a": [
+        2
+      ]
+    }
+  },
+  {
+    "name": "single",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          2
+        ]
+      }
+    ],
+    "op": "union",
+    "multi": true,
+    "expected": {
+      "a": [
+        2
+      ],
+      "vlPoint": {
+        "or": [
+          {
+            "a": 2
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "single",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          2
+        ]
+      }
+    ],
+    "op": "intersect",
+    "multi": false,
+    "expected": {
+      "a": [
+        2
+      ]
+    }
+  },
+  {
+    "name": "single",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          2
+        ]
+      }
+    ],
+    "op": "intersect",
+    "multi": true,
+    "expected": {
+      "a": [
+        2
+      ],
+      "vlPoint": {
+        "and": [
+          {
+            "or": [
+              {
+                "a": 2
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "same-unit",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          [
+            1,
+            2
+          ]
+        ]
+      },
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          [
+            2,
+            3
+          ]
+        ]
+      }
+    ],
+    "op": "union",
+    "multi": false,
+    "expected": {
+      "a": [
+        1,
+        2,
+        3
+      ]
+    }
+  },
+  {
+    "name": "same-unit",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          [
+            1,
+            2
+          ]
+        ]
+      },
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          [
+            2,
+            3
+          ]
+        ]
+      }
+    ],
+    "op": "union",
+    "multi": true,
+    "expected": {
+      "a": [
+        1,
+        2,
+        3
+      ],
+      "vlPoint": {
+        "or": [
+          {
+            "a": [
+              1,
+              2
+            ]
+          },
+          {
+            "a": [
+              2,
+              3
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "same-unit",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          [
+            1,
+            2
+          ]
+        ]
+      },
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          [
+            2,
+            3
+          ]
+        ]
+      }
+    ],
+    "op": "intersect",
+    "multi": false,
+    "expected": {
+      "a": [
+        1,
+        2,
+        3
+      ]
+    }
+  },
+  {
+    "name": "same-unit",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          [
+            1,
+            2
+          ]
+        ]
+      },
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          [
+            2,
+            3
+          ]
+        ]
+      }
+    ],
+    "op": "intersect",
+    "multi": true,
+    "expected": {
+      "a": [
+        1,
+        2,
+        3
+      ],
+      "vlPoint": {
+        "and": [
+          {
+            "or": [
+              {
+                "a": [
+                  1,
+                  2
+                ]
+              },
+              {
+                "a": [
+                  2,
+                  3
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "two-units",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          [
+            1,
+            2
+          ]
+        ]
+      },
+      {
+        "unit": "v",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          [
+            2,
+            3
+          ]
+        ]
+      }
+    ],
+    "op": "union",
+    "multi": false,
+    "expected": {
+      "a": [
+        1,
+        2,
+        3
+      ]
+    }
+  },
+  {
+    "name": "two-units",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          [
+            1,
+            2
+          ]
+        ]
+      },
+      {
+        "unit": "v",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          [
+            2,
+            3
+          ]
+        ]
+      }
+    ],
+    "op": "union",
+    "multi": true,
+    "expected": {
+      "a": [
+        1,
+        2,
+        3
+      ],
+      "vlPoint": {
+        "or": [
+          {
+            "a": [
+              1,
+              2
+            ]
+          },
+          {
+            "a": [
+              2,
+              3
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "two-units",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          [
+            1,
+            2
+          ]
+        ]
+      },
+      {
+        "unit": "v",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          [
+            2,
+            3
+          ]
+        ]
+      }
+    ],
+    "op": "intersect",
+    "multi": false,
+    "expected": {
+      "a": [
+        2
+      ]
+    }
+  },
+  {
+    "name": "two-units",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          [
+            1,
+            2
+          ]
+        ]
+      },
+      {
+        "unit": "v",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          [
+            2,
+            3
+          ]
+        ]
+      }
+    ],
+    "op": "intersect",
+    "multi": true,
+    "expected": {
+      "a": [
+        2
+      ],
+      "vlPoint": {
+        "and": [
+          {
+            "or": [
+              {
+                "a": [
+                  1,
+                  2
+                ]
+              }
+            ]
+          },
+          {
+            "or": [
+              {
+                "a": [
+                  2,
+                  3
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "three-units",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          [
+            1
+          ]
+        ]
+      },
+      {
+        "unit": "v",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          [
+            2
+          ]
+        ]
+      },
+      {
+        "unit": "w",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          [
+            3
+          ]
+        ]
+      }
+    ],
+    "op": "union",
+    "multi": false,
+    "expected": {
+      "a": [
+        1,
+        2,
+        3
+      ]
+    }
+  },
+  {
+    "name": "three-units",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          [
+            1
+          ]
+        ]
+      },
+      {
+        "unit": "v",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          [
+            2
+          ]
+        ]
+      },
+      {
+        "unit": "w",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          [
+            3
+          ]
+        ]
+      }
+    ],
+    "op": "union",
+    "multi": true,
+    "expected": {
+      "a": [
+        1,
+        2,
+        3
+      ],
+      "vlPoint": {
+        "or": [
+          {
+            "a": [
+              1
+            ]
+          },
+          {
+            "a": [
+              2
+            ]
+          },
+          {
+            "a": [
+              3
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "three-units",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          [
+            1
+          ]
+        ]
+      },
+      {
+        "unit": "v",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          [
+            2
+          ]
+        ]
+      },
+      {
+        "unit": "w",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          [
+            3
+          ]
+        ]
+      }
+    ],
+    "op": "intersect",
+    "multi": false,
+    "expected": {
+      "a": [
+        3
+      ]
+    }
+  },
+  {
+    "name": "three-units",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          [
+            1
+          ]
+        ]
+      },
+      {
+        "unit": "v",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          [
+            2
+          ]
+        ]
+      },
+      {
+        "unit": "w",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          [
+            3
+          ]
+        ]
+      }
+    ],
+    "op": "intersect",
+    "multi": true,
+    "expected": {
+      "a": [
+        3
+      ],
+      "vlPoint": {
+        "and": [
+          {
+            "or": [
+              {
+                "a": [
+                  1
+                ]
+              }
+            ]
+          },
+          {
+            "or": [
+              {
+                "a": [
+                  2
+                ]
+              }
+            ]
+          },
+          {
+            "or": [
+              {
+                "a": [
+                  3
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "null-enum",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          null
+        ]
+      },
+      {
+        "unit": "v",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          [
+            null,
+            1
+          ]
+        ]
+      }
+    ],
+    "op": "union",
+    "multi": false,
+    "expected": {
+      "a": [
+        null,
+        1
+      ]
+    }
+  },
+  {
+    "name": "null-enum",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          null
+        ]
+      },
+      {
+        "unit": "v",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          [
+            null,
+            1
+          ]
+        ]
+      }
+    ],
+    "op": "union",
+    "multi": true,
+    "expected": {
+      "a": [
+        null,
+        1
+      ],
+      "vlPoint": {
+        "or": [
+          {
+            "a": null
+          },
+          {
+            "a": [
+              null,
+              1
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "null-enum",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          null
+        ]
+      },
+      {
+        "unit": "v",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          [
+            null,
+            1
+          ]
+        ]
+      }
+    ],
+    "op": "intersect",
+    "multi": false,
+    "expected": {
+      "a": [
+        null,
+        1
+      ]
+    }
+  },
+  {
+    "name": "null-enum",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          null
+        ]
+      },
+      {
+        "unit": "v",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          [
+            null,
+            1
+          ]
+        ]
+      }
+    ],
+    "op": "intersect",
+    "multi": true,
+    "expected": {
+      "a": [
+        null,
+        1
+      ],
+      "vlPoint": {
+        "and": [
+          {
+            "or": [
+              {
+                "a": null
+              }
+            ]
+          },
+          {
+            "or": [
+              {
+                "a": [
+                  null,
+                  1
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "ranges",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "R"
+          }
+        ],
+        "values": [
+          [
+            10,
+            0
+          ]
+        ]
+      },
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "R"
+          }
+        ],
+        "values": [
+          [
+            5,
+            15
+          ]
+        ]
+      },
+      {
+        "unit": "v",
+        "fields": [
+          {
+            "field": "a",
+            "type": "R"
+          }
+        ],
+        "values": [
+          [
+            8,
+            20
+          ]
+        ]
+      }
+    ],
+    "op": "union",
+    "multi": false,
+    "expected": {
+      "a": [
+        0,
+        20
+      ]
+    }
+  },
+  {
+    "name": "ranges",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "R"
+          }
+        ],
+        "values": [
+          [
+            10,
+            0
+          ]
+        ]
+      },
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "R"
+          }
+        ],
+        "values": [
+          [
+            5,
+            15
+          ]
+        ]
+      },
+      {
+        "unit": "v",
+        "fields": [
+          {
+            "field": "a",
+            "type": "R"
+          }
+        ],
+        "values": [
+          [
+            8,
+            20
+          ]
+        ]
+      }
+    ],
+    "op": "union",
+    "multi": true,
+    "expected": {
+      "a": [
+        0,
+        20
+      ],
+      "vlPoint": {
+        "or": [
+          {
+            "a": [
+              10,
+              0
+            ]
+          },
+          {
+            "a": [
+              5,
+              15
+            ]
+          },
+          {
+            "a": [
+              8,
+              20
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "ranges",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "R"
+          }
+        ],
+        "values": [
+          [
+            10,
+            0
+          ]
+        ]
+      },
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "R"
+          }
+        ],
+        "values": [
+          [
+            5,
+            15
+          ]
+        ]
+      },
+      {
+        "unit": "v",
+        "fields": [
+          {
+            "field": "a",
+            "type": "R"
+          }
+        ],
+        "values": [
+          [
+            8,
+            20
+          ]
+        ]
+      }
+    ],
+    "op": "intersect",
+    "multi": false,
+    "expected": {
+      "a": [
+        8,
+        15
+      ]
+    }
+  },
+  {
+    "name": "ranges",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "R"
+          }
+        ],
+        "values": [
+          [
+            10,
+            0
+          ]
+        ]
+      },
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "R"
+          }
+        ],
+        "values": [
+          [
+            5,
+            15
+          ]
+        ]
+      },
+      {
+        "unit": "v",
+        "fields": [
+          {
+            "field": "a",
+            "type": "R"
+          }
+        ],
+        "values": [
+          [
+            8,
+            20
+          ]
+        ]
+      }
+    ],
+    "op": "intersect",
+    "multi": true,
+    "expected": {
+      "a": [
+        8,
+        15
+      ],
+      "vlPoint": {
+        "and": [
+          {
+            "or": [
+              {
+                "a": [
+                  10,
+                  0
+                ]
+              },
+              {
+                "a": [
+                  5,
+                  15
+                ]
+              }
+            ]
+          },
+          {
+            "or": [
+              {
+                "a": [
+                  8,
+                  20
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "disjoint-ranges",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "R"
+          }
+        ],
+        "values": [
+          [
+            0,
+            1
+          ]
+        ]
+      },
+      {
+        "unit": "v",
+        "fields": [
+          {
+            "field": "a",
+            "type": "R"
+          }
+        ],
+        "values": [
+          [
+            2,
+            3
+          ]
+        ]
+      },
+      {
+        "unit": "w",
+        "fields": [
+          {
+            "field": "a",
+            "type": "R"
+          }
+        ],
+        "values": [
+          [
+            4,
+            5
+          ]
+        ]
+      }
+    ],
+    "op": "union",
+    "multi": false,
+    "expected": {
+      "a": [
+        0,
+        5
+      ]
+    }
+  },
+  {
+    "name": "disjoint-ranges",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "R"
+          }
+        ],
+        "values": [
+          [
+            0,
+            1
+          ]
+        ]
+      },
+      {
+        "unit": "v",
+        "fields": [
+          {
+            "field": "a",
+            "type": "R"
+          }
+        ],
+        "values": [
+          [
+            2,
+            3
+          ]
+        ]
+      },
+      {
+        "unit": "w",
+        "fields": [
+          {
+            "field": "a",
+            "type": "R"
+          }
+        ],
+        "values": [
+          [
+            4,
+            5
+          ]
+        ]
+      }
+    ],
+    "op": "union",
+    "multi": true,
+    "expected": {
+      "a": [
+        0,
+        5
+      ],
+      "vlPoint": {
+        "or": [
+          {
+            "a": [
+              0,
+              1
+            ]
+          },
+          {
+            "a": [
+              2,
+              3
+            ]
+          },
+          {
+            "a": [
+              4,
+              5
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "disjoint-ranges",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "R"
+          }
+        ],
+        "values": [
+          [
+            0,
+            1
+          ]
+        ]
+      },
+      {
+        "unit": "v",
+        "fields": [
+          {
+            "field": "a",
+            "type": "R"
+          }
+        ],
+        "values": [
+          [
+            2,
+            3
+          ]
+        ]
+      },
+      {
+        "unit": "w",
+        "fields": [
+          {
+            "field": "a",
+            "type": "R"
+          }
+        ],
+        "values": [
+          [
+            4,
+            5
+          ]
+        ]
+      }
+    ],
+    "op": "intersect",
+    "multi": false,
+    "expected": {
+      "a": [
+        4,
+        5
+      ]
+    }
+  },
+  {
+    "name": "disjoint-ranges",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "R"
+          }
+        ],
+        "values": [
+          [
+            0,
+            1
+          ]
+        ]
+      },
+      {
+        "unit": "v",
+        "fields": [
+          {
+            "field": "a",
+            "type": "R"
+          }
+        ],
+        "values": [
+          [
+            2,
+            3
+          ]
+        ]
+      },
+      {
+        "unit": "w",
+        "fields": [
+          {
+            "field": "a",
+            "type": "R"
+          }
+        ],
+        "values": [
+          [
+            4,
+            5
+          ]
+        ]
+      }
+    ],
+    "op": "intersect",
+    "multi": true,
+    "expected": {
+      "a": [
+        4,
+        5
+      ],
+      "vlPoint": {
+        "and": [
+          {
+            "or": [
+              {
+                "a": [
+                  0,
+                  1
+                ]
+              }
+            ]
+          },
+          {
+            "or": [
+              {
+                "a": [
+                  2,
+                  3
+                ]
+              }
+            ]
+          },
+          {
+            "or": [
+              {
+                "a": [
+                  4,
+                  5
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "string-ranges",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "R"
+          }
+        ],
+        "values": [
+          [
+            "10",
+            "2"
+          ]
+        ]
+      },
+      {
+        "unit": "v",
+        "fields": [
+          {
+            "field": "a",
+            "type": "R"
+          }
+        ],
+        "values": [
+          [
+            "3",
+            "8"
+          ]
+        ]
+      }
+    ],
+    "op": "union",
+    "multi": false,
+    "expected": {
+      "a": [
+        "2",
+        "10"
+      ]
+    }
+  },
+  {
+    "name": "string-ranges",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "R"
+          }
+        ],
+        "values": [
+          [
+            "10",
+            "2"
+          ]
+        ]
+      },
+      {
+        "unit": "v",
+        "fields": [
+          {
+            "field": "a",
+            "type": "R"
+          }
+        ],
+        "values": [
+          [
+            "3",
+            "8"
+          ]
+        ]
+      }
+    ],
+    "op": "union",
+    "multi": true,
+    "expected": {
+      "a": [
+        "2",
+        "10"
+      ],
+      "vlPoint": {
+        "or": [
+          {
+            "a": [
+              "10",
+              "2"
+            ]
+          },
+          {
+            "a": [
+              "3",
+              "8"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "string-ranges",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "R"
+          }
+        ],
+        "values": [
+          [
+            "10",
+            "2"
+          ]
+        ]
+      },
+      {
+        "unit": "v",
+        "fields": [
+          {
+            "field": "a",
+            "type": "R"
+          }
+        ],
+        "values": [
+          [
+            "3",
+            "8"
+          ]
+        ]
+      }
+    ],
+    "op": "intersect",
+    "multi": false,
+    "expected": {
+      "a": [
+        3,
+        8
+      ]
+    }
+  },
+  {
+    "name": "string-ranges",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "R"
+          }
+        ],
+        "values": [
+          [
+            "10",
+            "2"
+          ]
+        ]
+      },
+      {
+        "unit": "v",
+        "fields": [
+          {
+            "field": "a",
+            "type": "R"
+          }
+        ],
+        "values": [
+          [
+            "3",
+            "8"
+          ]
+        ]
+      }
+    ],
+    "op": "intersect",
+    "multi": true,
+    "expected": {
+      "a": [
+        3,
+        8
+      ],
+      "vlPoint": {
+        "and": [
+          {
+            "or": [
+              {
+                "a": [
+                  "10",
+                  "2"
+                ]
+              }
+            ]
+          },
+          {
+            "or": [
+              {
+                "a": [
+                  "3",
+                  "8"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "null-ranges",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "R"
+          }
+        ],
+        "values": [
+          [
+            null,
+            2
+          ]
+        ]
+      },
+      {
+        "unit": "v",
+        "fields": [
+          {
+            "field": "a",
+            "type": "R"
+          }
+        ],
+        "values": [
+          [
+            1,
+            5
+          ]
+        ]
+      }
+    ],
+    "op": "union",
+    "multi": false,
+    "expected": {
+      "a": [
+        null,
+        5
+      ]
+    }
+  },
+  {
+    "name": "null-ranges",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "R"
+          }
+        ],
+        "values": [
+          [
+            null,
+            2
+          ]
+        ]
+      },
+      {
+        "unit": "v",
+        "fields": [
+          {
+            "field": "a",
+            "type": "R"
+          }
+        ],
+        "values": [
+          [
+            1,
+            5
+          ]
+        ]
+      }
+    ],
+    "op": "union",
+    "multi": true,
+    "expected": {
+      "a": [
+        null,
+        5
+      ],
+      "vlPoint": {
+        "or": [
+          {
+            "a": [
+              null,
+              2
+            ]
+          },
+          {
+            "a": [
+              1,
+              5
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "null-ranges",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "R"
+          }
+        ],
+        "values": [
+          [
+            null,
+            2
+          ]
+        ]
+      },
+      {
+        "unit": "v",
+        "fields": [
+          {
+            "field": "a",
+            "type": "R"
+          }
+        ],
+        "values": [
+          [
+            1,
+            5
+          ]
+        ]
+      }
+    ],
+    "op": "intersect",
+    "multi": false,
+    "expected": {
+      "a": [
+        1,
+        2
+      ]
+    }
+  },
+  {
+    "name": "null-ranges",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "R"
+          }
+        ],
+        "values": [
+          [
+            null,
+            2
+          ]
+        ]
+      },
+      {
+        "unit": "v",
+        "fields": [
+          {
+            "field": "a",
+            "type": "R"
+          }
+        ],
+        "values": [
+          [
+            1,
+            5
+          ]
+        ]
+      }
+    ],
+    "op": "intersect",
+    "multi": true,
+    "expected": {
+      "a": [
+        1,
+        2
+      ],
+      "vlPoint": {
+        "and": [
+          {
+            "or": [
+              {
+                "a": [
+                  null,
+                  2
+                ]
+              }
+            ]
+          },
+          {
+            "or": [
+              {
+                "a": [
+                  1,
+                  5
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "fields",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          1
+        ]
+      },
+      {
+        "unit": "v",
+        "fields": [
+          {
+            "field": "b",
+            "type": "E"
+          }
+        ],
+        "values": [
+          2
+        ]
+      }
+    ],
+    "op": "union",
+    "multi": false,
+    "expected": {
+      "a": [
+        1
+      ],
+      "b": [
+        2
+      ]
+    }
+  },
+  {
+    "name": "fields",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          1
+        ]
+      },
+      {
+        "unit": "v",
+        "fields": [
+          {
+            "field": "b",
+            "type": "E"
+          }
+        ],
+        "values": [
+          2
+        ]
+      }
+    ],
+    "op": "union",
+    "multi": true,
+    "expected": {
+      "a": [
+        1
+      ],
+      "b": [
+        2
+      ],
+      "vlPoint": {
+        "or": [
+          {
+            "a": 1
+          },
+          {
+            "b": 2
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "fields",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          1
+        ]
+      },
+      {
+        "unit": "v",
+        "fields": [
+          {
+            "field": "b",
+            "type": "E"
+          }
+        ],
+        "values": [
+          2
+        ]
+      }
+    ],
+    "op": "intersect",
+    "multi": false,
+    "expected": {
+      "a": [
+        1
+      ],
+      "b": [
+        2
+      ]
+    }
+  },
+  {
+    "name": "fields",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          1
+        ]
+      },
+      {
+        "unit": "v",
+        "fields": [
+          {
+            "field": "b",
+            "type": "E"
+          }
+        ],
+        "values": [
+          2
+        ]
+      }
+    ],
+    "op": "intersect",
+    "multi": true,
+    "expected": {
+      "a": [
+        1
+      ],
+      "b": [
+        2
+      ],
+      "vlPoint": {
+        "and": [
+          {
+            "or": [
+              {
+                "a": 1
+              }
+            ]
+          },
+          {
+            "or": [
+              {
+                "b": 2
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "prototype",
+    "rows": [
+      {
+        "unit": "__proto__",
+        "fields": [
+          {
+            "field": "__proto__",
+            "type": "E"
+          }
+        ],
+        "values": [
+          "one"
+        ]
+      },
+      {
+        "unit": "constructor",
+        "fields": [
+          {
+            "field": "__proto__",
+            "type": "E"
+          }
+        ],
+        "values": [
+          "two"
+        ]
+      }
+    ],
+    "op": "union",
+    "multi": false,
+    "expected": {
+      "__proto__": [
+        "one",
+        "two"
+      ]
+    }
+  },
+  {
+    "name": "prototype",
+    "rows": [
+      {
+        "unit": "__proto__",
+        "fields": [
+          {
+            "field": "__proto__",
+            "type": "E"
+          }
+        ],
+        "values": [
+          "one"
+        ]
+      },
+      {
+        "unit": "constructor",
+        "fields": [
+          {
+            "field": "__proto__",
+            "type": "E"
+          }
+        ],
+        "values": [
+          "two"
+        ]
+      }
+    ],
+    "op": "union",
+    "multi": true,
+    "expected": {
+      "__proto__": [
+        "one",
+        "two"
+      ],
+      "vlPoint": {
+        "or": [
+          {
+            "__proto__": "one"
+          },
+          {
+            "__proto__": "two"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "prototype",
+    "rows": [
+      {
+        "unit": "__proto__",
+        "fields": [
+          {
+            "field": "__proto__",
+            "type": "E"
+          }
+        ],
+        "values": [
+          "one"
+        ]
+      },
+      {
+        "unit": "constructor",
+        "fields": [
+          {
+            "field": "__proto__",
+            "type": "E"
+          }
+        ],
+        "values": [
+          "two"
+        ]
+      }
+    ],
+    "op": "intersect",
+    "multi": false,
+    "expected": {
+      "__proto__": []
+    }
+  },
+  {
+    "name": "prototype",
+    "rows": [
+      {
+        "unit": "__proto__",
+        "fields": [
+          {
+            "field": "__proto__",
+            "type": "E"
+          }
+        ],
+        "values": [
+          "one"
+        ]
+      },
+      {
+        "unit": "constructor",
+        "fields": [
+          {
+            "field": "__proto__",
+            "type": "E"
+          }
+        ],
+        "values": [
+          "two"
+        ]
+      }
+    ],
+    "op": "intersect",
+    "multi": true,
+    "expected": {
+      "__proto__": [],
+      "vlPoint": {
+        "and": [
+          {
+            "or": [
+              {
+                "__proto__": "one"
+              }
+            ]
+          },
+          {
+            "or": [
+              {
+                "__proto__": "two"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "numeric-units",
+    "rows": [
+      {
+        "unit": "12",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          12
+        ]
+      },
+      {
+        "unit": "2",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          2
+        ]
+      },
+      {
+        "unit": "1",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          1
+        ]
+      }
+    ],
+    "op": "union",
+    "multi": false,
+    "expected": {
+      "a": [
+        1,
+        2,
+        12
+      ]
+    }
+  },
+  {
+    "name": "numeric-units",
+    "rows": [
+      {
+        "unit": "12",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          12
+        ]
+      },
+      {
+        "unit": "2",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          2
+        ]
+      },
+      {
+        "unit": "1",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          1
+        ]
+      }
+    ],
+    "op": "union",
+    "multi": true,
+    "expected": {
+      "a": [
+        1,
+        2,
+        12
+      ],
+      "vlPoint": {
+        "or": [
+          {
+            "a": 1
+          },
+          {
+            "a": 2
+          },
+          {
+            "a": 12
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "numeric-units",
+    "rows": [
+      {
+        "unit": "12",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          12
+        ]
+      },
+      {
+        "unit": "2",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          2
+        ]
+      },
+      {
+        "unit": "1",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          1
+        ]
+      }
+    ],
+    "op": "intersect",
+    "multi": false,
+    "expected": {
+      "a": [
+        12
+      ]
+    }
+  },
+  {
+    "name": "numeric-units",
+    "rows": [
+      {
+        "unit": "12",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          12
+        ]
+      },
+      {
+        "unit": "2",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          2
+        ]
+      },
+      {
+        "unit": "1",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          1
+        ]
+      }
+    ],
+    "op": "intersect",
+    "multi": true,
+    "expected": {
+      "a": [
+        12
+      ],
+      "vlPoint": {
+        "and": [
+          {
+            "or": [
+              {
+                "a": 1
+              }
+            ]
+          },
+          {
+            "or": [
+              {
+                "a": 2
+              }
+            ]
+          },
+          {
+            "or": [
+              {
+                "a": 12
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "numeric-fields",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "12",
+            "type": "E"
+          },
+          {
+            "field": "2",
+            "type": "E"
+          },
+          {
+            "field": "1",
+            "type": "E"
+          }
+        ],
+        "values": [
+          12,
+          2,
+          1
+        ]
+      }
+    ],
+    "op": "union",
+    "multi": false,
+    "expected": {
+      "1": [
+        1
+      ],
+      "2": [
+        2
+      ],
+      "12": [
+        12
+      ]
+    }
+  },
+  {
+    "name": "numeric-fields",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "12",
+            "type": "E"
+          },
+          {
+            "field": "2",
+            "type": "E"
+          },
+          {
+            "field": "1",
+            "type": "E"
+          }
+        ],
+        "values": [
+          12,
+          2,
+          1
+        ]
+      }
+    ],
+    "op": "union",
+    "multi": true,
+    "expected": {
+      "1": [
+        1
+      ],
+      "2": [
+        2
+      ],
+      "12": [
+        12
+      ],
+      "vlPoint": {
+        "or": [
+          {
+            "1": 1,
+            "2": 2,
+            "12": 12
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "numeric-fields",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "12",
+            "type": "E"
+          },
+          {
+            "field": "2",
+            "type": "E"
+          },
+          {
+            "field": "1",
+            "type": "E"
+          }
+        ],
+        "values": [
+          12,
+          2,
+          1
+        ]
+      }
+    ],
+    "op": "intersect",
+    "multi": false,
+    "expected": {
+      "1": [
+        1
+      ],
+      "2": [
+        2
+      ],
+      "12": [
+        12
+      ]
+    }
+  },
+  {
+    "name": "numeric-fields",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "12",
+            "type": "E"
+          },
+          {
+            "field": "2",
+            "type": "E"
+          },
+          {
+            "field": "1",
+            "type": "E"
+          }
+        ],
+        "values": [
+          12,
+          2,
+          1
+        ]
+      }
+    ],
+    "op": "intersect",
+    "multi": true,
+    "expected": {
+      "1": [
+        1
+      ],
+      "2": [
+        2
+      ],
+      "12": [
+        12
+      ],
+      "vlPoint": {
+        "and": [
+          {
+            "or": [
+              {
+                "1": 1,
+                "2": 2,
+                "12": 12
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "mixed-types",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          [
+            1,
+            2
+          ]
+        ]
+      },
+      {
+        "unit": "v",
+        "fields": [
+          {
+            "field": "a",
+            "type": "R"
+          }
+        ],
+        "values": [
+          [
+            0,
+            3
+          ]
+        ]
+      }
+    ],
+    "op": "union",
+    "multi": false,
+    "expected": {
+      "a": [
+        0,
+        3
+      ]
+    }
+  },
+  {
+    "name": "mixed-types",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          [
+            1,
+            2
+          ]
+        ]
+      },
+      {
+        "unit": "v",
+        "fields": [
+          {
+            "field": "a",
+            "type": "R"
+          }
+        ],
+        "values": [
+          [
+            0,
+            3
+          ]
+        ]
+      }
+    ],
+    "op": "union",
+    "multi": true,
+    "expected": {
+      "a": [
+        0,
+        3
+      ],
+      "vlPoint": {
+        "or": [
+          {
+            "a": [
+              1,
+              2
+            ]
+          },
+          {
+            "a": [
+              0,
+              3
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "mixed-types",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          [
+            1,
+            2
+          ]
+        ]
+      },
+      {
+        "unit": "v",
+        "fields": [
+          {
+            "field": "a",
+            "type": "R"
+          }
+        ],
+        "values": [
+          [
+            0,
+            3
+          ]
+        ]
+      }
+    ],
+    "op": "intersect",
+    "multi": false,
+    "expected": {
+      "a": [
+        1,
+        2
+      ]
+    }
+  },
+  {
+    "name": "mixed-types",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "a",
+            "type": "E"
+          }
+        ],
+        "values": [
+          [
+            1,
+            2
+          ]
+        ]
+      },
+      {
+        "unit": "v",
+        "fields": [
+          {
+            "field": "a",
+            "type": "R"
+          }
+        ],
+        "values": [
+          [
+            0,
+            3
+          ]
+        ]
+      }
+    ],
+    "op": "intersect",
+    "multi": true,
+    "expected": {
+      "a": [
+        1,
+        2
+      ],
+      "vlPoint": {
+        "and": [
+          {
+            "or": [
+              {
+                "a": [
+                  1,
+                  2
+                ]
+              }
+            ]
+          },
+          {
+            "or": [
+              {
+                "a": [
+                  0,
+                  3
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "ids",
+    "rows": [
+      {
+        "unit": "u",
+        "_vgsid_": 1
+      },
+      {
+        "unit": "u",
+        "_vgsid_": 2
+      },
+      {
+        "unit": "v",
+        "_vgsid_": 2
+      },
+      {
+        "unit": "v",
+        "_vgsid_": 3
+      }
+    ],
+    "op": "union",
+    "multi": false,
+    "expected": {
+      "_vgsid_": {}
+    },
+    "ids": [
+      1,
+      2,
+      3
+    ],
+    "idType": "InternSet"
+  },
+  {
+    "name": "ids",
+    "rows": [
+      {
+        "unit": "u",
+        "_vgsid_": 1
+      },
+      {
+        "unit": "u",
+        "_vgsid_": 2
+      },
+      {
+        "unit": "v",
+        "_vgsid_": 2
+      },
+      {
+        "unit": "v",
+        "_vgsid_": 3
+      }
+    ],
+    "op": "union",
+    "multi": true,
+    "expected": {
+      "_vgsid_": {},
+      "vlPoint": {
+        "or": [
+          {
+            "_vgsid_": 1
+          },
+          {
+            "_vgsid_": 2
+          },
+          {
+            "_vgsid_": 2
+          },
+          {
+            "_vgsid_": 3
+          }
+        ]
+      }
+    },
+    "ids": [
+      1,
+      2,
+      3
+    ],
+    "idType": "InternSet"
+  },
+  {
+    "name": "ids",
+    "rows": [
+      {
+        "unit": "u",
+        "_vgsid_": 1
+      },
+      {
+        "unit": "u",
+        "_vgsid_": 2
+      },
+      {
+        "unit": "v",
+        "_vgsid_": 2
+      },
+      {
+        "unit": "v",
+        "_vgsid_": 3
+      }
+    ],
+    "op": "intersect",
+    "multi": false,
+    "expected": {
+      "_vgsid_": {}
+    },
+    "ids": [
+      2
+    ],
+    "idType": "InternSet"
+  },
+  {
+    "name": "ids",
+    "rows": [
+      {
+        "unit": "u",
+        "_vgsid_": 1
+      },
+      {
+        "unit": "u",
+        "_vgsid_": 2
+      },
+      {
+        "unit": "v",
+        "_vgsid_": 2
+      },
+      {
+        "unit": "v",
+        "_vgsid_": 3
+      }
+    ],
+    "op": "intersect",
+    "multi": true,
+    "expected": {
+      "_vgsid_": {},
+      "vlPoint": {
+        "and": [
+          {
+            "or": [
+              {
+                "_vgsid_": 1
+              },
+              {
+                "_vgsid_": 2
+              }
+            ]
+          },
+          {
+            "or": [
+              {
+                "_vgsid_": 2
+              },
+              {
+                "_vgsid_": 3
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "ids": [
+      2
+    ],
+    "idType": "InternSet"
+  },
+  {
+    "name": "id-field",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "_vgsid_",
+            "type": "E"
+          }
+        ],
+        "values": [
+          [
+            1,
+            2
+          ]
+        ]
+      },
+      {
+        "unit": "v",
+        "fields": [
+          {
+            "field": "_vgsid_",
+            "type": "E"
+          }
+        ],
+        "values": [
+          [
+            2,
+            3
+          ]
+        ]
+      }
+    ],
+    "op": "union",
+    "multi": false,
+    "expected": {
+      "_vgsid_": {}
+    },
+    "ids": [
+      1,
+      2,
+      3
+    ],
+    "idType": "InternSet"
+  },
+  {
+    "name": "id-field",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "_vgsid_",
+            "type": "E"
+          }
+        ],
+        "values": [
+          [
+            1,
+            2
+          ]
+        ]
+      },
+      {
+        "unit": "v",
+        "fields": [
+          {
+            "field": "_vgsid_",
+            "type": "E"
+          }
+        ],
+        "values": [
+          [
+            2,
+            3
+          ]
+        ]
+      }
+    ],
+    "op": "union",
+    "multi": true,
+    "expected": {
+      "_vgsid_": {},
+      "vlPoint": {
+        "or": [
+          {
+            "_vgsid_": [
+              1,
+              2
+            ]
+          },
+          {
+            "_vgsid_": [
+              2,
+              3
+            ]
+          }
+        ]
+      }
+    },
+    "ids": [
+      1,
+      2,
+      3
+    ],
+    "idType": "InternSet"
+  },
+  {
+    "name": "id-field",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "_vgsid_",
+            "type": "E"
+          }
+        ],
+        "values": [
+          [
+            1,
+            2
+          ]
+        ]
+      },
+      {
+        "unit": "v",
+        "fields": [
+          {
+            "field": "_vgsid_",
+            "type": "E"
+          }
+        ],
+        "values": [
+          [
+            2,
+            3
+          ]
+        ]
+      }
+    ],
+    "op": "intersect",
+    "multi": false,
+    "expected": {
+      "_vgsid_": {}
+    },
+    "ids": [
+      2
+    ],
+    "idType": "InternSet"
+  },
+  {
+    "name": "id-field",
+    "rows": [
+      {
+        "unit": "u",
+        "fields": [
+          {
+            "field": "_vgsid_",
+            "type": "E"
+          }
+        ],
+        "values": [
+          [
+            1,
+            2
+          ]
+        ]
+      },
+      {
+        "unit": "v",
+        "fields": [
+          {
+            "field": "_vgsid_",
+            "type": "E"
+          }
+        ],
+        "values": [
+          [
+            2,
+            3
+          ]
+        ]
+      }
+    ],
+    "op": "intersect",
+    "multi": true,
+    "expected": {
+      "_vgsid_": {},
+      "vlPoint": {
+        "and": [
+          {
+            "or": [
+              {
+                "_vgsid_": [
+                  1,
+                  2
+                ]
+              }
+            ]
+          },
+          {
+            "or": [
+              {
+                "_vgsid_": [
+                  2,
+                  3
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "ids": [
+      2
+    ],
+    "idType": "InternSet"
+  }
+]

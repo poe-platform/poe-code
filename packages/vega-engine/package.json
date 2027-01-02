@@ -1,0 +1,34 @@
+{
+  "name": "@poe-code/vega-engine",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Independent Rust Vega grammar, dataflow and rendering with portable JavaScript bindings",
+  "type": "module",
+  "license": "MIT",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "browser": "./dist/index.js",
+      "workerd": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md",
+    "assets/LICENSE.txt",
+    "assets/LICENSE.Liberation",
+    "assets/LICENSE.Vega-palettes"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/guard-package-dist.mjs && node scripts/build.mjs",
+    "typecheck": "node --check src/index.js",
+    "lint": "node --check src/index.js && cargo clippy --offline --all-targets --target-dir ../../out/vega-target -- -D warnings",
+    "test": "cargo test --offline --target-dir ../../out/vega-target && node --test test/*.test.mjs",
+    "test:unit": "cargo test --offline --target-dir ../../out/vega-target && node --test test/*.test.mjs"
+  },
+  "sideEffects": false
+}

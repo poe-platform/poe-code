@@ -1,0 +1,189 @@
+[
+  {
+    "source": "x\n\"oops",
+    "format": {
+      "type": "csv"
+    },
+    "rows": [
+      {
+        "x": "oops"
+      }
+    ]
+  },
+  {
+    "source": "x\n\"oops\n",
+    "format": {
+      "type": "csv"
+    },
+    "rows": [
+      {
+        "x": "oops\n"
+      }
+    ]
+  },
+  {
+    "source": "x\n\"oops\r\n",
+    "format": {
+      "type": "csv"
+    },
+    "rows": [
+      {
+        "x": "oops\r"
+      }
+    ]
+  },
+  {
+    "source": "x\n\"",
+    "format": {
+      "type": "csv"
+    },
+    "rows": [
+      {
+        "x": ""
+      }
+    ]
+  },
+  {
+    "source": "x\n\"a\"\"",
+    "format": {
+      "type": "csv"
+    },
+    "rows": [
+      {
+        "x": "a\""
+      }
+    ]
+  },
+  {
+    "source": "x\n\"a\"\"\"",
+    "format": {
+      "type": "csv"
+    },
+    "rows": [
+      {
+        "x": "a\""
+      }
+    ]
+  },
+  {
+    "source": "x,y\n\"a,b",
+    "format": {
+      "type": "csv"
+    },
+    "rows": [
+      {
+        "x": "a,b",
+        "y": ""
+      }
+    ]
+  },
+  {
+    "source": "x,y\n\"a,b\nc,d",
+    "format": {
+      "type": "csv"
+    },
+    "rows": [
+      {
+        "x": "a,b\nc,d",
+        "y": ""
+      }
+    ]
+  },
+  {
+    "source": "x,y\n\"a,b\r\nc,d",
+    "format": {
+      "type": "csv"
+    },
+    "rows": [
+      {
+        "x": "a,b\r\nc,d",
+        "y": ""
+      }
+    ]
+  },
+  {
+    "source": "x\n\"ok\"\n",
+    "format": {
+      "type": "csv"
+    },
+    "rows": [
+      {
+        "x": "ok"
+      }
+    ]
+  },
+  {
+    "source": "x\n\"a\"\n\"b",
+    "format": {
+      "type": "csv"
+    },
+    "rows": [
+      {
+        "x": "a"
+      },
+      {
+        "x": "b"
+      }
+    ]
+  },
+  {
+    "source": "x\n",
+    "format": {
+      "type": "csv"
+    },
+    "rows": []
+  },
+  {
+    "source": "x\n\n",
+    "format": {
+      "type": "csv"
+    },
+    "rows": [
+      {
+        "x": ""
+      }
+    ]
+  },
+  {
+    "source": "\"oops",
+    "format": {
+      "type": "tsv",
+      "delimiter": "\t"
+    },
+    "rows": []
+  },
+  {
+    "source": "\"oops",
+    "format": {
+      "type": "dsv",
+      "delimiter": ";"
+    },
+    "rows": []
+  },
+  {
+    "source": "\"oops",
+    "format": {
+      "type": "csv",
+      "header": [
+        "x"
+      ],
+      "delimiter": ","
+    },
+    "rows": [
+      {
+        "x": "oops"
+      }
+    ]
+  },
+  {
+    "source": "\"12",
+    "format": {
+      "type": "csv",
+      "parse": {
+        "x": "number"
+      },
+      "delimiter": ","
+    },
+    "rows": []
+  }
+]

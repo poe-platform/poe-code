@@ -1,0 +1,134 @@
+[
+  {
+    "name": "malformed JSON",
+    "source": "{bad",
+    "format": {
+      "type": "json"
+    },
+    "rows": [],
+    "warning": true,
+    "inlineError": true
+  },
+  {
+    "name": "trailing JSON",
+    "source": "[]x",
+    "format": {
+      "type": "json"
+    },
+    "rows": [],
+    "warning": true,
+    "inlineError": true
+  },
+  {
+    "name": "unknown format",
+    "source": "[]",
+    "format": {
+      "type": "unsupported"
+    },
+    "rows": [],
+    "warning": true,
+    "inlineError": true
+  },
+  {
+    "name": "numeric format type",
+    "source": "[]",
+    "format": {
+      "type": 17
+    },
+    "rows": [],
+    "warning": true,
+    "inlineError": true
+  },
+  {
+    "name": "null format type",
+    "source": "[]",
+    "format": {
+      "type": null
+    },
+    "rows": [],
+    "warning": false,
+    "inlineError": false
+  },
+  {
+    "name": "empty format type",
+    "source": "[]",
+    "format": {
+      "type": ""
+    },
+    "rows": [],
+    "warning": false,
+    "inlineError": false
+  },
+  {
+    "name": "invalid property",
+    "source": "[]",
+    "format": {
+      "property": 17
+    },
+    "rows": [],
+    "warning": true,
+    "inlineError": true
+  },
+  {
+    "name": "unknown parse",
+    "source": "[{\"x\":1}]",
+    "format": {
+      "parse": {
+        "x": "wrong"
+      }
+    },
+    "rows": [],
+    "warning": true,
+    "inlineError": true
+  },
+  {
+    "name": "unknown parse null",
+    "source": "[{\"x\":null}]",
+    "format": {
+      "parse": {
+        "x": "wrong"
+      }
+    },
+    "rows": [],
+    "warning": true,
+    "inlineError": true
+  },
+  {
+    "name": "unknown parse empty",
+    "source": "[]",
+    "format": {
+      "parse": {
+        "x": "wrong"
+      }
+    },
+    "rows": [],
+    "warning": false,
+    "inlineError": false
+  },
+  {
+    "name": "numeric parse type",
+    "source": "[{\"x\":1}]",
+    "format": {
+      "parse": {
+        "x": 17
+      }
+    },
+    "rows": [],
+    "warning": true,
+    "inlineError": true
+  },
+  {
+    "name": "unknown CSV parse",
+    "source": "x\n1",
+    "format": {
+      "type": "csv",
+      "parse": {
+        "x": "wrong"
+      },
+      "delimiter": ","
+    },
+    "rows": [],
+    "warning": true,
+    "inlineError": true
+  }
+]

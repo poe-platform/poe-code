@@ -1,0 +1,1638 @@
+[
+  {
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "path",
+          "name": "curve",
+          "encode": {
+            "update": {
+              "path": {
+                "value": "M3,7A30,12 25 1 0 50,20"
+              },
+              "scaleX": {
+                "value": -1.5
+              },
+              "scaleY": {
+                "value": -0.75
+              },
+              "angle": {
+                "value": 0
+              },
+              "stroke": {
+                "value": "black"
+              },
+              "strokeWidth": {
+                "value": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dimensions": [
+      "111",
+      "53"
+    ],
+    "origin": "106,48",
+    "geometry": [
+      -96.60977259698454,
+      -38.85382549537286,
+      -4.5,
+      -5.25
+    ]
+  },
+  {
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "path",
+          "name": "curve",
+          "encode": {
+            "update": {
+              "path": {
+                "value": "M3,7A30,12 25 1 1 50,20"
+              },
+              "scaleX": {
+                "value": -1.5
+              },
+              "scaleY": {
+                "value": -0.75
+              },
+              "angle": {
+                "value": 0
+              },
+              "stroke": {
+                "value": "black"
+              },
+              "strokeWidth": {
+                "value": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dimensions": [
+      "112",
+      "53"
+    ],
+    "origin": "85,25",
+    "geometry": [
+      -75.00000000000001,
+      -15.00000000000001,
+      17.10977259698456,
+      18.603825495372867
+    ]
+  },
+  {
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "path",
+          "name": "curve",
+          "encode": {
+            "update": {
+              "path": {
+                "value": "M3,7A30,12 25 1 0 50,20"
+              },
+              "scaleX": {
+                "value": -1.5
+              },
+              "scaleY": {
+                "value": -0.75
+              },
+              "angle": {
+                "value": 31
+              },
+              "stroke": {
+                "value": "black"
+              },
+              "strokeWidth": {
+                "value": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dimensions": [
+      "83",
+      "96"
+    ],
+    "origin": "75,91",
+    "geometry": [
+      -65.2910193447202,
+      -81.41811930567397,
+      -1.1533029598817213,
+      -6.817799665781333
+    ]
+  },
+  {
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "path",
+          "name": "curve",
+          "encode": {
+            "update": {
+              "path": {
+                "value": "M3,7A30,12 25 1 1 50,20"
+              },
+              "scaleX": {
+                "value": -1.5
+              },
+              "scaleY": {
+                "value": -0.75
+              },
+              "angle": {
+                "value": 31
+              },
+              "stroke": {
+                "value": "black"
+              },
+              "strokeWidth": {
+                "value": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dimensions": [
+      "83",
+      "94"
+    ],
+    "origin": "66,61",
+    "geometry": [
+      -56.56197642900762,
+      -51.48536512878576,
+      7.575739955830876,
+      23.114954511106884
+    ]
+  },
+  {
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "path",
+          "name": "curve",
+          "encode": {
+            "update": {
+              "path": {
+                "value": "M3,7A30,12 25 1 0 50,20"
+              },
+              "scaleX": {
+                "value": -1.5
+              },
+              "scaleY": {
+                "value": 0.75
+              },
+              "angle": {
+                "value": 0
+              },
+              "stroke": {
+                "value": "black"
+              },
+              "strokeWidth": {
+                "value": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dimensions": [
+      "146",
+      "71"
+    ],
+    "origin": "141,46",
+    "geometry": [
+      -131.79617561108554,
+      -36.367978787609175,
+      -4.5,
+      15.000000000000021
+    ]
+  },
+  {
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "path",
+          "name": "curve",
+          "encode": {
+            "update": {
+              "path": {
+                "value": "M3,7A30,12 25 1 1 50,20"
+              },
+              "scaleX": {
+                "value": -1.5
+              },
+              "scaleY": {
+                "value": 0.75
+              },
+              "angle": {
+                "value": 0
+              },
+              "stroke": {
+                "value": "black"
+              },
+              "strokeWidth": {
+                "value": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dimensions": [
+      "146",
+      "71"
+    ],
+    "origin": "84,5",
+    "geometry": [
+      -74.99999999999997,
+      5.25,
+      52.29617561108555,
+      56.6179787876092
+    ]
+  },
+  {
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "path",
+          "name": "curve",
+          "encode": {
+            "update": {
+              "path": {
+                "value": "M3,7A30,12 25 1 0 50,20"
+              },
+              "scaleX": {
+                "value": -1.5
+              },
+              "scaleY": {
+                "value": 0.75
+              },
+              "angle": {
+                "value": 31
+              },
+              "stroke": {
+                "value": "black"
+              },
+              "strokeWidth": {
+                "value": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dimensions": [
+      "113",
+      "118"
+    ],
+    "origin": "108,106",
+    "geometry": [
+      -98.25863410142568,
+      -96.37918704272968,
+      -6.56120274643729,
+      2.182456991590847
+    ]
+  },
+  {
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "path",
+          "name": "curve",
+          "encode": {
+            "update": {
+              "path": {
+                "value": "M3,7A30,12 25 1 1 50,20"
+              },
+              "scaleX": {
+                "value": -1.5
+              },
+              "scaleY": {
+                "value": 0.75
+              },
+              "angle": {
+                "value": 31
+              },
+              "stroke": {
+                "value": "black"
+              },
+              "strokeWidth": {
+                "value": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dimensions": [
+      "111",
+      "117"
+    ],
+    "origin": "82,35",
+    "geometry": [
+      -72.01311867630922,
+      -25.770346107722354,
+      19.684312678679138,
+      72.79129792659815
+    ]
+  },
+  {
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "path",
+          "name": "curve",
+          "encode": {
+            "update": {
+              "path": {
+                "value": "M3,7A30,12 25 1 0 50,20"
+              },
+              "scaleX": {
+                "value": 1.5
+              },
+              "scaleY": {
+                "value": -0.75
+              },
+              "angle": {
+                "value": 0
+              },
+              "stroke": {
+                "value": "black"
+              },
+              "strokeWidth": {
+                "value": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dimensions": [
+      "146",
+      "70"
+    ],
+    "origin": "5,24",
+    "geometry": [
+      4.5,
+      -14.999999999999996,
+      131.79617561108557,
+      36.367978787609175
+    ]
+  },
+  {
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "path",
+          "name": "curve",
+          "encode": {
+            "update": {
+              "path": {
+                "value": "M3,7A30,12 25 1 1 50,20"
+              },
+              "scaleX": {
+                "value": 1.5
+              },
+              "scaleY": {
+                "value": -0.75
+              },
+              "angle": {
+                "value": 0
+              },
+              "stroke": {
+                "value": "black"
+              },
+              "strokeWidth": {
+                "value": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dimensions": [
+      "146",
+      "71"
+    ],
+    "origin": "62,66",
+    "geometry": [
+      -52.296175611085545,
+      -56.61797878760918,
+      75,
+      -5.25
+    ]
+  },
+  {
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "path",
+          "name": "curve",
+          "encode": {
+            "update": {
+              "path": {
+                "value": "M3,7A30,12 25 1 0 50,20"
+              },
+              "scaleX": {
+                "value": 1.5
+              },
+              "scaleY": {
+                "value": -0.75
+              },
+              "angle": {
+                "value": 31
+              },
+              "stroke": {
+                "value": "black"
+              },
+              "strokeWidth": {
+                "value": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dimensions": [
+      "113",
+      "118"
+    ],
+    "origin": "5,12",
+    "geometry": [
+      6.56120274643729,
+      -2.182456991590847,
+      98.25863410142566,
+      96.3791870427297
+    ]
+  },
+  {
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "path",
+          "name": "curve",
+          "encode": {
+            "update": {
+              "path": {
+                "value": "M3,7A30,12 25 1 1 50,20"
+              },
+              "scaleX": {
+                "value": 1.5
+              },
+              "scaleY": {
+                "value": -0.75
+              },
+              "angle": {
+                "value": 31
+              },
+              "stroke": {
+                "value": "black"
+              },
+              "strokeWidth": {
+                "value": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dimensions": [
+      "111",
+      "117"
+    ],
+    "origin": "29,82",
+    "geometry": [
+      -19.684312678679134,
+      -72.79129792659813,
+      72.01311867630923,
+      25.77034610772238
+    ]
+  },
+  {
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "path",
+          "name": "curve",
+          "encode": {
+            "update": {
+              "path": {
+                "value": "M3,7A30,12 25 1 0 50,20"
+              },
+              "scaleX": {
+                "value": 1.5
+              },
+              "scaleY": {
+                "value": 0.75
+              },
+              "angle": {
+                "value": 0
+              },
+              "stroke": {
+                "value": "black"
+              },
+              "strokeWidth": {
+                "value": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dimensions": [
+      "111",
+      "53"
+    ],
+    "origin": "5,5",
+    "geometry": [
+      4.5,
+      5.25,
+      96.60977259698456,
+      38.853825495372874
+    ]
+  },
+  {
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "path",
+          "name": "curve",
+          "encode": {
+            "update": {
+              "path": {
+                "value": "M3,7A30,12 25 1 1 50,20"
+              },
+              "scaleX": {
+                "value": 1.5
+              },
+              "scaleY": {
+                "value": 0.75
+              },
+              "angle": {
+                "value": 0
+              },
+              "stroke": {
+                "value": "black"
+              },
+              "strokeWidth": {
+                "value": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dimensions": [
+      "111",
+      "53"
+    ],
+    "origin": "27,28",
+    "geometry": [
+      -17.109772596984563,
+      -18.603825495372867,
+      75,
+      15.000000000000004
+    ]
+  },
+  {
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "path",
+          "name": "curve",
+          "encode": {
+            "update": {
+              "path": {
+                "value": "M3,7A30,12 25 1 0 50,20"
+              },
+              "scaleX": {
+                "value": 1.5
+              },
+              "scaleY": {
+                "value": 0.75
+              },
+              "angle": {
+                "value": 31
+              },
+              "stroke": {
+                "value": "black"
+              },
+              "strokeWidth": {
+                "value": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dimensions": [
+      "83",
+      "96"
+    ],
+    "origin": "8,5",
+    "geometry": [
+      1.1533029598817213,
+      6.817799665781333,
+      65.2910193447202,
+      81.41811930567397
+    ]
+  },
+  {
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "path",
+          "name": "curve",
+          "encode": {
+            "update": {
+              "path": {
+                "value": "M3,7A30,12 25 1 1 50,20"
+              },
+              "scaleX": {
+                "value": 1.5
+              },
+              "scaleY": {
+                "value": 0.75
+              },
+              "angle": {
+                "value": 31
+              },
+              "stroke": {
+                "value": "black"
+              },
+              "strokeWidth": {
+                "value": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dimensions": [
+      "83",
+      "94"
+    ],
+    "origin": "17,33",
+    "geometry": [
+      -7.575739955830878,
+      -23.114954511106887,
+      56.56197642900761,
+      51.485365128785745
+    ]
+  },
+  {
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "path",
+          "name": "curve",
+          "encode": {
+            "update": {
+              "path": {
+                "value": "M3,7a30,12 25 0 1 47,13"
+              },
+              "scaleX": {
+                "value": -1.5
+              },
+              "scaleY": {
+                "value": 0.75
+              },
+              "angle": {
+                "value": 31
+              },
+              "stroke": {
+                "value": "black"
+              },
+              "strokeWidth": {
+                "value": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dimensions": [
+      "111",
+      "117"
+    ],
+    "origin": "82,35",
+    "geometry": [
+      -72.01311867630922,
+      -25.770346107722354,
+      19.684312678679138,
+      72.79129792659815
+    ]
+  },
+  {
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "path",
+          "name": "curve",
+          "encode": {
+            "update": {
+              "path": {
+                "value": "M3,7A30,12 25 0 0 50,20"
+              },
+              "scaleX": {
+                "value": -1.5
+              },
+              "scaleY": {
+                "value": 0.75
+              },
+              "angle": {
+                "value": 31
+              },
+              "stroke": {
+                "value": "black"
+              },
+              "strokeWidth": {
+                "value": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dimensions": [
+      "113",
+      "118"
+    ],
+    "origin": "108,106",
+    "geometry": [
+      -98.25863410142568,
+      -96.37918704272968,
+      -6.56120274643729,
+      2.182456991590847
+    ]
+  },
+  {
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "path",
+          "name": "curve",
+          "encode": {
+            "update": {
+              "path": {
+                "value": "M3,7A0,12 25 1 0 50,20"
+              },
+              "scaleX": {
+                "value": -1.5
+              },
+              "scaleY": {
+                "value": 0.75
+              },
+              "angle": {
+                "value": 31
+              },
+              "stroke": {
+                "value": "black"
+              },
+              "strokeWidth": {
+                "value": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dimensions": [
+      "87",
+      "47"
+    ],
+    "origin": "82,35",
+    "geometry": [
+      -72.01311867630923,
+      -25.770346107722375,
+      -6.56120274643729,
+      2.182456991590847
+    ]
+  },
+  {
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "path",
+          "name": "curve",
+          "encode": {
+            "update": {
+              "path": {
+                "value": "M3,7A30,0 25 1 0 50,20"
+              },
+              "scaleX": {
+                "value": -1.5
+              },
+              "scaleY": {
+                "value": 0.75
+              },
+              "angle": {
+                "value": 31
+              },
+              "stroke": {
+                "value": "black"
+              },
+              "strokeWidth": {
+                "value": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dimensions": [
+      "87",
+      "47"
+    ],
+    "origin": "82,35",
+    "geometry": [
+      -72.01311867630923,
+      -25.770346107722375,
+      -6.56120274643729,
+      2.182456991590847
+    ]
+  },
+  {
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "path",
+          "name": "curve",
+          "encode": {
+            "update": {
+              "path": {
+                "value": "M3,7A30,12 25 1 0 3,7"
+              },
+              "scaleX": {
+                "value": -1.5
+              },
+              "scaleY": {
+                "value": 0.75
+              },
+              "angle": {
+                "value": 31
+              },
+              "stroke": {
+                "value": "black"
+              },
+              "strokeWidth": {
+                "value": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dimensions": [
+      "21",
+      "19"
+    ],
+    "origin": "16,7",
+    "geometry": [
+      -6.56120274643729,
+      2.1824569915908465,
+      -6.56120274643729,
+      2.182456991590847
+    ]
+  },
+  {
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "path",
+          "name": "curve",
+          "encode": {
+            "update": {
+              "path": {
+                "value": "M3,7A30,12 25 1 0 50,20A15,18 0 0 1 30,40"
+              },
+              "scaleX": {
+                "value": -1.5
+              },
+              "scaleY": {
+                "value": 0.75
+              },
+              "angle": {
+                "value": 31
+              },
+              "stroke": {
+                "value": "black"
+              },
+              "strokeWidth": {
+                "value": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dimensions": [
+      "113",
+      "118"
+    ],
+    "origin": "108,106",
+    "geometry": [
+      -98.25863410142568,
+      -96.37918704272968,
+      -6.56120274643729,
+      2.5383056501109316
+    ]
+  },
+  {
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "symbol",
+          "name": "curve",
+          "encode": {
+            "update": {
+              "shape": {
+                "value": "M3,7A30,12 25 1 0 50,20"
+              },
+              "size": {
+                "value": 4
+              },
+              "x": {
+                "value": 23
+              },
+              "y": {
+                "value": -11
+              },
+              "angle": {
+                "value": 0
+              },
+              "fill": {
+                "value": null
+              },
+              "stroke": {
+                "value": "black"
+              },
+              "strokeWidth": {
+                "value": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dimensions": [
+      "95",
+      "49"
+    ],
+    "origin": "5,13",
+    "geometry": [
+      24.731607180516612,
+      -4,
+      80.05162697010194,
+      26.587774770373017
+    ]
+  },
+  {
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "symbol",
+          "name": "curve",
+          "encode": {
+            "update": {
+              "shape": {
+                "value": "M3,7A30,12 25 1 0 50,20"
+              },
+              "size": {
+                "value": 4
+              },
+              "x": {
+                "value": 23
+              },
+              "y": {
+                "value": -11
+              },
+              "angle": {
+                "value": 31
+              },
+              "fill": {
+                "value": null
+              },
+              "stroke": {
+                "value": "black"
+              },
+              "strokeWidth": {
+                "value": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dimensions": [
+      "71",
+      "70"
+    ],
+    "origin": "5,13",
+    "geometry": [
+      17.936328026100078,
+      -3.4547146703550515,
+      56.94630658889364,
+      47.801202373659976
+    ]
+  },
+  {
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "symbol",
+          "name": "curve",
+          "encode": {
+            "update": {
+              "shape": {
+                "value": "M3,7A30,12 25 1 0 50,20"
+              },
+              "size": {
+                "value": 4
+              },
+              "x": {
+                "value": 23
+              },
+              "y": {
+                "value": -11
+              },
+              "angle": {
+                "value": 45
+              },
+              "fill": {
+                "value": null
+              },
+              "stroke": {
+                "value": "black"
+              },
+              "strokeWidth": {
+                "value": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dimensions": [
+      "59",
+      "76"
+    ],
+    "origin": "5,13",
+    "geometry": [
+      13.771468112753826,
+      -3.9289321881345245,
+      44.26501682853163,
+      53.04151189510125
+    ]
+  },
+  {
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "symbol",
+          "name": "curve",
+          "encode": {
+            "update": {
+              "shape": {
+                "value": "M3,7A30,12 25 1 0 50,20"
+              },
+              "size": {
+                "value": 4
+              },
+              "x": {
+                "value": 23
+              },
+              "y": {
+                "value": -11
+              },
+              "angle": {
+                "value": 90
+              },
+              "fill": {
+                "value": null
+              },
+              "stroke": {
+                "value": "black"
+              },
+              "strokeWidth": {
+                "value": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dimensions": [
+      "49",
+      "75"
+    ],
+    "origin": "24,19",
+    "geometry": [
+      -14.587774770373017,
+      -9.268392819483386,
+      16,
+      46.051626970101935
+    ]
+  },
+  {
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "symbol",
+          "name": "curve",
+          "encode": {
+            "update": {
+              "shape": {
+                "value": "M3,7A30,12 25 1 0 50,20"
+              },
+              "size": {
+                "value": 64
+              },
+              "x": {
+                "value": 23
+              },
+              "y": {
+                "value": -11
+              },
+              "angle": {
+                "value": 0
+              },
+              "fill": {
+                "value": null
+              },
+              "stroke": {
+                "value": "black"
+              },
+              "strokeWidth": {
+                "value": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dimensions": [
+      "266",
+      "154"
+    ],
+    "origin": "5,5",
+    "geometry": [
+      29.92642872206645,
+      17,
+      251.20650788040774,
+      139.35109908149207
+    ]
+  },
+  {
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "symbol",
+          "name": "curve",
+          "encode": {
+            "update": {
+              "shape": {
+                "value": "M3,7A30,12 25 1 0 50,20"
+              },
+              "size": {
+                "value": 64
+              },
+              "x": {
+                "value": 23
+              },
+              "y": {
+                "value": -11
+              },
+              "angle": {
+                "value": 31
+              },
+              "fill": {
+                "value": null
+              },
+              "stroke": {
+                "value": "black"
+              },
+              "strokeWidth": {
+                "value": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dimensions": [
+      "175",
+      "239"
+    ],
+    "origin": "7,5",
+    "geometry": [
+      2.7453121044003055,
+      19.181141318579794,
+      158.78522635557457,
+      224.2048094946399
+    ]
+  },
+  {
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "symbol",
+          "name": "curve",
+          "encode": {
+            "update": {
+              "shape": {
+                "value": "M3,7A30,12 25 1 0 50,20"
+              },
+              "size": {
+                "value": 64
+              },
+              "x": {
+                "value": 23
+              },
+              "y": {
+                "value": -11
+              },
+              "angle": {
+                "value": 45
+              },
+              "fill": {
+                "value": null
+              },
+              "stroke": {
+                "value": "black"
+              },
+              "strokeWidth": {
+                "value": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dimensions": [
+      "141",
+      "260"
+    ],
+    "origin": "23,5",
+    "geometry": [
+      -13.914127548984695,
+      17.284271247461902,
+      108.06006731412651,
+      245.166047580405
+    ]
+  },
+  {
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "symbol",
+          "name": "curve",
+          "encode": {
+            "update": {
+              "shape": {
+                "value": "M3,7A30,12 25 1 0 50,20"
+              },
+              "size": {
+                "value": 64
+              },
+              "x": {
+                "value": 23
+              },
+              "y": {
+                "value": -11
+              },
+              "angle": {
+                "value": 90
+              },
+              "fill": {
+                "value": null
+              },
+              "stroke": {
+                "value": "black"
+              },
+              "strokeWidth": {
+                "value": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dimensions": [
+      "142",
+      "241"
+    ],
+    "origin": "137,14",
+    "geometry": [
+      -127.35109908149207,
+      -4.073571277933548,
+      -5,
+      217.20650788040774
+    ]
+  },
+  {
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "symbol",
+          "name": "curve",
+          "encode": {
+            "update": {
+              "shape": {
+                "value": "M3,7A30,12 25 1 0 50,20"
+              },
+              "size": {
+                "value": 2500
+              },
+              "x": {
+                "value": 23
+              },
+              "y": {
+                "value": -11
+              },
+              "angle": {
+                "value": 0
+              },
+              "fill": {
+                "value": null
+              },
+              "stroke": {
+                "value": "black"
+              },
+              "strokeWidth": {
+                "value": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dimensions": [
+      "1464",
+      "943"
+    ],
+    "origin": "5,5",
+    "geometry": [
+      66.29017951291533,
+      164,
+      1449.2906742525483,
+      928.6943692593254
+    ]
+  },
+  {
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "symbol",
+          "name": "curve",
+          "encode": {
+            "update": {
+              "shape": {
+                "value": "M3,7A30,12 25 1 0 50,20"
+              },
+              "size": {
+                "value": 2500
+              },
+              "x": {
+                "value": 23
+              },
+              "y": {
+                "value": -11
+              },
+              "angle": {
+                "value": 31
+              },
+              "fill": {
+                "value": null
+              },
+              "stroke": {
+                "value": "black"
+              },
+              "strokeWidth": {
+                "value": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dimensions": [
+      "994",
+      "1474"
+    ],
+    "origin": "113,5",
+    "geometry": [
+      -103.59179934749812,
+      177.6321332411237,
+      871.6576647223409,
+      1459.030059341499
+    ]
+  },
+  {
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "symbol",
+          "name": "curve",
+          "encode": {
+            "update": {
+              "shape": {
+                "value": "M3,7A30,12 25 1 0 50,20"
+              },
+              "size": {
+                "value": 2500
+              },
+              "x": {
+                "value": 23
+              },
+              "y": {
+                "value": -11
+              },
+              "angle": {
+                "value": 45
+              },
+              "fill": {
+                "value": null
+              },
+              "stroke": {
+                "value": "black"
+              },
+              "strokeWidth": {
+                "value": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dimensions": [
+      "781",
+      "1605"
+    ],
+    "origin": "217,5",
+    "geometry": [
+      -207.71329718115436,
+      165.7766952966369,
+      554.6254207132906,
+      1590.0377973775312
+    ]
+  },
+  {
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "symbol",
+          "name": "curve",
+          "encode": {
+            "update": {
+              "shape": {
+                "value": "M3,7A30,12 25 1 0 50,20"
+              },
+              "size": {
+                "value": 2500
+              },
+              "x": {
+                "value": 23
+              },
+              "y": {
+                "value": -11
+              },
+              "angle": {
+                "value": 90
+              },
+              "fill": {
+                "value": null
+              },
+              "stroke": {
+                "value": "black"
+              },
+              "strokeWidth": {
+                "value": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dimensions": [
+      "931",
+      "1430"
+    ],
+    "origin": "926,5",
+    "geometry": [
+      -916.6943692593252,
+      32.29017951291531,
+      -152,
+      1415.2906742525481
+    ]
+  }
+]

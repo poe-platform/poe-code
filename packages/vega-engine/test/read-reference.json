@@ -1,0 +1,263 @@
+[
+  {
+    "name": "slash dates",
+    "source": "[{\"x\":\"2001/01/01 00:47\"},{\"x\":\"2001/01/02 12:30\"},{\"x\":null}]",
+    "format": {
+      "parse": "auto"
+    },
+    "expected": [
+      {
+        "type": "number",
+        "value": 978310020000
+      },
+      {
+        "type": "number",
+        "value": 978438600000
+      },
+      {
+        "type": "null",
+        "value": null
+      }
+    ]
+  },
+  {
+    "name": "ISO zones",
+    "source": "[{\"x\":\"2020-02-29T12:30:00+02:00\"},{\"x\":\"1999-12-31T23:00:00Z\"}]",
+    "format": {
+      "parse": "auto"
+    },
+    "expected": [
+      {
+        "type": "number",
+        "value": 1582972200000
+      },
+      {
+        "type": "number",
+        "value": 946681200000
+      }
+    ]
+  },
+  {
+    "name": "named dates",
+    "source": "[{\"x\":\"Jan 1 2001\"},{\"x\":\"Tue, 02 Jan 2001 12:00:00 GMT\"}]",
+    "format": {
+      "parse": "auto"
+    },
+    "expected": [
+      {
+        "type": "number",
+        "value": 978307200000
+      },
+      {
+        "type": "number",
+        "value": 978436800000
+      }
+    ]
+  },
+  {
+    "name": "blank prevents date inference",
+    "source": "[{\"x\":\"2001/01/01\"},{\"x\":\"\"}]",
+    "format": {
+      "parse": "auto"
+    },
+    "expected": [
+      {
+        "type": "string",
+        "value": "2001/01/01"
+      },
+      {
+        "type": "null",
+        "value": null
+      }
+    ]
+  },
+  {
+    "name": "mixed strings",
+    "source": "[{\"x\":\"2001/01/01\"},{\"x\":\"no date\"}]",
+    "format": {
+      "parse": "auto"
+    },
+    "expected": [
+      {
+        "type": "string",
+        "value": "2001/01/01"
+      },
+      {
+        "type": "string",
+        "value": "no date"
+      }
+    ]
+  },
+  {
+    "name": "numeric precedence",
+    "source": "[{\"x\":\"2001\"},{\"x\":\"1.25\"},{\"x\":\"\"}]",
+    "format": {
+      "parse": "auto"
+    },
+    "expected": [
+      {
+        "type": "number",
+        "value": 2001
+      },
+      {
+        "type": "number",
+        "value": 1.25
+      },
+      {
+        "type": "null",
+        "value": null
+      }
+    ]
+  },
+  {
+    "name": "boolean precedence",
+    "source": "[{\"x\":true},{\"x\":\"false\"},{\"x\":null}]",
+    "format": {
+      "parse": "auto"
+    },
+    "expected": [
+      {
+        "type": "boolean",
+        "value": true
+      },
+      {
+        "type": "boolean",
+        "value": false
+      },
+      {
+        "type": "null",
+        "value": null
+      }
+    ]
+  },
+  {
+    "name": "blank prevents boolean inference",
+    "source": "[{\"x\":\"true\"},{\"x\":\"\"}]",
+    "format": {
+      "parse": "auto"
+    },
+    "expected": [
+      {
+        "type": "string",
+        "value": "true"
+      },
+      {
+        "type": "null",
+        "value": null
+      }
+    ]
+  },
+  {
+    "name": "all null",
+    "source": "[{\"x\":null},{\"x\":null}]",
+    "format": {
+      "parse": "auto"
+    },
+    "expected": [
+      {
+        "type": "null",
+        "value": null
+      },
+      {
+        "type": "null",
+        "value": null
+      }
+    ]
+  },
+  {
+    "name": "integer parser retains fraction",
+    "source": "[{\"x\":\"1.75\"},{\"x\":\"-2.5\"},{\"x\":\"\"}]",
+    "format": {
+      "parse": {
+        "x": "integer"
+      }
+    },
+    "expected": [
+      {
+        "type": "number",
+        "value": 1.75
+      },
+      {
+        "type": "number",
+        "value": -2.5
+      },
+      {
+        "type": "null",
+        "value": null
+      }
+    ]
+  },
+  {
+    "name": "plain dates",
+    "source": "[{\"x\":\"2001/01/01 00:47\"},{\"x\":978310020000},{\"x\":\"invalid\"},{\"x\":\"\"}]",
+    "format": {
+      "parse": {
+        "x": "date"
+      }
+    },
+    "expected": [
+      {
+        "type": "number",
+        "value": 978310020000
+      },
+      {
+        "type": "number",
+        "value": 978310020000
+      },
+      {
+        "type": "number",
+        "value": "NaN"
+      },
+      {
+        "type": "null",
+        "value": null
+      }
+    ]
+  },
+  {
+    "name": "pattern dates",
+    "source": "[{\"x\":\"2001/01/01 00:47\"},{\"x\":\"invalid\"},{\"x\":\"\"}]",
+    "format": {
+      "parse": {
+        "x": "utc:%Y/%m/%d %H:%M"
+      }
+    },
+    "expected": [
+      {
+        "type": "date",
+        "value": 978310020000
+      },
+      {
+        "type": "null",
+        "value": null
+      },
+      {
+        "type": "null",
+        "value": null
+      }
+    ]
+  },
+  {
+    "name": "identity parser",
+    "source": "[{\"x\":\"text\"},{\"x\":42},{\"x\":null}]",
+    "format": {
+      "parse": {
+        "x": "unknown"
+      }
+    },
+    "expected": [
+      {
+        "type": "string",
+        "value": "text"
+      },
+      {
+        "type": "number",
+        "value": 42
+      },
+      {
+        "type": "null",
+        "value": null
+      }
+    ]
+  }
+]

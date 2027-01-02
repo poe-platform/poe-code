@@ -1,0 +1,3832 @@
+[
+  {
+    "name": "baseline",
+    "spec": {
+      "width": 180,
+      "height": 70,
+      "signals": [
+        {
+          "name": "op",
+          "value": "intersect"
+        },
+        {
+          "name": "rootResult",
+          "update": "vlSelectionTest('s',{x:2},op)"
+        }
+      ],
+      "data": [
+        {
+          "name": "s",
+          "values": [
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                1
+              ]
+            },
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                2
+              ]
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 20
+              },
+              "text": {
+                "signal": "'rootResult:'+rootResult"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "expected": [
+      "rootResult:false"
+    ]
+  },
+  {
+    "name": "root_literal_signal",
+    "spec": {
+      "width": 180,
+      "height": 70,
+      "signals": [
+        {
+          "name": "op",
+          "value": "intersect"
+        },
+        {
+          "name": "rootResult",
+          "update": "vlSelectionTest('s',{x:2},op)"
+        },
+        {
+          "name": "literal",
+          "update": "vlSelectionTest('s',{x:2},'intersect')"
+        }
+      ],
+      "data": [
+        {
+          "name": "s",
+          "values": [
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                1
+              ]
+            },
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                2
+              ]
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 20
+              },
+              "text": {
+                "signal": "'rootResult:'+rootResult"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "expected": [
+      "rootResult:true"
+    ]
+  },
+  {
+    "name": "nested_literal_inherited",
+    "spec": {
+      "width": 180,
+      "height": 70,
+      "signals": [
+        {
+          "name": "op",
+          "value": "intersect"
+        },
+        {
+          "name": "rootResult",
+          "update": "vlSelectionTest('s',{x:2},op)"
+        }
+      ],
+      "data": [
+        {
+          "name": "s",
+          "values": [
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                1
+              ]
+            },
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                2
+              ]
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 20
+              },
+              "text": {
+                "signal": "'rootResult:'+rootResult"
+              }
+            }
+          }
+        },
+        {
+          "type": "group",
+          "signals": [
+            {
+              "name": "lit",
+              "update": "vlSelectionTest('s',{x:2},'intersect')"
+            }
+          ]
+        }
+      ]
+    },
+    "expected": [
+      "rootResult:true"
+    ]
+  },
+  {
+    "name": "nested_literal_mark_inherited",
+    "spec": {
+      "width": 180,
+      "height": 70,
+      "signals": [
+        {
+          "name": "op",
+          "value": "intersect"
+        },
+        {
+          "name": "rootResult",
+          "update": "vlSelectionTest('s',{x:2},op)"
+        }
+      ],
+      "data": [
+        {
+          "name": "s",
+          "values": [
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                1
+              ]
+            },
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                2
+              ]
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 20
+              },
+              "text": {
+                "signal": "'rootResult:'+rootResult"
+              }
+            }
+          }
+        },
+        {
+          "type": "group",
+          "marks": [
+            {
+              "type": "rect",
+              "encode": {
+                "update": {
+                  "opacity": {
+                    "signal": "vlSelectionTest('s',{x:2},'intersect')?1:0"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "expected": [
+      "rootResult:true"
+    ]
+  },
+  {
+    "name": "uninstantiated_nested_literal_inherited",
+    "spec": {
+      "width": 180,
+      "height": 70,
+      "signals": [
+        {
+          "name": "op",
+          "value": "intersect"
+        },
+        {
+          "name": "rootResult",
+          "update": "vlSelectionTest('s',{x:2},op)"
+        }
+      ],
+      "data": [
+        {
+          "name": "s",
+          "values": [
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                1
+              ]
+            },
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                2
+              ]
+            }
+          ]
+        },
+        {
+          "name": "empty",
+          "values": []
+        }
+      ],
+      "marks": [
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 20
+              },
+              "text": {
+                "signal": "'rootResult:'+rootResult"
+              }
+            }
+          }
+        },
+        {
+          "type": "group",
+          "from": {
+            "data": "empty"
+          },
+          "signals": [
+            {
+              "name": "lit",
+              "update": "vlSelectionTest('s',{x:2},'intersect')"
+            }
+          ]
+        }
+      ]
+    },
+    "expected": [
+      "rootResult:true"
+    ]
+  },
+  {
+    "name": "root_literal_child_inherited_dynamic",
+    "spec": {
+      "width": 180,
+      "height": 70,
+      "signals": [
+        {
+          "name": "op",
+          "value": "intersect"
+        },
+        {
+          "name": "rootResult",
+          "update": "vlSelectionTest('s',{x:2},op)"
+        },
+        {
+          "name": "lit",
+          "update": "vlSelectionTest('s',{x:2},'intersect')"
+        }
+      ],
+      "data": [
+        {
+          "name": "s",
+          "values": [
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                1
+              ]
+            },
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                2
+              ]
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 20
+              },
+              "text": {
+                "signal": "'rootResult:'+rootResult"
+              }
+            }
+          }
+        },
+        {
+          "type": "group",
+          "signals": [
+            {
+              "name": "childResult",
+              "update": "vlSelectionTest('s',{x:2},op)"
+            }
+          ],
+          "marks": [
+            {
+              "type": "text",
+              "encode": {
+                "update": {
+                  "x": {
+                    "value": 0
+                  },
+                  "y": {
+                    "value": 45
+                  },
+                  "text": {
+                    "signal": "'childResult:'+childResult"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "expected": [
+      "rootResult:true",
+      "childResult:true"
+    ]
+  },
+  {
+    "name": "guarded_root_mark",
+    "spec": {
+      "width": 180,
+      "height": 70,
+      "signals": [
+        {
+          "name": "op",
+          "value": "intersect"
+        },
+        {
+          "name": "rootResult",
+          "update": "vlSelectionTest('s',{x:2},op)"
+        }
+      ],
+      "data": [
+        {
+          "name": "s",
+          "values": [
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                1
+              ]
+            },
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                2
+              ]
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 20
+              },
+              "text": {
+                "signal": "'rootResult:'+rootResult"
+              }
+            }
+          }
+        },
+        {
+          "type": "rect",
+          "encode": {
+            "update": {
+              "opacity": {
+                "signal": "false && vlSelectionTest('s',{x:2},'intersect')"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "expected": [
+      "rootResult:true"
+    ]
+  },
+  {
+    "name": "unused_mark_encoding",
+    "spec": {
+      "width": 180,
+      "height": 70,
+      "signals": [
+        {
+          "name": "op",
+          "value": "intersect"
+        },
+        {
+          "name": "rootResult",
+          "update": "vlSelectionTest('s',{x:2},op)"
+        }
+      ],
+      "data": [
+        {
+          "name": "s",
+          "values": [
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                1
+              ]
+            },
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                2
+              ]
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 20
+              },
+              "text": {
+                "signal": "'rootResult:'+rootResult"
+              }
+            }
+          }
+        },
+        {
+          "type": "rect",
+          "encode": {
+            "unused": {
+              "opacity": {
+                "signal": "false && vlSelectionTest('s',{x:2},'intersect')"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "expected": [
+      "rootResult:true"
+    ]
+  },
+  {
+    "name": "empty_mark_encoding",
+    "spec": {
+      "width": 180,
+      "height": 70,
+      "signals": [
+        {
+          "name": "op",
+          "value": "intersect"
+        },
+        {
+          "name": "rootResult",
+          "update": "vlSelectionTest('s',{x:2},op)"
+        }
+      ],
+      "data": [
+        {
+          "name": "s",
+          "values": [
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                1
+              ]
+            },
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                2
+              ]
+            }
+          ]
+        },
+        {
+          "name": "empty",
+          "values": []
+        }
+      ],
+      "marks": [
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 20
+              },
+              "text": {
+                "signal": "'rootResult:'+rootResult"
+              }
+            }
+          }
+        },
+        {
+          "type": "rect",
+          "from": {
+            "data": "empty"
+          },
+          "encode": {
+            "update": {
+              "opacity": {
+                "signal": "false && vlSelectionTest('s',{x:2},'intersect')"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "expected": [
+      "rootResult:true"
+    ]
+  },
+  {
+    "name": "guarded_axis_property",
+    "spec": {
+      "width": 180,
+      "height": 70,
+      "signals": [
+        {
+          "name": "op",
+          "value": "intersect"
+        },
+        {
+          "name": "rootResult",
+          "update": "vlSelectionTest('s',{x:2},op)"
+        }
+      ],
+      "data": [
+        {
+          "name": "s",
+          "values": [
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                1
+              ]
+            },
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                2
+              ]
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 20
+              },
+              "text": {
+                "signal": "'rootResult:'+rootResult"
+              }
+            }
+          }
+        }
+      ],
+      "scales": [
+        {
+          "name": "x",
+          "domain": [
+            0,
+            1
+          ],
+          "range": [
+            0,
+            100
+          ]
+        }
+      ],
+      "axes": [
+        {
+          "orient": "bottom",
+          "scale": "x",
+          "labelOpacity": {
+            "signal": "false && vlSelectionTest('s',{x:2},'intersect')"
+          }
+        }
+      ]
+    },
+    "expected": [
+      "rootResult:true"
+    ]
+  },
+  {
+    "name": "disabled_axis_labels",
+    "spec": {
+      "width": 180,
+      "height": 70,
+      "signals": [
+        {
+          "name": "op",
+          "value": "intersect"
+        },
+        {
+          "name": "rootResult",
+          "update": "vlSelectionTest('s',{x:2},op)"
+        }
+      ],
+      "data": [
+        {
+          "name": "s",
+          "values": [
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                1
+              ]
+            },
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                2
+              ]
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 20
+              },
+              "text": {
+                "signal": "'rootResult:'+rootResult"
+              }
+            }
+          }
+        }
+      ],
+      "scales": [
+        {
+          "name": "x",
+          "domain": [
+            0,
+            1
+          ],
+          "range": [
+            0,
+            100
+          ]
+        }
+      ],
+      "axes": [
+        {
+          "orient": "bottom",
+          "scale": "x",
+          "labels": false,
+          "labelOpacity": {
+            "signal": "false && vlSelectionTest('s',{x:2},'intersect')"
+          }
+        }
+      ]
+    },
+    "expected": [
+      "rootResult:false"
+    ]
+  },
+  {
+    "name": "axis_labels_encoding",
+    "spec": {
+      "width": 180,
+      "height": 70,
+      "signals": [
+        {
+          "name": "op",
+          "value": "intersect"
+        },
+        {
+          "name": "rootResult",
+          "update": "vlSelectionTest('s',{x:2},op)"
+        }
+      ],
+      "data": [
+        {
+          "name": "s",
+          "values": [
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                1
+              ]
+            },
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                2
+              ]
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 20
+              },
+              "text": {
+                "signal": "'rootResult:'+rootResult"
+              }
+            }
+          }
+        }
+      ],
+      "scales": [
+        {
+          "name": "x",
+          "domain": [
+            0,
+            1
+          ],
+          "range": [
+            0,
+            100
+          ]
+        }
+      ],
+      "axes": [
+        {
+          "orient": "bottom",
+          "scale": "x",
+          "encode": {
+            "labels": {
+              "update": {
+                "opacity": {
+                  "signal": "false && vlSelectionTest('s',{x:2},'intersect')"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "expected": [
+      "rootResult:true"
+    ]
+  },
+  {
+    "name": "disabled_axis_labels_encoding",
+    "spec": {
+      "width": 180,
+      "height": 70,
+      "signals": [
+        {
+          "name": "op",
+          "value": "intersect"
+        },
+        {
+          "name": "rootResult",
+          "update": "vlSelectionTest('s',{x:2},op)"
+        }
+      ],
+      "data": [
+        {
+          "name": "s",
+          "values": [
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                1
+              ]
+            },
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                2
+              ]
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 20
+              },
+              "text": {
+                "signal": "'rootResult:'+rootResult"
+              }
+            }
+          }
+        }
+      ],
+      "scales": [
+        {
+          "name": "x",
+          "domain": [
+            0,
+            1
+          ],
+          "range": [
+            0,
+            100
+          ]
+        }
+      ],
+      "axes": [
+        {
+          "orient": "bottom",
+          "scale": "x",
+          "labels": false,
+          "encode": {
+            "labels": {
+              "update": {
+                "opacity": {
+                  "signal": "false && vlSelectionTest('s',{x:2},'intersect')"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "expected": [
+      "rootResult:false"
+    ]
+  },
+  {
+    "name": "unknown_axis_encoding",
+    "spec": {
+      "width": 180,
+      "height": 70,
+      "signals": [
+        {
+          "name": "op",
+          "value": "intersect"
+        },
+        {
+          "name": "rootResult",
+          "update": "vlSelectionTest('s',{x:2},op)"
+        }
+      ],
+      "data": [
+        {
+          "name": "s",
+          "values": [
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                1
+              ]
+            },
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                2
+              ]
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 20
+              },
+              "text": {
+                "signal": "'rootResult:'+rootResult"
+              }
+            }
+          }
+        }
+      ],
+      "scales": [
+        {
+          "name": "x",
+          "domain": [
+            0,
+            1
+          ],
+          "range": [
+            0,
+            100
+          ]
+        }
+      ],
+      "axes": [
+        {
+          "orient": "bottom",
+          "scale": "x",
+          "encode": {
+            "unknown": {
+              "update": {
+                "opacity": {
+                  "signal": "false && vlSelectionTest('s',{x:2},'intersect')"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "expected": [
+      "rootResult:false"
+    ]
+  },
+  {
+    "name": "guarded_legend_property",
+    "spec": {
+      "width": 180,
+      "height": 70,
+      "signals": [
+        {
+          "name": "op",
+          "value": "intersect"
+        },
+        {
+          "name": "rootResult",
+          "update": "vlSelectionTest('s',{x:2},op)"
+        }
+      ],
+      "data": [
+        {
+          "name": "s",
+          "values": [
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                1
+              ]
+            },
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                2
+              ]
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 20
+              },
+              "text": {
+                "signal": "'rootResult:'+rootResult"
+              }
+            }
+          }
+        }
+      ],
+      "scales": [
+        {
+          "name": "color",
+          "type": "ordinal",
+          "domain": [
+            "a"
+          ],
+          "range": [
+            "red"
+          ]
+        }
+      ],
+      "legends": [
+        {
+          "fill": "color",
+          "labelOpacity": {
+            "signal": "false && vlSelectionTest('s',{x:2},'intersect')"
+          }
+        }
+      ]
+    },
+    "expected": [
+      "rootResult:true"
+    ]
+  },
+  {
+    "name": "legend_labels_encoding",
+    "spec": {
+      "width": 180,
+      "height": 70,
+      "signals": [
+        {
+          "name": "op",
+          "value": "intersect"
+        },
+        {
+          "name": "rootResult",
+          "update": "vlSelectionTest('s',{x:2},op)"
+        }
+      ],
+      "data": [
+        {
+          "name": "s",
+          "values": [
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                1
+              ]
+            },
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                2
+              ]
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 20
+              },
+              "text": {
+                "signal": "'rootResult:'+rootResult"
+              }
+            }
+          }
+        }
+      ],
+      "scales": [
+        {
+          "name": "color",
+          "type": "ordinal",
+          "domain": [
+            "a"
+          ],
+          "range": [
+            "red"
+          ]
+        }
+      ],
+      "legends": [
+        {
+          "fill": "color",
+          "encode": {
+            "labels": {
+              "update": {
+                "opacity": {
+                  "signal": "false && vlSelectionTest('s',{x:2},'intersect')"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "expected": [
+      "rootResult:true"
+    ]
+  },
+  {
+    "name": "unknown_legend_encoding",
+    "spec": {
+      "width": 180,
+      "height": 70,
+      "signals": [
+        {
+          "name": "op",
+          "value": "intersect"
+        },
+        {
+          "name": "rootResult",
+          "update": "vlSelectionTest('s',{x:2},op)"
+        }
+      ],
+      "data": [
+        {
+          "name": "s",
+          "values": [
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                1
+              ]
+            },
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                2
+              ]
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 20
+              },
+              "text": {
+                "signal": "'rootResult:'+rootResult"
+              }
+            }
+          }
+        }
+      ],
+      "scales": [
+        {
+          "name": "color",
+          "type": "ordinal",
+          "domain": [
+            "a"
+          ],
+          "range": [
+            "red"
+          ]
+        }
+      ],
+      "legends": [
+        {
+          "fill": "color",
+          "encode": {
+            "unknown": {
+              "update": {
+                "opacity": {
+                  "signal": "false && vlSelectionTest('s',{x:2},'intersect')"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "expected": [
+      "rootResult:false"
+    ]
+  },
+  {
+    "name": "axis_disabled_grid",
+    "spec": {
+      "width": 180,
+      "height": 70,
+      "signals": [
+        {
+          "name": "op",
+          "value": "intersect"
+        },
+        {
+          "name": "rootResult",
+          "update": "vlSelectionTest('s',{x:2},op)"
+        }
+      ],
+      "data": [
+        {
+          "name": "s",
+          "values": [
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                1
+              ]
+            },
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                2
+              ]
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 20
+              },
+              "text": {
+                "signal": "'rootResult:'+rootResult"
+              }
+            }
+          }
+        }
+      ],
+      "scales": [
+        {
+          "name": "x",
+          "domain": [
+            0,
+            1
+          ],
+          "range": [
+            0,
+            100
+          ]
+        }
+      ],
+      "axes": [
+        {
+          "scale": "x",
+          "orient": "bottom",
+          "grid": false,
+          "gridOpacity": {
+            "signal": "false && vlSelectionTest('s',{x:2},'intersect')"
+          }
+        }
+      ]
+    },
+    "expected": [
+      "rootResult:false"
+    ]
+  },
+  {
+    "name": "axis_enabled_grid",
+    "spec": {
+      "width": 180,
+      "height": 70,
+      "signals": [
+        {
+          "name": "op",
+          "value": "intersect"
+        },
+        {
+          "name": "rootResult",
+          "update": "vlSelectionTest('s',{x:2},op)"
+        }
+      ],
+      "data": [
+        {
+          "name": "s",
+          "values": [
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                1
+              ]
+            },
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                2
+              ]
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 20
+              },
+              "text": {
+                "signal": "'rootResult:'+rootResult"
+              }
+            }
+          }
+        }
+      ],
+      "scales": [
+        {
+          "name": "x",
+          "domain": [
+            0,
+            1
+          ],
+          "range": [
+            0,
+            100
+          ]
+        }
+      ],
+      "axes": [
+        {
+          "scale": "x",
+          "orient": "bottom",
+          "grid": true,
+          "gridOpacity": {
+            "signal": "false && vlSelectionTest('s',{x:2},'intersect')"
+          }
+        }
+      ]
+    },
+    "expected": [
+      "rootResult:true"
+    ]
+  },
+  {
+    "name": "axis_disabled_tick_style",
+    "spec": {
+      "width": 180,
+      "height": 70,
+      "signals": [
+        {
+          "name": "op",
+          "value": "intersect"
+        },
+        {
+          "name": "rootResult",
+          "update": "vlSelectionTest('s',{x:2},op)"
+        }
+      ],
+      "data": [
+        {
+          "name": "s",
+          "values": [
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                1
+              ]
+            },
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                2
+              ]
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 20
+              },
+              "text": {
+                "signal": "'rootResult:'+rootResult"
+              }
+            }
+          }
+        }
+      ],
+      "scales": [
+        {
+          "name": "x",
+          "domain": [
+            0,
+            1
+          ],
+          "range": [
+            0,
+            100
+          ]
+        }
+      ],
+      "axes": [
+        {
+          "scale": "x",
+          "orient": "bottom",
+          "ticks": false,
+          "tickOpacity": {
+            "signal": "false && vlSelectionTest('s',{x:2},'intersect')"
+          }
+        }
+      ]
+    },
+    "expected": [
+      "rootResult:false"
+    ]
+  },
+  {
+    "name": "axis_disabled_tick_count",
+    "spec": {
+      "width": 180,
+      "height": 70,
+      "signals": [
+        {
+          "name": "op",
+          "value": "intersect"
+        },
+        {
+          "name": "rootResult",
+          "update": "vlSelectionTest('s',{x:2},op)"
+        }
+      ],
+      "data": [
+        {
+          "name": "s",
+          "values": [
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                1
+              ]
+            },
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                2
+              ]
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 20
+              },
+              "text": {
+                "signal": "'rootResult:'+rootResult"
+              }
+            }
+          }
+        }
+      ],
+      "scales": [
+        {
+          "name": "x",
+          "domain": [
+            0,
+            1
+          ],
+          "range": [
+            0,
+            100
+          ]
+        }
+      ],
+      "axes": [
+        {
+          "scale": "x",
+          "orient": "bottom",
+          "ticks": false,
+          "labels": false,
+          "tickCount": {
+            "signal": "false && vlSelectionTest('s',{x:2},'intersect')"
+          }
+        }
+      ]
+    },
+    "expected": [
+      "rootResult:true"
+    ]
+  },
+  {
+    "name": "axis_disabled_domain",
+    "spec": {
+      "width": 180,
+      "height": 70,
+      "signals": [
+        {
+          "name": "op",
+          "value": "intersect"
+        },
+        {
+          "name": "rootResult",
+          "update": "vlSelectionTest('s',{x:2},op)"
+        }
+      ],
+      "data": [
+        {
+          "name": "s",
+          "values": [
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                1
+              ]
+            },
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                2
+              ]
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 20
+              },
+              "text": {
+                "signal": "'rootResult:'+rootResult"
+              }
+            }
+          }
+        }
+      ],
+      "scales": [
+        {
+          "name": "x",
+          "domain": [
+            0,
+            1
+          ],
+          "range": [
+            0,
+            100
+          ]
+        }
+      ],
+      "axes": [
+        {
+          "scale": "x",
+          "orient": "bottom",
+          "domain": false,
+          "domainOpacity": {
+            "signal": "false && vlSelectionTest('s',{x:2},'intersect')"
+          }
+        }
+      ]
+    },
+    "expected": [
+      "rootResult:false"
+    ]
+  },
+  {
+    "name": "axis_title_absent",
+    "spec": {
+      "width": 180,
+      "height": 70,
+      "signals": [
+        {
+          "name": "op",
+          "value": "intersect"
+        },
+        {
+          "name": "rootResult",
+          "update": "vlSelectionTest('s',{x:2},op)"
+        }
+      ],
+      "data": [
+        {
+          "name": "s",
+          "values": [
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                1
+              ]
+            },
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                2
+              ]
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 20
+              },
+              "text": {
+                "signal": "'rootResult:'+rootResult"
+              }
+            }
+          }
+        }
+      ],
+      "scales": [
+        {
+          "name": "x",
+          "domain": [
+            0,
+            1
+          ],
+          "range": [
+            0,
+            100
+          ]
+        }
+      ],
+      "axes": [
+        {
+          "scale": "x",
+          "orient": "bottom",
+          "titleOpacity": {
+            "signal": "false && vlSelectionTest('s',{x:2},'intersect')"
+          }
+        }
+      ]
+    },
+    "expected": [
+      "rootResult:false"
+    ]
+  },
+  {
+    "name": "axis_title_present",
+    "spec": {
+      "width": 180,
+      "height": 70,
+      "signals": [
+        {
+          "name": "op",
+          "value": "intersect"
+        },
+        {
+          "name": "rootResult",
+          "update": "vlSelectionTest('s',{x:2},op)"
+        }
+      ],
+      "data": [
+        {
+          "name": "s",
+          "values": [
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                1
+              ]
+            },
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                2
+              ]
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 20
+              },
+              "text": {
+                "signal": "'rootResult:'+rootResult"
+              }
+            }
+          }
+        }
+      ],
+      "scales": [
+        {
+          "name": "x",
+          "domain": [
+            0,
+            1
+          ],
+          "range": [
+            0,
+            100
+          ]
+        }
+      ],
+      "axes": [
+        {
+          "scale": "x",
+          "orient": "bottom",
+          "title": "T",
+          "titleOpacity": {
+            "signal": "false && vlSelectionTest('s',{x:2},'intersect')"
+          }
+        }
+      ]
+    },
+    "expected": [
+      "rootResult:true"
+    ]
+  },
+  {
+    "name": "axis_title_padding_no_title",
+    "spec": {
+      "width": 180,
+      "height": 70,
+      "signals": [
+        {
+          "name": "op",
+          "value": "intersect"
+        },
+        {
+          "name": "rootResult",
+          "update": "vlSelectionTest('s',{x:2},op)"
+        }
+      ],
+      "data": [
+        {
+          "name": "s",
+          "values": [
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                1
+              ]
+            },
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                2
+              ]
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 20
+              },
+              "text": {
+                "signal": "'rootResult:'+rootResult"
+              }
+            }
+          }
+        }
+      ],
+      "scales": [
+        {
+          "name": "x",
+          "domain": [
+            0,
+            1
+          ],
+          "range": [
+            0,
+            100
+          ]
+        }
+      ],
+      "axes": [
+        {
+          "scale": "x",
+          "orient": "bottom",
+          "titlePadding": {
+            "signal": "false && vlSelectionTest('s',{x:2},'intersect')"
+          }
+        }
+      ]
+    },
+    "expected": [
+      "rootResult:true"
+    ]
+  },
+  {
+    "name": "axis_unknown_property",
+    "spec": {
+      "width": 180,
+      "height": 70,
+      "signals": [
+        {
+          "name": "op",
+          "value": "intersect"
+        },
+        {
+          "name": "rootResult",
+          "update": "vlSelectionTest('s',{x:2},op)"
+        }
+      ],
+      "data": [
+        {
+          "name": "s",
+          "values": [
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                1
+              ]
+            },
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                2
+              ]
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 20
+              },
+              "text": {
+                "signal": "'rootResult:'+rootResult"
+              }
+            }
+          }
+        }
+      ],
+      "scales": [
+        {
+          "name": "x",
+          "domain": [
+            0,
+            1
+          ],
+          "range": [
+            0,
+            100
+          ]
+        }
+      ],
+      "axes": [
+        {
+          "scale": "x",
+          "orient": "bottom",
+          "unknown": {
+            "signal": "false && vlSelectionTest('s',{x:2},'intersect')"
+          }
+        }
+      ]
+    },
+    "expected": [
+      "rootResult:false"
+    ]
+  },
+  {
+    "name": "axis_label_unknown_property",
+    "spec": {
+      "width": 180,
+      "height": 70,
+      "signals": [
+        {
+          "name": "op",
+          "value": "intersect"
+        },
+        {
+          "name": "rootResult",
+          "update": "vlSelectionTest('s',{x:2},op)"
+        }
+      ],
+      "data": [
+        {
+          "name": "s",
+          "values": [
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                1
+              ]
+            },
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                2
+              ]
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 20
+              },
+              "text": {
+                "signal": "'rootResult:'+rootResult"
+              }
+            }
+          }
+        }
+      ],
+      "scales": [
+        {
+          "name": "x",
+          "domain": [
+            0,
+            1
+          ],
+          "range": [
+            0,
+            100
+          ]
+        }
+      ],
+      "axes": [
+        {
+          "scale": "x",
+          "orient": "bottom",
+          "labelUnknown": {
+            "signal": "false && vlSelectionTest('s',{x:2},'intersect')"
+          }
+        }
+      ]
+    },
+    "expected": [
+      "rootResult:false"
+    ]
+  },
+  {
+    "name": "axis_config_label_property",
+    "spec": {
+      "width": 180,
+      "height": 70,
+      "signals": [
+        {
+          "name": "op",
+          "value": "intersect"
+        },
+        {
+          "name": "rootResult",
+          "update": "vlSelectionTest('s',{x:2},op)"
+        }
+      ],
+      "data": [
+        {
+          "name": "s",
+          "values": [
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                1
+              ]
+            },
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                2
+              ]
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 20
+              },
+              "text": {
+                "signal": "'rootResult:'+rootResult"
+              }
+            }
+          }
+        }
+      ],
+      "scales": [
+        {
+          "name": "x",
+          "domain": [
+            0,
+            1
+          ],
+          "range": [
+            0,
+            100
+          ]
+        }
+      ],
+      "axes": [
+        {
+          "scale": "x",
+          "orient": "bottom"
+        }
+      ],
+      "config": {
+        "axis": {
+          "labelOpacity": {
+            "signal": "false && vlSelectionTest('s',{x:2},'intersect')"
+          }
+        }
+      }
+    },
+    "expected": [
+      "rootResult:true"
+    ]
+  },
+  {
+    "name": "axis_config_disabled_labels",
+    "spec": {
+      "width": 180,
+      "height": 70,
+      "signals": [
+        {
+          "name": "op",
+          "value": "intersect"
+        },
+        {
+          "name": "rootResult",
+          "update": "vlSelectionTest('s',{x:2},op)"
+        }
+      ],
+      "data": [
+        {
+          "name": "s",
+          "values": [
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                1
+              ]
+            },
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                2
+              ]
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 20
+              },
+              "text": {
+                "signal": "'rootResult:'+rootResult"
+              }
+            }
+          }
+        }
+      ],
+      "scales": [
+        {
+          "name": "x",
+          "domain": [
+            0,
+            1
+          ],
+          "range": [
+            0,
+            100
+          ]
+        }
+      ],
+      "axes": [
+        {
+          "scale": "x",
+          "orient": "bottom",
+          "encode": {
+            "labels": {
+              "update": {
+                "opacity": {
+                  "signal": "false && vlSelectionTest('s',{x:2},'intersect')"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "config": {
+        "axisBottom": {
+          "labels": false
+        }
+      }
+    },
+    "expected": [
+      "rootResult:false"
+    ]
+  },
+  {
+    "name": "axis_config_property_overridden",
+    "spec": {
+      "width": 180,
+      "height": 70,
+      "signals": [
+        {
+          "name": "op",
+          "value": "intersect"
+        },
+        {
+          "name": "rootResult",
+          "update": "vlSelectionTest('s',{x:2},op)"
+        }
+      ],
+      "data": [
+        {
+          "name": "s",
+          "values": [
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                1
+              ]
+            },
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                2
+              ]
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 20
+              },
+              "text": {
+                "signal": "'rootResult:'+rootResult"
+              }
+            }
+          }
+        }
+      ],
+      "scales": [
+        {
+          "name": "x",
+          "domain": [
+            0,
+            1
+          ],
+          "range": [
+            0,
+            100
+          ]
+        }
+      ],
+      "axes": [
+        {
+          "scale": "x",
+          "orient": "bottom",
+          "labelOpacity": 1
+        }
+      ],
+      "config": {
+        "axis": {
+          "labelOpacity": {
+            "signal": "false && vlSelectionTest('s',{x:2},'intersect')"
+          }
+        }
+      }
+    },
+    "expected": [
+      "rootResult:false"
+    ]
+  },
+  {
+    "name": "nested_axis_inherited_config",
+    "spec": {
+      "width": 180,
+      "height": 70,
+      "signals": [
+        {
+          "name": "op",
+          "value": "intersect"
+        },
+        {
+          "name": "rootResult",
+          "update": "vlSelectionTest('s',{x:2},op)"
+        }
+      ],
+      "data": [
+        {
+          "name": "s",
+          "values": [
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                1
+              ]
+            },
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                2
+              ]
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 20
+              },
+              "text": {
+                "signal": "'rootResult:'+rootResult"
+              }
+            }
+          }
+        },
+        {
+          "type": "group",
+          "scales": [
+            {
+              "name": "x",
+              "domain": [
+                0,
+                1
+              ],
+              "range": [
+                0,
+                100
+              ]
+            }
+          ],
+          "axes": [
+            {
+              "scale": "x",
+              "orient": "bottom"
+            }
+          ]
+        }
+      ],
+      "config": {
+        "axis": {
+          "labelOpacity": {
+            "signal": "false && vlSelectionTest('s',{x:2},'intersect')"
+          }
+        }
+      }
+    },
+    "expected": [
+      "rootResult:true"
+    ]
+  },
+  {
+    "name": "nested_axis_disabled_config",
+    "spec": {
+      "width": 180,
+      "height": 70,
+      "signals": [
+        {
+          "name": "op",
+          "value": "intersect"
+        },
+        {
+          "name": "rootResult",
+          "update": "vlSelectionTest('s',{x:2},op)"
+        }
+      ],
+      "data": [
+        {
+          "name": "s",
+          "values": [
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                1
+              ]
+            },
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                2
+              ]
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 20
+              },
+              "text": {
+                "signal": "'rootResult:'+rootResult"
+              }
+            }
+          }
+        },
+        {
+          "type": "group",
+          "scales": [
+            {
+              "name": "x",
+              "domain": [
+                0,
+                1
+              ],
+              "range": [
+                0,
+                100
+              ]
+            }
+          ],
+          "axes": [
+            {
+              "scale": "x",
+              "orient": "bottom",
+              "encode": {
+                "labels": {
+                  "update": {
+                    "opacity": {
+                      "signal": "false && vlSelectionTest('s',{x:2},'intersect')"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "config": {
+        "axis": {
+          "labels": false
+        }
+      }
+    },
+    "expected": [
+      "rootResult:false"
+    ]
+  },
+  {
+    "name": "symbol_gradient_encoding",
+    "spec": {
+      "width": 180,
+      "height": 70,
+      "signals": [
+        {
+          "name": "op",
+          "value": "intersect"
+        },
+        {
+          "name": "rootResult",
+          "update": "vlSelectionTest('s',{x:2},op)"
+        }
+      ],
+      "data": [
+        {
+          "name": "s",
+          "values": [
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                1
+              ]
+            },
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                2
+              ]
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 20
+              },
+              "text": {
+                "signal": "'rootResult:'+rootResult"
+              }
+            }
+          }
+        }
+      ],
+      "scales": [
+        {
+          "name": "color",
+          "type": "ordinal",
+          "domain": [
+            "a"
+          ],
+          "range": [
+            "red",
+            "blue"
+          ]
+        }
+      ],
+      "legends": [
+        {
+          "fill": "color",
+          "encode": {
+            "gradient": {
+              "update": {
+                "opacity": {
+                  "signal": "false && vlSelectionTest('s',{x:2},'intersect')"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "expected": [
+      "rootResult:false"
+    ]
+  },
+  {
+    "name": "gradient_symbol_encoding",
+    "spec": {
+      "width": 180,
+      "height": 70,
+      "signals": [
+        {
+          "name": "op",
+          "value": "intersect"
+        },
+        {
+          "name": "rootResult",
+          "update": "vlSelectionTest('s',{x:2},op)"
+        }
+      ],
+      "data": [
+        {
+          "name": "s",
+          "values": [
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                1
+              ]
+            },
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                2
+              ]
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 20
+              },
+              "text": {
+                "signal": "'rootResult:'+rootResult"
+              }
+            }
+          }
+        }
+      ],
+      "scales": [
+        {
+          "name": "color",
+          "type": "linear",
+          "domain": [
+            0,
+            1
+          ],
+          "range": [
+            "red",
+            "blue"
+          ]
+        }
+      ],
+      "legends": [
+        {
+          "fill": "color",
+          "encode": {
+            "symbols": {
+              "update": {
+                "opacity": {
+                  "signal": "false && vlSelectionTest('s',{x:2},'intersect')"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "expected": [
+      "rootResult:false"
+    ]
+  },
+  {
+    "name": "symbol_entries_encoding",
+    "spec": {
+      "width": 180,
+      "height": 70,
+      "signals": [
+        {
+          "name": "op",
+          "value": "intersect"
+        },
+        {
+          "name": "rootResult",
+          "update": "vlSelectionTest('s',{x:2},op)"
+        }
+      ],
+      "data": [
+        {
+          "name": "s",
+          "values": [
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                1
+              ]
+            },
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                2
+              ]
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 20
+              },
+              "text": {
+                "signal": "'rootResult:'+rootResult"
+              }
+            }
+          }
+        }
+      ],
+      "scales": [
+        {
+          "name": "color",
+          "type": "ordinal",
+          "domain": [
+            "a"
+          ],
+          "range": [
+            "red",
+            "blue"
+          ]
+        }
+      ],
+      "legends": [
+        {
+          "fill": "color",
+          "encode": {
+            "entries": {
+              "update": {
+                "opacity": {
+                  "signal": "false && vlSelectionTest('s',{x:2},'intersect')"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "expected": [
+      "rootResult:true"
+    ]
+  },
+  {
+    "name": "gradient_entries_encoding",
+    "spec": {
+      "width": 180,
+      "height": 70,
+      "signals": [
+        {
+          "name": "op",
+          "value": "intersect"
+        },
+        {
+          "name": "rootResult",
+          "update": "vlSelectionTest('s',{x:2},op)"
+        }
+      ],
+      "data": [
+        {
+          "name": "s",
+          "values": [
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                1
+              ]
+            },
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                2
+              ]
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 20
+              },
+              "text": {
+                "signal": "'rootResult:'+rootResult"
+              }
+            }
+          }
+        }
+      ],
+      "scales": [
+        {
+          "name": "color",
+          "type": "linear",
+          "domain": [
+            0,
+            1
+          ],
+          "range": [
+            "red",
+            "blue"
+          ]
+        }
+      ],
+      "legends": [
+        {
+          "fill": "color",
+          "encode": {
+            "entries": {
+              "update": {
+                "opacity": {
+                  "signal": "false && vlSelectionTest('s',{x:2},'intersect')"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "expected": [
+      "rootResult:false"
+    ]
+  },
+  {
+    "name": "symbol_gradient_property",
+    "spec": {
+      "width": 180,
+      "height": 70,
+      "signals": [
+        {
+          "name": "op",
+          "value": "intersect"
+        },
+        {
+          "name": "rootResult",
+          "update": "vlSelectionTest('s',{x:2},op)"
+        }
+      ],
+      "data": [
+        {
+          "name": "s",
+          "values": [
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                1
+              ]
+            },
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                2
+              ]
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 20
+              },
+              "text": {
+                "signal": "'rootResult:'+rootResult"
+              }
+            }
+          }
+        }
+      ],
+      "scales": [
+        {
+          "name": "color",
+          "type": "ordinal",
+          "domain": [
+            "a"
+          ],
+          "range": [
+            "red",
+            "blue"
+          ]
+        }
+      ],
+      "legends": [
+        {
+          "fill": "color",
+          "gradientOpacity": {
+            "signal": "false && vlSelectionTest('s',{x:2},'intersect')"
+          }
+        }
+      ]
+    },
+    "expected": [
+      "rootResult:false"
+    ]
+  },
+  {
+    "name": "gradient_symbol_property",
+    "spec": {
+      "width": 180,
+      "height": 70,
+      "signals": [
+        {
+          "name": "op",
+          "value": "intersect"
+        },
+        {
+          "name": "rootResult",
+          "update": "vlSelectionTest('s',{x:2},op)"
+        }
+      ],
+      "data": [
+        {
+          "name": "s",
+          "values": [
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                1
+              ]
+            },
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                2
+              ]
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 20
+              },
+              "text": {
+                "signal": "'rootResult:'+rootResult"
+              }
+            }
+          }
+        }
+      ],
+      "scales": [
+        {
+          "name": "color",
+          "type": "linear",
+          "domain": [
+            0,
+            1
+          ],
+          "range": [
+            "red",
+            "blue"
+          ]
+        }
+      ],
+      "legends": [
+        {
+          "fill": "color",
+          "symbolOpacity": {
+            "signal": "false && vlSelectionTest('s',{x:2},'intersect')"
+          }
+        }
+      ]
+    },
+    "expected": [
+      "rootResult:false"
+    ]
+  },
+  {
+    "name": "gradient_symbol_limit",
+    "spec": {
+      "width": 180,
+      "height": 70,
+      "signals": [
+        {
+          "name": "op",
+          "value": "intersect"
+        },
+        {
+          "name": "rootResult",
+          "update": "vlSelectionTest('s',{x:2},op)"
+        }
+      ],
+      "data": [
+        {
+          "name": "s",
+          "values": [
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                1
+              ]
+            },
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                2
+              ]
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 20
+              },
+              "text": {
+                "signal": "'rootResult:'+rootResult"
+              }
+            }
+          }
+        }
+      ],
+      "scales": [
+        {
+          "name": "color",
+          "type": "linear",
+          "domain": [
+            0,
+            1
+          ],
+          "range": [
+            "red",
+            "blue"
+          ]
+        }
+      ],
+      "legends": [
+        {
+          "fill": "color",
+          "symbolLimit": {
+            "signal": "false && vlSelectionTest('s',{x:2},'intersect')"
+          }
+        }
+      ]
+    },
+    "expected": [
+      "rootResult:true"
+    ]
+  },
+  {
+    "name": "legend_title_absent",
+    "spec": {
+      "width": 180,
+      "height": 70,
+      "signals": [
+        {
+          "name": "op",
+          "value": "intersect"
+        },
+        {
+          "name": "rootResult",
+          "update": "vlSelectionTest('s',{x:2},op)"
+        }
+      ],
+      "data": [
+        {
+          "name": "s",
+          "values": [
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                1
+              ]
+            },
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                2
+              ]
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 20
+              },
+              "text": {
+                "signal": "'rootResult:'+rootResult"
+              }
+            }
+          }
+        }
+      ],
+      "scales": [
+        {
+          "name": "color",
+          "type": "ordinal",
+          "domain": [
+            "a"
+          ],
+          "range": [
+            "red",
+            "blue"
+          ]
+        }
+      ],
+      "legends": [
+        {
+          "fill": "color",
+          "titleOpacity": {
+            "signal": "false && vlSelectionTest('s',{x:2},'intersect')"
+          }
+        }
+      ]
+    },
+    "expected": [
+      "rootResult:false"
+    ]
+  },
+  {
+    "name": "legend_title_present",
+    "spec": {
+      "width": 180,
+      "height": 70,
+      "signals": [
+        {
+          "name": "op",
+          "value": "intersect"
+        },
+        {
+          "name": "rootResult",
+          "update": "vlSelectionTest('s',{x:2},op)"
+        }
+      ],
+      "data": [
+        {
+          "name": "s",
+          "values": [
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                1
+              ]
+            },
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                2
+              ]
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 20
+              },
+              "text": {
+                "signal": "'rootResult:'+rootResult"
+              }
+            }
+          }
+        }
+      ],
+      "scales": [
+        {
+          "name": "color",
+          "type": "ordinal",
+          "domain": [
+            "a"
+          ],
+          "range": [
+            "red",
+            "blue"
+          ]
+        }
+      ],
+      "legends": [
+        {
+          "fill": "color",
+          "title": "T",
+          "titleOpacity": {
+            "signal": "false && vlSelectionTest('s',{x:2},'intersect')"
+          }
+        }
+      ]
+    },
+    "expected": [
+      "rootResult:true"
+    ]
+  },
+  {
+    "name": "legend_unknown_property",
+    "spec": {
+      "width": 180,
+      "height": 70,
+      "signals": [
+        {
+          "name": "op",
+          "value": "intersect"
+        },
+        {
+          "name": "rootResult",
+          "update": "vlSelectionTest('s',{x:2},op)"
+        }
+      ],
+      "data": [
+        {
+          "name": "s",
+          "values": [
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                1
+              ]
+            },
+            {
+              "unit": "a",
+              "fields": [
+                {
+                  "field": "x",
+                  "type": "E"
+                }
+              ],
+              "values": [
+                2
+              ]
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 20
+              },
+              "text": {
+                "signal": "'rootResult:'+rootResult"
+              }
+            }
+          }
+        }
+      ],
+      "scales": [
+        {
+          "name": "color",
+          "type": "ordinal",
+          "domain": [
+            "a"
+          ],
+          "range": [
+            "red",
+            "blue"
+          ]
+        }
+      ],
+      "legends": [
+        {
+          "fill": "color",
+          "labelUnknown": {
+            "signal": "false && vlSelectionTest('s',{x:2},'intersect')"
+          }
+        }
+      ]
+    },
+    "expected": [
+      "rootResult:false"
+    ]
+  }
+]

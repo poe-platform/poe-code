@@ -1,0 +1,170 @@
+{
+  "spec": {
+    "width": 120,
+    "height": 100,
+    "signals": [
+      {
+        "name": "step",
+        "value": 1
+      }
+    ],
+    "data": [
+      {
+        "name": "source",
+        "values": [
+          {
+            "x": 0.2
+          },
+          {
+            "x": 0.3
+          },
+          {
+            "x": 1.2
+          },
+          {
+            "x": 2.2
+          }
+        ],
+        "transform": [
+          {
+            "type": "bin",
+            "field": "x",
+            "extent": [
+              0,
+              4
+            ],
+            "step": {
+              "signal": "step"
+            },
+            "as": [
+              "lo",
+              "hi"
+            ]
+          }
+        ]
+      }
+    ],
+    "marks": [
+      {
+        "type": "group",
+        "data": [
+          {
+            "name": "bins",
+            "source": "source",
+            "transform": [
+              {
+                "type": "aggregate",
+                "groupby": [
+                  "lo",
+                  "hi"
+                ],
+                "key": "lo",
+                "drop": false
+              }
+            ]
+          }
+        ],
+        "scales": [
+          {
+            "name": "y",
+            "domain": {
+              "data": "bins",
+              "field": "count"
+            },
+            "range": [
+              100,
+              0
+            ]
+          }
+        ],
+        "signals": [
+          {
+            "name": "seen",
+            "update": "domain('y')"
+          },
+          {
+            "name": "counts",
+            "update": "pluck(data('bins'),'count')"
+          }
+        ],
+        "marks": [
+          {
+            "type": "rect",
+            "from": {
+              "data": "bins"
+            },
+            "encode": {
+              "update": {
+                "x": {
+                  "signal": "datum.lo*20"
+                },
+                "width": {
+                  "value": 19
+                },
+                "y": {
+                  "scale": "y",
+                  "field": "count"
+                },
+                "y2": {
+                  "value": 100
+                },
+                "fill": {
+                  "value": "steelblue"
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "step": 1,
+      "domain": [
+        0,
+        2
+      ],
+      "seen": [
+        0,
+        2
+      ],
+      "counts": [
+        2,
+        1,
+        1
+      ]
+    },
+    {
+      "step": 2,
+      "domain": [
+        0,
+        3
+      ],
+      "seen": [
+        0,
+        3
+      ],
+      "counts": [
+        3,
+        1
+      ]
+    },
+    {
+      "step": 1,
+      "domain": [
+        0,
+        2
+      ],
+      "seen": [
+        0,
+        2
+      ],
+      "counts": [
+        2,
+        1,
+        1
+      ]
+    }
+  ]
+}

@@ -1,0 +1,2534 @@
+[
+  {
+    "spec": {
+      "width": 100,
+      "height": 60,
+      "padding": 5,
+      "autosize": {
+        "type": "fit",
+        "resize": false,
+        "contains": "content"
+      },
+      "signals": [
+        {
+          "name": "left",
+          "value": -10
+        },
+        {
+          "name": "top",
+          "value": -5
+        },
+        {
+          "name": "other",
+          "value": 0
+        },
+        {
+          "name": "stamp",
+          "update": "[width,height]"
+        }
+      ],
+      "marks": [
+        {
+          "type": "rect",
+          "encode": {
+            "update": {
+              "x": {
+                "signal": "left"
+              },
+              "y": {
+                "signal": "top"
+              },
+              "width": {
+                "value": 20
+              },
+              "height": {
+                "value": 10
+              },
+              "fill": {
+                "value": "steelblue"
+              }
+            }
+          }
+        },
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 15
+              },
+              "text": {
+                "signal": "width+\"×\"+height"
+              },
+              "fontSize": {
+                "value": 8
+              }
+            }
+          }
+        }
+      ]
+    },
+    "states": [
+      {
+        "step": {},
+        "sameStamp": false,
+        "dimensions": [
+          110,
+          70
+        ],
+        "origin": [
+          15,
+          10
+        ],
+        "inner": [
+          90,
+          55
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "left": -40,
+            "top": -20
+          }
+        },
+        "sameStamp": true,
+        "dimensions": [
+          110,
+          70
+        ],
+        "origin": [
+          15,
+          10
+        ],
+        "inner": [
+          90,
+          55
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "other": 1
+          }
+        },
+        "sameStamp": true,
+        "dimensions": [
+          110,
+          70
+        ],
+        "origin": [
+          15,
+          10
+        ],
+        "inner": [
+          90,
+          55
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "left": -50,
+            "top": -25
+          }
+        },
+        "sameStamp": true,
+        "dimensions": [
+          110,
+          70
+        ],
+        "origin": [
+          15,
+          10
+        ],
+        "inner": [
+          90,
+          55
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "width": 140
+          }
+        },
+        "sameStamp": false,
+        "dimensions": [
+          150,
+          70
+        ],
+        "origin": [
+          55,
+          30
+        ],
+        "inner": [
+          90,
+          35
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "height": 90
+          }
+        },
+        "sameStamp": false,
+        "dimensions": [
+          150,
+          100
+        ],
+        "origin": [
+          55,
+          30
+        ],
+        "inner": [
+          90,
+          65
+        ]
+      },
+      {
+        "step": {
+          "resize": true
+        },
+        "sameStamp": true,
+        "dimensions": [
+          150,
+          100
+        ],
+        "origin": [
+          55,
+          30
+        ],
+        "inner": [
+          90,
+          65
+        ]
+      }
+    ]
+  },
+  {
+    "spec": {
+      "width": 100,
+      "height": 60,
+      "padding": 5,
+      "autosize": {
+        "type": "fit",
+        "resize": false,
+        "contains": "padding"
+      },
+      "signals": [
+        {
+          "name": "left",
+          "value": -10
+        },
+        {
+          "name": "top",
+          "value": -5
+        },
+        {
+          "name": "other",
+          "value": 0
+        },
+        {
+          "name": "stamp",
+          "update": "[width,height]"
+        }
+      ],
+      "marks": [
+        {
+          "type": "rect",
+          "encode": {
+            "update": {
+              "x": {
+                "signal": "left"
+              },
+              "y": {
+                "signal": "top"
+              },
+              "width": {
+                "value": 20
+              },
+              "height": {
+                "value": 10
+              },
+              "fill": {
+                "value": "steelblue"
+              }
+            }
+          }
+        },
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 15
+              },
+              "text": {
+                "signal": "width+\"×\"+height"
+              },
+              "fontSize": {
+                "value": 8
+              }
+            }
+          }
+        }
+      ]
+    },
+    "states": [
+      {
+        "step": {},
+        "sameStamp": false,
+        "dimensions": [
+          100,
+          60
+        ],
+        "origin": [
+          15,
+          10
+        ],
+        "inner": [
+          80,
+          45
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "left": -40,
+            "top": -20
+          }
+        },
+        "sameStamp": true,
+        "dimensions": [
+          100,
+          60
+        ],
+        "origin": [
+          15,
+          10
+        ],
+        "inner": [
+          80,
+          45
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "other": 1
+          }
+        },
+        "sameStamp": true,
+        "dimensions": [
+          100,
+          60
+        ],
+        "origin": [
+          15,
+          10
+        ],
+        "inner": [
+          80,
+          45
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "left": -50,
+            "top": -25
+          }
+        },
+        "sameStamp": true,
+        "dimensions": [
+          100,
+          60
+        ],
+        "origin": [
+          15,
+          10
+        ],
+        "inner": [
+          80,
+          45
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "width": 140
+          }
+        },
+        "sameStamp": false,
+        "dimensions": [
+          140,
+          60
+        ],
+        "origin": [
+          55,
+          30
+        ],
+        "inner": [
+          80,
+          25
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "height": 90
+          }
+        },
+        "sameStamp": false,
+        "dimensions": [
+          140,
+          90
+        ],
+        "origin": [
+          55,
+          30
+        ],
+        "inner": [
+          80,
+          55
+        ]
+      },
+      {
+        "step": {
+          "resize": true
+        },
+        "sameStamp": true,
+        "dimensions": [
+          140,
+          90
+        ],
+        "origin": [
+          55,
+          30
+        ],
+        "inner": [
+          80,
+          55
+        ]
+      }
+    ]
+  },
+  {
+    "spec": {
+      "width": 100,
+      "height": 60,
+      "padding": 5,
+      "autosize": {
+        "type": "fit",
+        "resize": true,
+        "contains": "content"
+      },
+      "signals": [
+        {
+          "name": "left",
+          "value": -10
+        },
+        {
+          "name": "top",
+          "value": -5
+        },
+        {
+          "name": "other",
+          "value": 0
+        },
+        {
+          "name": "stamp",
+          "update": "[width,height]"
+        }
+      ],
+      "marks": [
+        {
+          "type": "rect",
+          "encode": {
+            "update": {
+              "x": {
+                "signal": "left"
+              },
+              "y": {
+                "signal": "top"
+              },
+              "width": {
+                "value": 20
+              },
+              "height": {
+                "value": 10
+              },
+              "fill": {
+                "value": "steelblue"
+              }
+            }
+          }
+        },
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 15
+              },
+              "text": {
+                "signal": "width+\"×\"+height"
+              },
+              "fontSize": {
+                "value": 8
+              }
+            }
+          }
+        }
+      ]
+    },
+    "states": [
+      {
+        "step": {},
+        "sameStamp": false,
+        "dimensions": [
+          110,
+          70
+        ],
+        "origin": [
+          15,
+          10
+        ],
+        "inner": [
+          90,
+          55
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "left": -40,
+            "top": -20
+          }
+        },
+        "sameStamp": false,
+        "dimensions": [
+          110,
+          70
+        ],
+        "origin": [
+          45,
+          25
+        ],
+        "inner": [
+          60,
+          40
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "other": 1
+          }
+        },
+        "sameStamp": true,
+        "dimensions": [
+          110,
+          70
+        ],
+        "origin": [
+          45,
+          25
+        ],
+        "inner": [
+          60,
+          40
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "left": -50,
+            "top": -25
+          }
+        },
+        "sameStamp": false,
+        "dimensions": [
+          110,
+          70
+        ],
+        "origin": [
+          55,
+          30
+        ],
+        "inner": [
+          50,
+          35
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "width": 140
+          }
+        },
+        "sameStamp": false,
+        "dimensions": [
+          150,
+          70
+        ],
+        "origin": [
+          55,
+          30
+        ],
+        "inner": [
+          90,
+          35
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "height": 90
+          }
+        },
+        "sameStamp": false,
+        "dimensions": [
+          150,
+          100
+        ],
+        "origin": [
+          55,
+          30
+        ],
+        "inner": [
+          90,
+          65
+        ]
+      },
+      {
+        "step": {
+          "resize": true
+        },
+        "sameStamp": true,
+        "dimensions": [
+          150,
+          100
+        ],
+        "origin": [
+          55,
+          30
+        ],
+        "inner": [
+          90,
+          65
+        ]
+      }
+    ]
+  },
+  {
+    "spec": {
+      "width": 100,
+      "height": 60,
+      "padding": 5,
+      "autosize": {
+        "type": "fit",
+        "resize": true,
+        "contains": "padding"
+      },
+      "signals": [
+        {
+          "name": "left",
+          "value": -10
+        },
+        {
+          "name": "top",
+          "value": -5
+        },
+        {
+          "name": "other",
+          "value": 0
+        },
+        {
+          "name": "stamp",
+          "update": "[width,height]"
+        }
+      ],
+      "marks": [
+        {
+          "type": "rect",
+          "encode": {
+            "update": {
+              "x": {
+                "signal": "left"
+              },
+              "y": {
+                "signal": "top"
+              },
+              "width": {
+                "value": 20
+              },
+              "height": {
+                "value": 10
+              },
+              "fill": {
+                "value": "steelblue"
+              }
+            }
+          }
+        },
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 15
+              },
+              "text": {
+                "signal": "width+\"×\"+height"
+              },
+              "fontSize": {
+                "value": 8
+              }
+            }
+          }
+        }
+      ]
+    },
+    "states": [
+      {
+        "step": {},
+        "sameStamp": false,
+        "dimensions": [
+          100,
+          60
+        ],
+        "origin": [
+          15,
+          10
+        ],
+        "inner": [
+          80,
+          45
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "left": -40,
+            "top": -20
+          }
+        },
+        "sameStamp": false,
+        "dimensions": [
+          100,
+          60
+        ],
+        "origin": [
+          45,
+          25
+        ],
+        "inner": [
+          50,
+          30
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "other": 1
+          }
+        },
+        "sameStamp": true,
+        "dimensions": [
+          100,
+          60
+        ],
+        "origin": [
+          45,
+          25
+        ],
+        "inner": [
+          50,
+          30
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "left": -50,
+            "top": -25
+          }
+        },
+        "sameStamp": false,
+        "dimensions": [
+          100,
+          60
+        ],
+        "origin": [
+          55,
+          30
+        ],
+        "inner": [
+          40,
+          25
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "width": 140
+          }
+        },
+        "sameStamp": false,
+        "dimensions": [
+          140,
+          60
+        ],
+        "origin": [
+          55,
+          30
+        ],
+        "inner": [
+          80,
+          25
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "height": 90
+          }
+        },
+        "sameStamp": false,
+        "dimensions": [
+          140,
+          90
+        ],
+        "origin": [
+          55,
+          30
+        ],
+        "inner": [
+          80,
+          55
+        ]
+      },
+      {
+        "step": {
+          "resize": true
+        },
+        "sameStamp": true,
+        "dimensions": [
+          140,
+          90
+        ],
+        "origin": [
+          55,
+          30
+        ],
+        "inner": [
+          80,
+          55
+        ]
+      }
+    ]
+  },
+  {
+    "spec": {
+      "width": 100,
+      "height": 60,
+      "padding": 5,
+      "autosize": {
+        "type": "fit-x",
+        "resize": false,
+        "contains": "content"
+      },
+      "signals": [
+        {
+          "name": "left",
+          "value": -10
+        },
+        {
+          "name": "top",
+          "value": -5
+        },
+        {
+          "name": "other",
+          "value": 0
+        },
+        {
+          "name": "stamp",
+          "update": "[width,height]"
+        }
+      ],
+      "marks": [
+        {
+          "type": "rect",
+          "encode": {
+            "update": {
+              "x": {
+                "signal": "left"
+              },
+              "y": {
+                "signal": "top"
+              },
+              "width": {
+                "value": 20
+              },
+              "height": {
+                "value": 10
+              },
+              "fill": {
+                "value": "steelblue"
+              }
+            }
+          }
+        },
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 15
+              },
+              "text": {
+                "signal": "width+\"×\"+height"
+              },
+              "fontSize": {
+                "value": 8
+              }
+            }
+          }
+        }
+      ]
+    },
+    "states": [
+      {
+        "step": {},
+        "sameStamp": false,
+        "dimensions": [
+          110,
+          75
+        ],
+        "origin": [
+          15,
+          10
+        ],
+        "inner": [
+          90,
+          60
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "left": -40,
+            "top": -20
+          }
+        },
+        "sameStamp": true,
+        "dimensions": [
+          110,
+          75
+        ],
+        "origin": [
+          15,
+          10
+        ],
+        "inner": [
+          90,
+          60
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "other": 1
+          }
+        },
+        "sameStamp": true,
+        "dimensions": [
+          110,
+          75
+        ],
+        "origin": [
+          15,
+          10
+        ],
+        "inner": [
+          90,
+          60
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "left": -50,
+            "top": -25
+          }
+        },
+        "sameStamp": true,
+        "dimensions": [
+          110,
+          75
+        ],
+        "origin": [
+          15,
+          10
+        ],
+        "inner": [
+          90,
+          60
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "width": 140
+          }
+        },
+        "sameStamp": false,
+        "dimensions": [
+          150,
+          95
+        ],
+        "origin": [
+          55,
+          30
+        ],
+        "inner": [
+          90,
+          60
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "height": 90
+          }
+        },
+        "sameStamp": false,
+        "dimensions": [
+          150,
+          125
+        ],
+        "origin": [
+          55,
+          30
+        ],
+        "inner": [
+          90,
+          90
+        ]
+      },
+      {
+        "step": {
+          "resize": true
+        },
+        "sameStamp": true,
+        "dimensions": [
+          150,
+          125
+        ],
+        "origin": [
+          55,
+          30
+        ],
+        "inner": [
+          90,
+          90
+        ]
+      }
+    ]
+  },
+  {
+    "spec": {
+      "width": 100,
+      "height": 60,
+      "padding": 5,
+      "autosize": {
+        "type": "fit-x",
+        "resize": false,
+        "contains": "padding"
+      },
+      "signals": [
+        {
+          "name": "left",
+          "value": -10
+        },
+        {
+          "name": "top",
+          "value": -5
+        },
+        {
+          "name": "other",
+          "value": 0
+        },
+        {
+          "name": "stamp",
+          "update": "[width,height]"
+        }
+      ],
+      "marks": [
+        {
+          "type": "rect",
+          "encode": {
+            "update": {
+              "x": {
+                "signal": "left"
+              },
+              "y": {
+                "signal": "top"
+              },
+              "width": {
+                "value": 20
+              },
+              "height": {
+                "value": 10
+              },
+              "fill": {
+                "value": "steelblue"
+              }
+            }
+          }
+        },
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 15
+              },
+              "text": {
+                "signal": "width+\"×\"+height"
+              },
+              "fontSize": {
+                "value": 8
+              }
+            }
+          }
+        }
+      ]
+    },
+    "states": [
+      {
+        "step": {},
+        "sameStamp": false,
+        "dimensions": [
+          100,
+          75
+        ],
+        "origin": [
+          15,
+          10
+        ],
+        "inner": [
+          80,
+          60
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "left": -40,
+            "top": -20
+          }
+        },
+        "sameStamp": true,
+        "dimensions": [
+          100,
+          75
+        ],
+        "origin": [
+          15,
+          10
+        ],
+        "inner": [
+          80,
+          60
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "other": 1
+          }
+        },
+        "sameStamp": true,
+        "dimensions": [
+          100,
+          75
+        ],
+        "origin": [
+          15,
+          10
+        ],
+        "inner": [
+          80,
+          60
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "left": -50,
+            "top": -25
+          }
+        },
+        "sameStamp": true,
+        "dimensions": [
+          100,
+          75
+        ],
+        "origin": [
+          15,
+          10
+        ],
+        "inner": [
+          80,
+          60
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "width": 140
+          }
+        },
+        "sameStamp": false,
+        "dimensions": [
+          140,
+          95
+        ],
+        "origin": [
+          55,
+          30
+        ],
+        "inner": [
+          80,
+          60
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "height": 90
+          }
+        },
+        "sameStamp": false,
+        "dimensions": [
+          140,
+          125
+        ],
+        "origin": [
+          55,
+          30
+        ],
+        "inner": [
+          80,
+          90
+        ]
+      },
+      {
+        "step": {
+          "resize": true
+        },
+        "sameStamp": true,
+        "dimensions": [
+          140,
+          125
+        ],
+        "origin": [
+          55,
+          30
+        ],
+        "inner": [
+          80,
+          90
+        ]
+      }
+    ]
+  },
+  {
+    "spec": {
+      "width": 100,
+      "height": 60,
+      "padding": 5,
+      "autosize": {
+        "type": "fit-x",
+        "resize": true,
+        "contains": "content"
+      },
+      "signals": [
+        {
+          "name": "left",
+          "value": -10
+        },
+        {
+          "name": "top",
+          "value": -5
+        },
+        {
+          "name": "other",
+          "value": 0
+        },
+        {
+          "name": "stamp",
+          "update": "[width,height]"
+        }
+      ],
+      "marks": [
+        {
+          "type": "rect",
+          "encode": {
+            "update": {
+              "x": {
+                "signal": "left"
+              },
+              "y": {
+                "signal": "top"
+              },
+              "width": {
+                "value": 20
+              },
+              "height": {
+                "value": 10
+              },
+              "fill": {
+                "value": "steelblue"
+              }
+            }
+          }
+        },
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 15
+              },
+              "text": {
+                "signal": "width+\"×\"+height"
+              },
+              "fontSize": {
+                "value": 8
+              }
+            }
+          }
+        }
+      ]
+    },
+    "states": [
+      {
+        "step": {},
+        "sameStamp": false,
+        "dimensions": [
+          110,
+          75
+        ],
+        "origin": [
+          15,
+          10
+        ],
+        "inner": [
+          90,
+          60
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "left": -40,
+            "top": -20
+          }
+        },
+        "sameStamp": false,
+        "dimensions": [
+          110,
+          90
+        ],
+        "origin": [
+          45,
+          25
+        ],
+        "inner": [
+          60,
+          60
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "other": 1
+          }
+        },
+        "sameStamp": true,
+        "dimensions": [
+          110,
+          90
+        ],
+        "origin": [
+          45,
+          25
+        ],
+        "inner": [
+          60,
+          60
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "left": -50,
+            "top": -25
+          }
+        },
+        "sameStamp": false,
+        "dimensions": [
+          110,
+          95
+        ],
+        "origin": [
+          55,
+          30
+        ],
+        "inner": [
+          50,
+          60
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "width": 140
+          }
+        },
+        "sameStamp": false,
+        "dimensions": [
+          150,
+          95
+        ],
+        "origin": [
+          55,
+          30
+        ],
+        "inner": [
+          90,
+          60
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "height": 90
+          }
+        },
+        "sameStamp": false,
+        "dimensions": [
+          150,
+          125
+        ],
+        "origin": [
+          55,
+          30
+        ],
+        "inner": [
+          90,
+          90
+        ]
+      },
+      {
+        "step": {
+          "resize": true
+        },
+        "sameStamp": true,
+        "dimensions": [
+          150,
+          125
+        ],
+        "origin": [
+          55,
+          30
+        ],
+        "inner": [
+          90,
+          90
+        ]
+      }
+    ]
+  },
+  {
+    "spec": {
+      "width": 100,
+      "height": 60,
+      "padding": 5,
+      "autosize": {
+        "type": "fit-x",
+        "resize": true,
+        "contains": "padding"
+      },
+      "signals": [
+        {
+          "name": "left",
+          "value": -10
+        },
+        {
+          "name": "top",
+          "value": -5
+        },
+        {
+          "name": "other",
+          "value": 0
+        },
+        {
+          "name": "stamp",
+          "update": "[width,height]"
+        }
+      ],
+      "marks": [
+        {
+          "type": "rect",
+          "encode": {
+            "update": {
+              "x": {
+                "signal": "left"
+              },
+              "y": {
+                "signal": "top"
+              },
+              "width": {
+                "value": 20
+              },
+              "height": {
+                "value": 10
+              },
+              "fill": {
+                "value": "steelblue"
+              }
+            }
+          }
+        },
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 15
+              },
+              "text": {
+                "signal": "width+\"×\"+height"
+              },
+              "fontSize": {
+                "value": 8
+              }
+            }
+          }
+        }
+      ]
+    },
+    "states": [
+      {
+        "step": {},
+        "sameStamp": false,
+        "dimensions": [
+          100,
+          75
+        ],
+        "origin": [
+          15,
+          10
+        ],
+        "inner": [
+          80,
+          60
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "left": -40,
+            "top": -20
+          }
+        },
+        "sameStamp": false,
+        "dimensions": [
+          100,
+          90
+        ],
+        "origin": [
+          45,
+          25
+        ],
+        "inner": [
+          50,
+          60
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "other": 1
+          }
+        },
+        "sameStamp": true,
+        "dimensions": [
+          100,
+          90
+        ],
+        "origin": [
+          45,
+          25
+        ],
+        "inner": [
+          50,
+          60
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "left": -50,
+            "top": -25
+          }
+        },
+        "sameStamp": false,
+        "dimensions": [
+          100,
+          95
+        ],
+        "origin": [
+          55,
+          30
+        ],
+        "inner": [
+          40,
+          60
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "width": 140
+          }
+        },
+        "sameStamp": false,
+        "dimensions": [
+          140,
+          95
+        ],
+        "origin": [
+          55,
+          30
+        ],
+        "inner": [
+          80,
+          60
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "height": 90
+          }
+        },
+        "sameStamp": false,
+        "dimensions": [
+          140,
+          125
+        ],
+        "origin": [
+          55,
+          30
+        ],
+        "inner": [
+          80,
+          90
+        ]
+      },
+      {
+        "step": {
+          "resize": true
+        },
+        "sameStamp": true,
+        "dimensions": [
+          140,
+          125
+        ],
+        "origin": [
+          55,
+          30
+        ],
+        "inner": [
+          80,
+          90
+        ]
+      }
+    ]
+  },
+  {
+    "spec": {
+      "width": 100,
+      "height": 60,
+      "padding": 5,
+      "autosize": {
+        "type": "fit-y",
+        "resize": false,
+        "contains": "content"
+      },
+      "signals": [
+        {
+          "name": "left",
+          "value": -10
+        },
+        {
+          "name": "top",
+          "value": -5
+        },
+        {
+          "name": "other",
+          "value": 0
+        },
+        {
+          "name": "stamp",
+          "update": "[width,height]"
+        }
+      ],
+      "marks": [
+        {
+          "type": "rect",
+          "encode": {
+            "update": {
+              "x": {
+                "signal": "left"
+              },
+              "y": {
+                "signal": "top"
+              },
+              "width": {
+                "value": 20
+              },
+              "height": {
+                "value": 10
+              },
+              "fill": {
+                "value": "steelblue"
+              }
+            }
+          }
+        },
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 15
+              },
+              "text": {
+                "signal": "width+\"×\"+height"
+              },
+              "fontSize": {
+                "value": 8
+              }
+            }
+          }
+        }
+      ]
+    },
+    "states": [
+      {
+        "step": {},
+        "sameStamp": false,
+        "dimensions": [
+          120,
+          70
+        ],
+        "origin": [
+          15,
+          10
+        ],
+        "inner": [
+          100,
+          55
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "left": -40,
+            "top": -20
+          }
+        },
+        "sameStamp": true,
+        "dimensions": [
+          120,
+          70
+        ],
+        "origin": [
+          15,
+          10
+        ],
+        "inner": [
+          100,
+          55
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "other": 1
+          }
+        },
+        "sameStamp": true,
+        "dimensions": [
+          120,
+          70
+        ],
+        "origin": [
+          15,
+          10
+        ],
+        "inner": [
+          100,
+          55
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "left": -50,
+            "top": -25
+          }
+        },
+        "sameStamp": true,
+        "dimensions": [
+          120,
+          70
+        ],
+        "origin": [
+          15,
+          10
+        ],
+        "inner": [
+          100,
+          55
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "width": 140
+          }
+        },
+        "sameStamp": false,
+        "dimensions": [
+          200,
+          70
+        ],
+        "origin": [
+          55,
+          30
+        ],
+        "inner": [
+          140,
+          35
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "height": 90
+          }
+        },
+        "sameStamp": false,
+        "dimensions": [
+          200,
+          100
+        ],
+        "origin": [
+          55,
+          30
+        ],
+        "inner": [
+          140,
+          65
+        ]
+      },
+      {
+        "step": {
+          "resize": true
+        },
+        "sameStamp": true,
+        "dimensions": [
+          200,
+          100
+        ],
+        "origin": [
+          55,
+          30
+        ],
+        "inner": [
+          140,
+          65
+        ]
+      }
+    ]
+  },
+  {
+    "spec": {
+      "width": 100,
+      "height": 60,
+      "padding": 5,
+      "autosize": {
+        "type": "fit-y",
+        "resize": false,
+        "contains": "padding"
+      },
+      "signals": [
+        {
+          "name": "left",
+          "value": -10
+        },
+        {
+          "name": "top",
+          "value": -5
+        },
+        {
+          "name": "other",
+          "value": 0
+        },
+        {
+          "name": "stamp",
+          "update": "[width,height]"
+        }
+      ],
+      "marks": [
+        {
+          "type": "rect",
+          "encode": {
+            "update": {
+              "x": {
+                "signal": "left"
+              },
+              "y": {
+                "signal": "top"
+              },
+              "width": {
+                "value": 20
+              },
+              "height": {
+                "value": 10
+              },
+              "fill": {
+                "value": "steelblue"
+              }
+            }
+          }
+        },
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 15
+              },
+              "text": {
+                "signal": "width+\"×\"+height"
+              },
+              "fontSize": {
+                "value": 8
+              }
+            }
+          }
+        }
+      ]
+    },
+    "states": [
+      {
+        "step": {},
+        "sameStamp": false,
+        "dimensions": [
+          120,
+          60
+        ],
+        "origin": [
+          15,
+          10
+        ],
+        "inner": [
+          100,
+          45
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "left": -40,
+            "top": -20
+          }
+        },
+        "sameStamp": true,
+        "dimensions": [
+          120,
+          60
+        ],
+        "origin": [
+          15,
+          10
+        ],
+        "inner": [
+          100,
+          45
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "other": 1
+          }
+        },
+        "sameStamp": true,
+        "dimensions": [
+          120,
+          60
+        ],
+        "origin": [
+          15,
+          10
+        ],
+        "inner": [
+          100,
+          45
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "left": -50,
+            "top": -25
+          }
+        },
+        "sameStamp": true,
+        "dimensions": [
+          120,
+          60
+        ],
+        "origin": [
+          15,
+          10
+        ],
+        "inner": [
+          100,
+          45
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "width": 140
+          }
+        },
+        "sameStamp": false,
+        "dimensions": [
+          200,
+          60
+        ],
+        "origin": [
+          55,
+          30
+        ],
+        "inner": [
+          140,
+          25
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "height": 90
+          }
+        },
+        "sameStamp": false,
+        "dimensions": [
+          200,
+          90
+        ],
+        "origin": [
+          55,
+          30
+        ],
+        "inner": [
+          140,
+          55
+        ]
+      },
+      {
+        "step": {
+          "resize": true
+        },
+        "sameStamp": true,
+        "dimensions": [
+          200,
+          90
+        ],
+        "origin": [
+          55,
+          30
+        ],
+        "inner": [
+          140,
+          55
+        ]
+      }
+    ]
+  },
+  {
+    "spec": {
+      "width": 100,
+      "height": 60,
+      "padding": 5,
+      "autosize": {
+        "type": "fit-y",
+        "resize": true,
+        "contains": "content"
+      },
+      "signals": [
+        {
+          "name": "left",
+          "value": -10
+        },
+        {
+          "name": "top",
+          "value": -5
+        },
+        {
+          "name": "other",
+          "value": 0
+        },
+        {
+          "name": "stamp",
+          "update": "[width,height]"
+        }
+      ],
+      "marks": [
+        {
+          "type": "rect",
+          "encode": {
+            "update": {
+              "x": {
+                "signal": "left"
+              },
+              "y": {
+                "signal": "top"
+              },
+              "width": {
+                "value": 20
+              },
+              "height": {
+                "value": 10
+              },
+              "fill": {
+                "value": "steelblue"
+              }
+            }
+          }
+        },
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 15
+              },
+              "text": {
+                "signal": "width+\"×\"+height"
+              },
+              "fontSize": {
+                "value": 8
+              }
+            }
+          }
+        }
+      ]
+    },
+    "states": [
+      {
+        "step": {},
+        "sameStamp": false,
+        "dimensions": [
+          120,
+          70
+        ],
+        "origin": [
+          15,
+          10
+        ],
+        "inner": [
+          100,
+          55
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "left": -40,
+            "top": -20
+          }
+        },
+        "sameStamp": false,
+        "dimensions": [
+          150,
+          70
+        ],
+        "origin": [
+          45,
+          25
+        ],
+        "inner": [
+          100,
+          40
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "other": 1
+          }
+        },
+        "sameStamp": true,
+        "dimensions": [
+          150,
+          70
+        ],
+        "origin": [
+          45,
+          25
+        ],
+        "inner": [
+          100,
+          40
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "left": -50,
+            "top": -25
+          }
+        },
+        "sameStamp": false,
+        "dimensions": [
+          160,
+          70
+        ],
+        "origin": [
+          55,
+          30
+        ],
+        "inner": [
+          100,
+          35
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "width": 140
+          }
+        },
+        "sameStamp": false,
+        "dimensions": [
+          200,
+          70
+        ],
+        "origin": [
+          55,
+          30
+        ],
+        "inner": [
+          140,
+          35
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "height": 90
+          }
+        },
+        "sameStamp": false,
+        "dimensions": [
+          200,
+          100
+        ],
+        "origin": [
+          55,
+          30
+        ],
+        "inner": [
+          140,
+          65
+        ]
+      },
+      {
+        "step": {
+          "resize": true
+        },
+        "sameStamp": true,
+        "dimensions": [
+          200,
+          100
+        ],
+        "origin": [
+          55,
+          30
+        ],
+        "inner": [
+          140,
+          65
+        ]
+      }
+    ]
+  },
+  {
+    "spec": {
+      "width": 100,
+      "height": 60,
+      "padding": 5,
+      "autosize": {
+        "type": "fit-y",
+        "resize": true,
+        "contains": "padding"
+      },
+      "signals": [
+        {
+          "name": "left",
+          "value": -10
+        },
+        {
+          "name": "top",
+          "value": -5
+        },
+        {
+          "name": "other",
+          "value": 0
+        },
+        {
+          "name": "stamp",
+          "update": "[width,height]"
+        }
+      ],
+      "marks": [
+        {
+          "type": "rect",
+          "encode": {
+            "update": {
+              "x": {
+                "signal": "left"
+              },
+              "y": {
+                "signal": "top"
+              },
+              "width": {
+                "value": 20
+              },
+              "height": {
+                "value": 10
+              },
+              "fill": {
+                "value": "steelblue"
+              }
+            }
+          }
+        },
+        {
+          "type": "text",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 0
+              },
+              "y": {
+                "value": 15
+              },
+              "text": {
+                "signal": "width+\"×\"+height"
+              },
+              "fontSize": {
+                "value": 8
+              }
+            }
+          }
+        }
+      ]
+    },
+    "states": [
+      {
+        "step": {},
+        "sameStamp": false,
+        "dimensions": [
+          120,
+          60
+        ],
+        "origin": [
+          15,
+          10
+        ],
+        "inner": [
+          100,
+          45
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "left": -40,
+            "top": -20
+          }
+        },
+        "sameStamp": false,
+        "dimensions": [
+          150,
+          60
+        ],
+        "origin": [
+          45,
+          25
+        ],
+        "inner": [
+          100,
+          30
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "other": 1
+          }
+        },
+        "sameStamp": true,
+        "dimensions": [
+          150,
+          60
+        ],
+        "origin": [
+          45,
+          25
+        ],
+        "inner": [
+          100,
+          30
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "left": -50,
+            "top": -25
+          }
+        },
+        "sameStamp": false,
+        "dimensions": [
+          160,
+          60
+        ],
+        "origin": [
+          55,
+          30
+        ],
+        "inner": [
+          100,
+          25
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "width": 140
+          }
+        },
+        "sameStamp": false,
+        "dimensions": [
+          200,
+          60
+        ],
+        "origin": [
+          55,
+          30
+        ],
+        "inner": [
+          140,
+          25
+        ]
+      },
+      {
+        "step": {
+          "signals": {
+            "height": 90
+          }
+        },
+        "sameStamp": false,
+        "dimensions": [
+          200,
+          90
+        ],
+        "origin": [
+          55,
+          30
+        ],
+        "inner": [
+          140,
+          55
+        ]
+      },
+      {
+        "step": {
+          "resize": true
+        },
+        "sameStamp": true,
+        "dimensions": [
+          200,
+          90
+        ],
+        "origin": [
+          55,
+          30
+        ],
+        "inner": [
+          140,
+          55
+        ]
+      }
+    ]
+  }
+]

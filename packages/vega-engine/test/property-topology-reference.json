@@ -1,0 +1,589 @@
+[
+  {
+    "name": "property nested",
+    "source": "{\"a\":{\"b\":[{\"x\":2}]}}",
+    "format": {
+      "property": "a.b"
+    },
+    "rows": [
+      {
+        "x": 2
+      }
+    ],
+    "warning": false,
+    "inlineError": false
+  },
+  {
+    "name": "property escaped",
+    "source": "{\"a.b\":[{\"x.y\":[{\"x\":2}]}]}",
+    "format": {
+      "property": "a\\.b[0][\"x.y\"]"
+    },
+    "rows": [
+      {
+        "x": 2
+      }
+    ],
+    "warning": false,
+    "inlineError": false
+  },
+  {
+    "name": "property numeric",
+    "source": "{\"a\":[[{\"x\":2}]]}",
+    "format": {
+      "property": "a[0]"
+    },
+    "rows": [
+      {
+        "x": 2
+      }
+    ],
+    "warning": false,
+    "inlineError": false
+  },
+  {
+    "name": "property empty key",
+    "source": "{\"a\":{\"\":[{\"x\":2}]}}",
+    "format": {
+      "property": "a[\"\"]"
+    },
+    "rows": [
+      {
+        "x": 2
+      }
+    ],
+    "warning": false,
+    "inlineError": false
+  },
+  {
+    "name": "property missing leaf",
+    "source": "{}",
+    "format": {
+      "property": "a"
+    },
+    "rows": [],
+    "warning": true,
+    "inlineError": true
+  },
+  {
+    "name": "property missing intermediate",
+    "source": "{}",
+    "format": {
+      "property": "a.b"
+    },
+    "rows": [],
+    "warning": true,
+    "inlineError": true
+  },
+  {
+    "name": "property null leaf",
+    "source": "{\"a\":null}",
+    "format": {
+      "property": "a"
+    },
+    "rows": [],
+    "warning": true,
+    "inlineError": true
+  },
+  {
+    "name": "property null intermediate",
+    "source": "{\"a\":null}",
+    "format": {
+      "property": "a.b"
+    },
+    "rows": [],
+    "warning": true,
+    "inlineError": true
+  },
+  {
+    "name": "property primitive intermediate",
+    "source": "{\"a\":2}",
+    "format": {
+      "property": "a.b"
+    },
+    "rows": [],
+    "warning": true,
+    "inlineError": true
+  },
+  {
+    "name": "property inherited constructor",
+    "source": "{}",
+    "format": {
+      "property": "constructor"
+    },
+    "rows": [],
+    "warning": true,
+    "inlineError": true
+  },
+  {
+    "name": "property own constructor",
+    "source": "{\"constructor\":[{\"x\":2}]}",
+    "format": {
+      "property": "constructor"
+    },
+    "rows": [
+      {
+        "x": 2
+      }
+    ],
+    "warning": false,
+    "inlineError": false
+  },
+  {
+    "name": "property own prototype",
+    "source": "{\"prototype\":[{\"x\":2}]}",
+    "format": {
+      "property": "prototype"
+    },
+    "rows": [
+      {
+        "x": 2
+      }
+    ],
+    "warning": false,
+    "inlineError": false
+  },
+  {
+    "name": "property own __proto__",
+    "source": "{\"__proto__\":[{\"x\":2}]}",
+    "format": {
+      "property": "__proto__"
+    },
+    "rows": [
+      {
+        "x": 2
+      }
+    ],
+    "warning": false,
+    "inlineError": false
+  },
+  {
+    "name": "property absent __proto__",
+    "source": "{}",
+    "format": {
+      "property": "__proto__"
+    },
+    "rows": [],
+    "warning": true,
+    "inlineError": true
+  },
+  {
+    "name": "property malformed bracket",
+    "source": "{\"a\":[{\"x\":2}]}",
+    "format": {
+      "property": "a["
+    },
+    "rows": [],
+    "warning": true,
+    "inlineError": true
+  },
+  {
+    "name": "property malformed quote",
+    "source": "{\"a\":[{\"x\":2}]}",
+    "format": {
+      "property": "a[\""
+    },
+    "rows": [],
+    "warning": true,
+    "inlineError": true
+  },
+  {
+    "name": "topo valid point",
+    "source": "{\"type\":\"Topology\",\"objects\":{\"x\":{\"type\":\"Point\",\"coordinates\":[2,3]}},\"arcs\":[]}",
+    "format": {
+      "type": "topojson",
+      "feature": "x"
+    },
+    "rows": [
+      {
+        "type": "Feature",
+        "properties": {},
+        "geometry": {
+          "type": "Point",
+          "coordinates": [
+            2,
+            3
+          ]
+        }
+      }
+    ],
+    "warning": false,
+    "inlineError": false
+  },
+  {
+    "name": "topo valid line",
+    "source": "{\"type\":\"Topology\",\"objects\":{\"x\":{\"type\":\"LineString\",\"arcs\":[0]}},\"arcs\":[[[0,0],[1,1]]]}",
+    "format": {
+      "type": "topojson",
+      "feature": "x"
+    },
+    "rows": [
+      {
+        "type": "Feature",
+        "properties": {},
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              1
+            ]
+          ]
+        }
+      }
+    ],
+    "warning": false,
+    "inlineError": false
+  },
+  {
+    "name": "topo missing type",
+    "source": "{\"objects\":{\"x\":{\"type\":\"Point\",\"coordinates\":[2,3]}},\"arcs\":[]}",
+    "format": {
+      "type": "topojson",
+      "feature": "x"
+    },
+    "rows": [
+      {
+        "type": "Feature",
+        "properties": {},
+        "geometry": {
+          "type": "Point",
+          "coordinates": [
+            2,
+            3
+          ]
+        }
+      }
+    ],
+    "warning": false,
+    "inlineError": false
+  },
+  {
+    "name": "topo wrong type",
+    "source": "{\"type\":\"Other\",\"objects\":{\"x\":{\"type\":\"Point\",\"coordinates\":[2,3]}},\"arcs\":[]}",
+    "format": {
+      "type": "topojson",
+      "feature": "x"
+    },
+    "rows": [
+      {
+        "type": "Feature",
+        "properties": {},
+        "geometry": {
+          "type": "Point",
+          "coordinates": [
+            2,
+            3
+          ]
+        }
+      }
+    ],
+    "warning": false,
+    "inlineError": false
+  },
+  {
+    "name": "topo missing selector",
+    "source": "{\"type\":\"Topology\",\"objects\":{\"x\":{\"type\":\"Point\",\"coordinates\":[2,3]}},\"arcs\":[]}",
+    "format": {
+      "type": "topojson"
+    },
+    "rows": [],
+    "warning": true,
+    "inlineError": true
+  },
+  {
+    "name": "topo numeric feature",
+    "source": "{\"type\":\"Topology\",\"objects\":{\"x\":{\"type\":\"Point\",\"coordinates\":[2,3]}},\"arcs\":[]}",
+    "format": {
+      "type": "topojson",
+      "feature": 1
+    },
+    "rows": [],
+    "warning": true,
+    "inlineError": true
+  },
+  {
+    "name": "topo numeric mesh",
+    "source": "{\"type\":\"Topology\",\"objects\":{\"x\":{\"type\":\"Point\",\"coordinates\":[2,3]}},\"arcs\":[]}",
+    "format": {
+      "type": "topojson",
+      "mesh": 1
+    },
+    "rows": [],
+    "warning": true,
+    "inlineError": true
+  },
+  {
+    "name": "topo numeric filter",
+    "source": "{\"type\":\"Topology\",\"objects\":{\"x\":{\"type\":\"LineString\",\"arcs\":[0]}},\"arcs\":[[[0,0],[1,1]]]}",
+    "format": {
+      "type": "topojson",
+      "mesh": "x",
+      "filter": 17
+    },
+    "rows": [],
+    "warning": true,
+    "inlineError": true
+  },
+  {
+    "name": "topo null filter",
+    "source": "{\"type\":\"Topology\",\"objects\":{\"x\":{\"type\":\"LineString\",\"arcs\":[0]}},\"arcs\":[[[0,0],[1,1]]]}",
+    "format": {
+      "type": "topojson",
+      "mesh": "x",
+      "filter": null
+    },
+    "rows": [
+      {
+        "type": "MultiLineString",
+        "coordinates": [
+          [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              1
+            ]
+          ]
+        ]
+      }
+    ],
+    "warning": false,
+    "inlineError": false
+  },
+  {
+    "name": "topo unknown object",
+    "source": "{\"type\":\"Topology\",\"objects\":{\"x\":{\"type\":\"Point\",\"coordinates\":[2,3]}},\"arcs\":[]}",
+    "format": {
+      "type": "topojson",
+      "feature": "missing"
+    },
+    "rows": [],
+    "warning": true,
+    "inlineError": true
+  },
+  {
+    "name": "topo missing objects",
+    "source": "{}",
+    "format": {
+      "type": "topojson",
+      "feature": "x"
+    },
+    "rows": [],
+    "warning": true,
+    "inlineError": true
+  },
+  {
+    "name": "topo scalar object",
+    "source": "{\"type\":\"Topology\",\"objects\":{\"x\":17},\"arcs\":[]}",
+    "format": {
+      "type": "topojson",
+      "feature": "x"
+    },
+    "rows": [],
+    "warning": true,
+    "inlineError": true
+  },
+  {
+    "name": "topo null object",
+    "source": "{\"type\":\"Topology\",\"objects\":{\"x\":null},\"arcs\":[]}",
+    "format": {
+      "type": "topojson",
+      "feature": "x"
+    },
+    "rows": [],
+    "warning": true,
+    "inlineError": true
+  },
+  {
+    "name": "topo invalid arcs root",
+    "source": "{\"type\":\"Topology\",\"objects\":{\"x\":{\"type\":\"LineString\",\"arcs\":[0]}},\"arcs\":17}",
+    "format": {
+      "type": "topojson",
+      "feature": "x"
+    },
+    "rows": [],
+    "warning": true,
+    "inlineError": true
+  },
+  {
+    "name": "topo invalid arc container",
+    "source": "{\"type\":\"Topology\",\"objects\":{\"x\":{\"type\":\"LineString\",\"arcs\":[0]}},\"arcs\":[17]}",
+    "format": {
+      "type": "topojson",
+      "feature": "x"
+    },
+    "rows": [],
+    "warning": true,
+    "inlineError": true
+  },
+  {
+    "name": "topo invalid geometry arcs",
+    "source": "{\"type\":\"Topology\",\"objects\":{\"x\":{\"type\":\"LineString\",\"arcs\":17}},\"arcs\":[[[0,0],[1,1]]]}",
+    "format": {
+      "type": "topojson",
+      "feature": "x"
+    },
+    "rows": [],
+    "warning": true,
+    "inlineError": true
+  },
+  {
+    "name": "topo invalid nested geometry arcs",
+    "source": "{\"type\":\"Topology\",\"objects\":{\"x\":{\"type\":\"LineString\",\"arcs\":[\"0\"]}},\"arcs\":[[[0,0],[1,1]]]}",
+    "format": {
+      "type": "topojson",
+      "feature": "x"
+    },
+    "rows": [],
+    "warning": true,
+    "inlineError": true
+  },
+  {
+    "name": "topo out of bounds arc",
+    "source": "{\"type\":\"Topology\",\"objects\":{\"x\":{\"type\":\"LineString\",\"arcs\":[2]}},\"arcs\":[[[0,0],[1,1]]]}",
+    "format": {
+      "type": "topojson",
+      "feature": "x"
+    },
+    "rows": [],
+    "warning": true,
+    "inlineError": true
+  },
+  {
+    "name": "topo fractional arc",
+    "source": "{\"type\":\"Topology\",\"objects\":{\"x\":{\"type\":\"LineString\",\"arcs\":[0.5]}},\"arcs\":[[[0,0],[1,1]]]}",
+    "format": {
+      "type": "topojson",
+      "feature": "x"
+    },
+    "rows": [],
+    "warning": true,
+    "inlineError": true
+  },
+  {
+    "name": "topo scalar coordinates",
+    "source": "{\"type\":\"Topology\",\"objects\":{\"x\":{\"type\":\"Point\",\"coordinates\":17}},\"arcs\":[]}",
+    "format": {
+      "type": "topojson",
+      "feature": "x"
+    },
+    "rows": [],
+    "warning": true,
+    "inlineError": true
+  },
+  {
+    "name": "topo unknown geometry",
+    "source": "{\"type\":\"Topology\",\"objects\":{\"x\":{\"type\":\"Strange\"}},\"arcs\":[]}",
+    "format": {
+      "type": "topojson",
+      "feature": "x"
+    },
+    "rows": [
+      {
+        "type": "Feature",
+        "properties": {},
+        "geometry": null
+      }
+    ],
+    "warning": false,
+    "inlineError": false
+  },
+  {
+    "name": "topo scalar geometries",
+    "source": "{\"type\":\"Topology\",\"objects\":{\"x\":{\"type\":\"GeometryCollection\",\"geometries\":17}},\"arcs\":[]}",
+    "format": {
+      "type": "topojson",
+      "feature": "x"
+    },
+    "rows": [],
+    "warning": true,
+    "inlineError": true
+  },
+  {
+    "name": "topo transform missing scale",
+    "source": "{\"type\":\"Topology\",\"objects\":{\"x\":{\"type\":\"Point\",\"coordinates\":[2,3]}},\"arcs\":[],\"transform\":{\"translate\":[0,0]}}",
+    "format": {
+      "type": "topojson",
+      "feature": "x"
+    },
+    "rows": [],
+    "warning": true,
+    "inlineError": true
+  },
+  {
+    "name": "topo property nested",
+    "source": "{\"a\":{\"type\":\"Topology\",\"objects\":{\"x\":{\"type\":\"Point\",\"coordinates\":[2,3]}},\"arcs\":[]}}",
+    "format": {
+      "type": "topojson",
+      "property": "a",
+      "feature": "x"
+    },
+    "rows": [
+      {
+        "type": "Feature",
+        "properties": {},
+        "geometry": {
+          "type": "Point",
+          "coordinates": [
+            2,
+            3
+          ]
+        }
+      }
+    ],
+    "warning": false,
+    "inlineError": false
+  },
+  {
+    "name": "topo property missing",
+    "source": "{}",
+    "format": {
+      "type": "topojson",
+      "property": "a",
+      "feature": "x"
+    },
+    "rows": [],
+    "warning": true,
+    "inlineError": true
+  },
+  {
+    "name": "topo missing collection children",
+    "source": "{\"type\":\"Topology\",\"objects\":{\"x\":{\"type\":\"GeometryCollection\"}},\"arcs\":[]}",
+    "format": {
+      "type": "topojson",
+      "feature": "x"
+    },
+    "rows": [],
+    "warning": true,
+    "inlineError": true
+  },
+  {
+    "name": "topo missing line arcs",
+    "source": "{\"type\":\"Topology\",\"objects\":{\"x\":{\"type\":\"LineString\"}},\"arcs\":[]}",
+    "format": {
+      "type": "topojson",
+      "feature": "x"
+    },
+    "rows": [],
+    "warning": true,
+    "inlineError": true
+  },
+  {
+    "name": "topo null line arcs",
+    "source": "{\"type\":\"Topology\",\"objects\":{\"x\":{\"type\":\"LineString\",\"arcs\":null}},\"arcs\":[]}",
+    "format": {
+      "type": "topojson",
+      "feature": "x"
+    },
+    "rows": [],
+    "warning": true,
+    "inlineError": true
+  }
+]

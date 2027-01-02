@@ -1,0 +1,1136 @@
+[
+  {
+    "name": "numeric",
+    "source": [
+      {
+        "g": "a",
+        "k": "a",
+        "x": 2
+      },
+      {
+        "g": "a",
+        "k": "a",
+        "x": 4
+      },
+      {
+        "g": "b",
+        "k": "b",
+        "x": 10
+      },
+      {
+        "g": "b",
+        "k": "b",
+        "x": 20
+      }
+    ],
+    "spec": {
+      "type": "aggregate",
+      "groupby": [
+        "g"
+      ],
+      "key": "k",
+      "drop": false,
+      "fields": [
+        null,
+        "x",
+        "x",
+        "x",
+        "x",
+        "x",
+        "x",
+        "x",
+        "x",
+        "x",
+        "x"
+      ],
+      "ops": [
+        "count",
+        "sum",
+        "product",
+        "mean",
+        "variance",
+        "variancep",
+        "stdev",
+        "stdevp",
+        "stderr",
+        "valid",
+        "missing"
+      ],
+      "as": [
+        "count",
+        "sum",
+        "product",
+        "mean",
+        "variance",
+        "variancep",
+        "stdev",
+        "stdevp",
+        "stderr",
+        "valid",
+        "missing"
+      ]
+    },
+    "destination": "b",
+    "stages": [
+      [
+        {
+          "same": true,
+          "row": {
+            "g": "a",
+            "count": 2,
+            "sum": 6,
+            "product": 8,
+            "mean": 3,
+            "valid": 2,
+            "missing": 0,
+            "variance": 2,
+            "variancep": 1,
+            "stdev": 1.4142135623730951,
+            "stdevp": 1,
+            "stderr": 1
+          }
+        },
+        {
+          "same": true,
+          "row": {
+            "g": "b",
+            "count": 2,
+            "sum": 30,
+            "product": 200,
+            "mean": 15,
+            "valid": 2,
+            "missing": 0,
+            "variance": 50,
+            "variancep": 25,
+            "stdev": 7.0710678118654755,
+            "stdevp": 5,
+            "stderr": 5
+          }
+        }
+      ],
+      [
+        {
+          "same": true,
+          "row": {
+            "g": "a",
+            "count": 2,
+            "sum": 6,
+            "product": 8,
+            "mean": 3,
+            "valid": 2,
+            "missing": 0,
+            "variance": 2,
+            "variancep": 1,
+            "stdev": 1.4142135623730951,
+            "stdevp": 1,
+            "stderr": 1
+          }
+        },
+        {
+          "same": true,
+          "row": {
+            "g": "b",
+            "count": 2,
+            "sum": 30,
+            "product": 200,
+            "mean": 15,
+            "valid": 2,
+            "missing": 0,
+            "variance": 50,
+            "variancep": 25,
+            "stdev": 7.0710678118654755,
+            "stdevp": 5,
+            "stderr": 5
+          }
+        }
+      ],
+      [
+        {
+          "same": true,
+          "row": {
+            "g": "a",
+            "count": 2,
+            "sum": 6,
+            "product": 8,
+            "mean": 3,
+            "valid": 2,
+            "missing": 0,
+            "variance": 2,
+            "variancep": 1,
+            "stdev": 1.4142135623730951,
+            "stdevp": 1,
+            "stderr": 1
+          }
+        },
+        {
+          "same": true,
+          "row": {
+            "g": "b",
+            "count": 1,
+            "sum": 28,
+            "product": 100,
+            "mean": 28,
+            "valid": 1,
+            "missing": 0,
+            "variance": null,
+            "variancep": 0,
+            "stdev": null,
+            "stdevp": 0,
+            "stderr": null
+          }
+        }
+      ],
+      [
+        {
+          "same": true,
+          "row": {
+            "g": "a",
+            "count": 2,
+            "sum": 6,
+            "product": 8,
+            "mean": 3,
+            "valid": 2,
+            "missing": 0,
+            "variance": 2,
+            "variancep": 1,
+            "stdev": 1.4142135623730951,
+            "stdevp": 1,
+            "stderr": 1
+          }
+        },
+        {
+          "same": true,
+          "row": {
+            "g": "b",
+            "count": 0,
+            "sum": null,
+            "product": null,
+            "mean": null,
+            "valid": 0,
+            "missing": 0,
+            "variance": null,
+            "variancep": null,
+            "stdev": null,
+            "stdevp": null,
+            "stderr": null
+          }
+        }
+      ],
+      [
+        {
+          "same": true,
+          "row": {
+            "g": "a",
+            "count": 3,
+            "sum": 12,
+            "product": 48,
+            "mean": 4,
+            "valid": 3,
+            "missing": 0,
+            "variance": 4,
+            "variancep": 2.6666666666666665,
+            "stdev": 2,
+            "stdevp": 1.632993161855452,
+            "stderr": 1.1547005383792515
+          }
+        },
+        {
+          "same": true,
+          "row": {
+            "g": "b",
+            "count": 0,
+            "sum": null,
+            "product": null,
+            "mean": null,
+            "valid": 0,
+            "missing": 0,
+            "variance": null,
+            "variancep": null,
+            "stdev": null,
+            "stdevp": null,
+            "stderr": null
+          }
+        }
+      ]
+    ]
+  },
+  {
+    "name": "nonfinite",
+    "source": [
+      {
+        "g": "a",
+        "k": "a",
+        "x": "bad"
+      },
+      {
+        "g": "a",
+        "k": "a",
+        "x": 4
+      },
+      {
+        "g": "b",
+        "k": "b",
+        "x": 10
+      },
+      {
+        "g": "b",
+        "k": "b",
+        "x": 20
+      }
+    ],
+    "spec": {
+      "type": "aggregate",
+      "groupby": [
+        "g"
+      ],
+      "key": "k",
+      "drop": false,
+      "fields": [
+        null,
+        "x",
+        "x",
+        "x",
+        "x",
+        "x",
+        "x",
+        "x",
+        "x",
+        "x"
+      ],
+      "ops": [
+        "count",
+        "sum",
+        "mean",
+        "variance",
+        "variancep",
+        "stdev",
+        "stdevp",
+        "stderr",
+        "valid",
+        "missing"
+      ],
+      "as": [
+        "count",
+        "sum",
+        "mean",
+        "variance",
+        "variancep",
+        "stdev",
+        "stdevp",
+        "stderr",
+        "valid",
+        "missing"
+      ]
+    },
+    "destination": "b",
+    "stages": [
+      [
+        {
+          "same": true,
+          "row": {
+            "g": "a",
+            "count": 2,
+            "sum": null,
+            "mean": null,
+            "valid": 2,
+            "missing": 0,
+            "variance": null,
+            "variancep": null,
+            "stdev": null,
+            "stdevp": null,
+            "stderr": null
+          }
+        },
+        {
+          "same": true,
+          "row": {
+            "g": "b",
+            "count": 2,
+            "sum": 30,
+            "mean": 15,
+            "valid": 2,
+            "missing": 0,
+            "variance": 50,
+            "variancep": 25,
+            "stdev": 7.0710678118654755,
+            "stdevp": 5,
+            "stderr": 5
+          }
+        }
+      ],
+      [
+        {
+          "same": true,
+          "row": {
+            "g": "a",
+            "count": 2,
+            "sum": null,
+            "mean": null,
+            "valid": 2,
+            "missing": 0,
+            "variance": null,
+            "variancep": null,
+            "stdev": null,
+            "stdevp": null,
+            "stderr": null
+          }
+        },
+        {
+          "same": true,
+          "row": {
+            "g": "b",
+            "count": 2,
+            "sum": 30,
+            "mean": 15,
+            "valid": 2,
+            "missing": 0,
+            "variance": 50,
+            "variancep": 25,
+            "stdev": 7.0710678118654755,
+            "stdevp": 5,
+            "stderr": 5
+          }
+        }
+      ],
+      [
+        {
+          "same": true,
+          "row": {
+            "g": "a",
+            "count": 2,
+            "sum": null,
+            "mean": null,
+            "valid": 2,
+            "missing": 0,
+            "variance": null,
+            "variancep": null,
+            "stdev": null,
+            "stdevp": null,
+            "stderr": null
+          }
+        },
+        {
+          "same": true,
+          "row": {
+            "g": "b",
+            "count": 1,
+            "sum": null,
+            "mean": null,
+            "valid": 1,
+            "missing": 0,
+            "variance": null,
+            "variancep": null,
+            "stdev": null,
+            "stdevp": null,
+            "stderr": null
+          }
+        }
+      ],
+      [
+        {
+          "same": true,
+          "row": {
+            "g": "a",
+            "count": 2,
+            "sum": null,
+            "mean": null,
+            "valid": 2,
+            "missing": 0,
+            "variance": null,
+            "variancep": null,
+            "stdev": null,
+            "stdevp": null,
+            "stderr": null
+          }
+        },
+        {
+          "same": true,
+          "row": {
+            "g": "b",
+            "count": 0,
+            "sum": null,
+            "mean": null,
+            "valid": 0,
+            "missing": 0,
+            "variance": null,
+            "variancep": null,
+            "stdev": null,
+            "stdevp": null,
+            "stderr": null
+          }
+        }
+      ],
+      [
+        {
+          "same": true,
+          "row": {
+            "g": "a",
+            "count": 3,
+            "sum": null,
+            "mean": null,
+            "valid": 3,
+            "missing": 0,
+            "variance": null,
+            "variancep": null,
+            "stdev": null,
+            "stdevp": null,
+            "stderr": null
+          }
+        },
+        {
+          "same": true,
+          "row": {
+            "g": "b",
+            "count": 0,
+            "sum": null,
+            "mean": null,
+            "valid": 0,
+            "missing": 0,
+            "variance": null,
+            "variancep": null,
+            "stdev": null,
+            "stdevp": null,
+            "stderr": null
+          }
+        }
+      ]
+    ]
+  },
+  {
+    "name": "stored",
+    "source": [
+      {
+        "g": "a",
+        "k": "a",
+        "x": 2
+      },
+      {
+        "g": "a",
+        "k": "a",
+        "x": 4
+      },
+      {
+        "g": "b",
+        "k": "b",
+        "x": 10
+      },
+      {
+        "g": "b",
+        "k": "b",
+        "x": 20
+      }
+    ],
+    "spec": {
+      "type": "aggregate",
+      "groupby": [
+        "g"
+      ],
+      "key": "k",
+      "drop": false,
+      "fields": [
+        null,
+        "x",
+        "x",
+        "x",
+        "x",
+        "x",
+        "x",
+        "x",
+        "x",
+        "x"
+      ],
+      "ops": [
+        "count",
+        "min",
+        "max",
+        "argmin",
+        "argmax",
+        "values",
+        "distinct",
+        "median",
+        "q1",
+        "q3"
+      ],
+      "as": [
+        "count",
+        "min",
+        "max",
+        "argmin",
+        "argmax",
+        "values",
+        "distinct",
+        "median",
+        "q1",
+        "q3"
+      ]
+    },
+    "destination": "b",
+    "stages": [
+      [
+        {
+          "same": true,
+          "row": {
+            "g": "a",
+            "count": 2,
+            "values": [
+              {
+                "g": "a",
+                "k": "a",
+                "x": 2
+              },
+              {
+                "g": "a",
+                "k": "a",
+                "x": 4
+              }
+            ],
+            "argmin": {
+              "g": "a",
+              "k": "a",
+              "x": 2
+            },
+            "argmax": {
+              "g": "a",
+              "k": "a",
+              "x": 4
+            },
+            "distinct": 2,
+            "median": 3,
+            "q1": 2.5,
+            "q3": 3.5,
+            "min": 2,
+            "max": 4
+          }
+        },
+        {
+          "same": true,
+          "row": {
+            "g": "b",
+            "count": 2,
+            "values": [
+              {
+                "g": "b",
+                "k": "b",
+                "x": 10
+              },
+              {
+                "g": "b",
+                "k": "b",
+                "x": 20
+              }
+            ],
+            "argmin": {
+              "g": "b",
+              "k": "b",
+              "x": 10
+            },
+            "argmax": {
+              "g": "b",
+              "k": "b",
+              "x": 20
+            },
+            "distinct": 2,
+            "median": 15,
+            "q1": 12.5,
+            "q3": 17.5,
+            "min": 10,
+            "max": 20
+          }
+        }
+      ],
+      [
+        {
+          "same": true,
+          "row": {
+            "g": "a",
+            "count": 2,
+            "values": [
+              {
+                "g": "a",
+                "k": "b",
+                "x": 2
+              },
+              {
+                "g": "a",
+                "k": "a",
+                "x": 4
+              }
+            ],
+            "argmin": {
+              "g": "a",
+              "k": "b",
+              "x": 2
+            },
+            "argmax": {
+              "g": "a",
+              "k": "a",
+              "x": 4
+            },
+            "distinct": 2,
+            "median": 3,
+            "q1": 2.5,
+            "q3": 3.5,
+            "min": 2,
+            "max": 4
+          }
+        },
+        {
+          "same": true,
+          "row": {
+            "g": "b",
+            "count": 2,
+            "values": [
+              {
+                "g": "b",
+                "k": "b",
+                "x": 10
+              },
+              {
+                "g": "b",
+                "k": "b",
+                "x": 20
+              }
+            ],
+            "argmin": {
+              "g": "b",
+              "k": "b",
+              "x": 10
+            },
+            "argmax": {
+              "g": "b",
+              "k": "b",
+              "x": 20
+            },
+            "distinct": 2,
+            "median": 15,
+            "q1": 12.5,
+            "q3": 17.5,
+            "min": 10,
+            "max": 20
+          }
+        }
+      ],
+      [
+        {
+          "same": true,
+          "row": {
+            "g": "a",
+            "count": 2,
+            "values": [
+              {
+                "g": "a",
+                "k": "b",
+                "x": 2
+              },
+              {
+                "g": "a",
+                "k": "a",
+                "x": 4
+              }
+            ],
+            "argmin": {
+              "g": "a",
+              "k": "b",
+              "x": 2
+            },
+            "argmax": {
+              "g": "a",
+              "k": "a",
+              "x": 4
+            },
+            "distinct": 2,
+            "median": 3,
+            "q1": 2.5,
+            "q3": 3.5,
+            "min": 2,
+            "max": 4
+          }
+        },
+        {
+          "same": true,
+          "row": {
+            "g": "b",
+            "count": 1,
+            "values": [
+              {
+                "g": "b",
+                "k": "b",
+                "x": 10
+              },
+              {
+                "g": "b",
+                "k": "b",
+                "x": 20
+              }
+            ],
+            "argmin": {
+              "g": "b",
+              "k": "b",
+              "x": 10
+            },
+            "argmax": {
+              "g": "b",
+              "k": "b",
+              "x": 20
+            },
+            "distinct": 2,
+            "median": 15,
+            "q1": 12.5,
+            "q3": 17.5,
+            "min": 10,
+            "max": 20
+          }
+        }
+      ],
+      [
+        {
+          "same": true,
+          "row": {
+            "g": "a",
+            "count": 2,
+            "values": [
+              {
+                "g": "a",
+                "k": "b",
+                "x": 2
+              },
+              {
+                "g": "a",
+                "k": "a",
+                "x": 4
+              }
+            ],
+            "argmin": {
+              "g": "a",
+              "k": "b",
+              "x": 2
+            },
+            "argmax": {
+              "g": "a",
+              "k": "a",
+              "x": 4
+            },
+            "distinct": 2,
+            "median": 3,
+            "q1": 2.5,
+            "q3": 3.5,
+            "min": 2,
+            "max": 4
+          }
+        },
+        {
+          "same": true,
+          "row": {
+            "g": "b",
+            "count": 0,
+            "values": [
+              {
+                "g": "b",
+                "k": "b",
+                "x": 20
+              }
+            ],
+            "argmin": {
+              "g": "b",
+              "k": "b",
+              "x": 20
+            },
+            "argmax": {
+              "g": "b",
+              "k": "b",
+              "x": 20
+            },
+            "distinct": 1,
+            "median": 20,
+            "q1": 20,
+            "q3": 20,
+            "min": 20,
+            "max": 20
+          }
+        }
+      ],
+      [
+        {
+          "same": true,
+          "row": {
+            "g": "a",
+            "count": 3,
+            "values": [
+              {
+                "g": "a",
+                "k": "b",
+                "x": 2
+              },
+              {
+                "g": "a",
+                "k": "a",
+                "x": 4
+              },
+              {
+                "g": "a",
+                "k": "a",
+                "x": 6
+              }
+            ],
+            "argmin": {
+              "g": "a",
+              "k": "b",
+              "x": 2
+            },
+            "argmax": {
+              "g": "a",
+              "k": "a",
+              "x": 6
+            },
+            "distinct": 3,
+            "median": 4,
+            "q1": 3,
+            "q3": 5,
+            "min": 2,
+            "max": 6
+          }
+        },
+        {
+          "same": true,
+          "row": {
+            "g": "b",
+            "count": 0,
+            "values": [
+              {
+                "g": "b",
+                "k": "b",
+                "x": 20
+              }
+            ],
+            "argmin": {
+              "g": "b",
+              "k": "b",
+              "x": 20
+            },
+            "argmax": {
+              "g": "b",
+              "k": "b",
+              "x": 20
+            },
+            "distinct": 1,
+            "median": 20,
+            "q1": 20,
+            "q3": 20,
+            "min": 20,
+            "max": 20
+          }
+        }
+      ]
+    ]
+  },
+  {
+    "name": "newcell",
+    "source": [
+      {
+        "g": "a",
+        "k": "a",
+        "x": 2
+      },
+      {
+        "g": "a",
+        "k": "a",
+        "x": 4
+      },
+      {
+        "g": "b",
+        "k": "b",
+        "x": 10
+      },
+      {
+        "g": "b",
+        "k": "b",
+        "x": 20
+      }
+    ],
+    "spec": {
+      "type": "aggregate",
+      "groupby": [
+        "g"
+      ],
+      "key": "k",
+      "drop": false,
+      "fields": [
+        null,
+        "x",
+        "x",
+        "x",
+        "x"
+      ],
+      "ops": [
+        "count",
+        "sum",
+        "mean",
+        "valid",
+        "missing"
+      ],
+      "as": [
+        "count",
+        "sum",
+        "mean",
+        "valid",
+        "missing"
+      ]
+    },
+    "destination": "c",
+    "stages": [
+      [
+        {
+          "same": true,
+          "row": {
+            "g": "a",
+            "count": 2,
+            "sum": 6,
+            "mean": 3,
+            "valid": 2,
+            "missing": 0
+          }
+        },
+        {
+          "same": true,
+          "row": {
+            "g": "b",
+            "count": 2,
+            "sum": 30,
+            "mean": 15,
+            "valid": 2,
+            "missing": 0
+          }
+        }
+      ],
+      [
+        {
+          "same": true,
+          "row": {
+            "g": "a",
+            "count": 2,
+            "sum": 6,
+            "mean": 3,
+            "valid": 2,
+            "missing": 0
+          }
+        },
+        {
+          "same": true,
+          "row": {
+            "g": "b",
+            "count": 2,
+            "sum": 30,
+            "mean": 15,
+            "valid": 2,
+            "missing": 0
+          }
+        }
+      ],
+      [
+        {
+          "same": true,
+          "row": {
+            "g": "a",
+            "count": 2,
+            "sum": 6,
+            "mean": 3,
+            "valid": 2,
+            "missing": 0
+          }
+        },
+        {
+          "same": true,
+          "row": {
+            "g": "b",
+            "count": 2,
+            "sum": 30,
+            "mean": 15,
+            "valid": 2,
+            "missing": 0
+          }
+        },
+        {
+          "same": false,
+          "row": {
+            "g": "a",
+            "count": -1,
+            "sum": -2,
+            "mean": 2,
+            "valid": -1,
+            "missing": 0
+          }
+        }
+      ],
+      [
+        {
+          "same": true,
+          "row": {
+            "g": "a",
+            "count": 2,
+            "sum": 6,
+            "mean": 3,
+            "valid": 2,
+            "missing": 0
+          }
+        },
+        {
+          "same": true,
+          "row": {
+            "g": "b",
+            "count": 1,
+            "sum": 20,
+            "mean": 20,
+            "valid": 1,
+            "missing": 0
+          }
+        },
+        {
+          "same": false,
+          "row": {
+            "g": "a",
+            "count": -1,
+            "sum": -2,
+            "mean": 2,
+            "valid": -1,
+            "missing": 0
+          }
+        }
+      ],
+      [
+        {
+          "same": true,
+          "row": {
+            "g": "a",
+            "count": 3,
+            "sum": 12,
+            "mean": 4,
+            "valid": 3,
+            "missing": 0
+          }
+        },
+        {
+          "same": true,
+          "row": {
+            "g": "b",
+            "count": 1,
+            "sum": 20,
+            "mean": 20,
+            "valid": 1,
+            "missing": 0
+          }
+        },
+        {
+          "same": false,
+          "row": {
+            "g": "a",
+            "count": -1,
+            "sum": -2,
+            "mean": 2,
+            "valid": -1,
+            "missing": 0
+          }
+        }
+      ]
+    ]
+  }
+]

@@ -1,0 +1,1153 @@
+[
+  {
+    "role": "axis-label",
+    "spec": {
+      "width": 120,
+      "height": 50,
+      "signals": [
+        {
+          "name": "enterInput",
+          "value": 1
+        },
+        {
+          "name": "hoverInput",
+          "value": 1
+        },
+        {
+          "name": "exitInput",
+          "value": 1
+        },
+        {
+          "name": "updateInput",
+          "value": 1
+        },
+        {
+          "name": "unrelated",
+          "value": 0
+        }
+      ],
+      "scales": [
+        {
+          "name": "s",
+          "domain": [
+            0,
+            10
+          ],
+          "range": [
+            0,
+            120
+          ]
+        }
+      ],
+      "axes": [
+        {
+          "scale": "s",
+          "orient": "bottom",
+          "values": [
+            5
+          ],
+          "grid": true,
+          "title": "Title",
+          "encode": {
+            "labels": {
+              "name": "tracked",
+              "interactive": true,
+              "enter": {
+                "counter": {
+                  "value": 0
+                },
+                "entered": {
+                  "signal": "enterInput"
+                }
+              },
+              "update": {
+                "counter": {
+                  "signal": "item.counter+updateInput"
+                }
+              },
+              "hover": {
+                "hovered": {
+                  "signal": "hoverInput"
+                }
+              },
+              "exit": {
+                "exited": {
+                  "signal": "exitInput"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "changes": [
+      {},
+      {},
+      {
+        "unrelated": 1
+      },
+      {
+        "enterInput": 2
+      },
+      {},
+      {
+        "hoverInput": 2
+      },
+      {
+        "exitInput": 2
+      },
+      {
+        "updateInput": 2
+      },
+      {}
+    ],
+    "states": [
+      {
+        "counter": 1,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 1,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 1,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 2,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 2,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 3,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 4,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 6,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 6,
+        "entered": 1,
+        "sameItem": true
+      }
+    ]
+  },
+  {
+    "role": "axis-grid",
+    "spec": {
+      "width": 120,
+      "height": 50,
+      "signals": [
+        {
+          "name": "enterInput",
+          "value": 1
+        },
+        {
+          "name": "hoverInput",
+          "value": 1
+        },
+        {
+          "name": "exitInput",
+          "value": 1
+        },
+        {
+          "name": "updateInput",
+          "value": 1
+        },
+        {
+          "name": "unrelated",
+          "value": 0
+        }
+      ],
+      "scales": [
+        {
+          "name": "s",
+          "domain": [
+            0,
+            10
+          ],
+          "range": [
+            0,
+            120
+          ]
+        }
+      ],
+      "axes": [
+        {
+          "scale": "s",
+          "orient": "bottom",
+          "values": [
+            5
+          ],
+          "grid": true,
+          "title": "Title",
+          "encode": {
+            "grid": {
+              "name": "tracked",
+              "interactive": true,
+              "enter": {
+                "counter": {
+                  "value": 0
+                },
+                "entered": {
+                  "signal": "enterInput"
+                }
+              },
+              "update": {
+                "counter": {
+                  "signal": "item.counter+updateInput"
+                }
+              },
+              "hover": {
+                "hovered": {
+                  "signal": "hoverInput"
+                }
+              },
+              "exit": {
+                "exited": {
+                  "signal": "exitInput"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "changes": [
+      {},
+      {},
+      {
+        "unrelated": 1
+      },
+      {
+        "enterInput": 2
+      },
+      {},
+      {
+        "hoverInput": 2
+      },
+      {
+        "exitInput": 2
+      },
+      {
+        "updateInput": 2
+      },
+      {}
+    ],
+    "states": [
+      {
+        "counter": 1,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 1,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 1,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 2,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 2,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 3,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 4,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 6,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 6,
+        "entered": 1,
+        "sameItem": true
+      }
+    ]
+  },
+  {
+    "role": "axis-domain",
+    "spec": {
+      "width": 120,
+      "height": 50,
+      "signals": [
+        {
+          "name": "enterInput",
+          "value": 1
+        },
+        {
+          "name": "hoverInput",
+          "value": 1
+        },
+        {
+          "name": "exitInput",
+          "value": 1
+        },
+        {
+          "name": "updateInput",
+          "value": 1
+        },
+        {
+          "name": "unrelated",
+          "value": 0
+        }
+      ],
+      "scales": [
+        {
+          "name": "s",
+          "domain": [
+            0,
+            10
+          ],
+          "range": [
+            0,
+            120
+          ]
+        }
+      ],
+      "axes": [
+        {
+          "scale": "s",
+          "orient": "bottom",
+          "values": [
+            5
+          ],
+          "grid": true,
+          "title": "Title",
+          "encode": {
+            "domain": {
+              "name": "tracked",
+              "interactive": true,
+              "enter": {
+                "counter": {
+                  "value": 0
+                },
+                "entered": {
+                  "signal": "enterInput"
+                }
+              },
+              "update": {
+                "counter": {
+                  "signal": "item.counter+updateInput"
+                }
+              },
+              "hover": {
+                "hovered": {
+                  "signal": "hoverInput"
+                }
+              },
+              "exit": {
+                "exited": {
+                  "signal": "exitInput"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "changes": [
+      {},
+      {},
+      {
+        "unrelated": 1
+      },
+      {
+        "enterInput": 2
+      },
+      {},
+      {
+        "hoverInput": 2
+      },
+      {
+        "exitInput": 2
+      },
+      {
+        "updateInput": 2
+      },
+      {}
+    ],
+    "states": [
+      {
+        "counter": 1,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 1,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 1,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 2,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 2,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 3,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 4,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 6,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 6,
+        "entered": 1,
+        "sameItem": true
+      }
+    ]
+  },
+  {
+    "role": "axis-title",
+    "spec": {
+      "width": 120,
+      "height": 50,
+      "signals": [
+        {
+          "name": "enterInput",
+          "value": 1
+        },
+        {
+          "name": "hoverInput",
+          "value": 1
+        },
+        {
+          "name": "exitInput",
+          "value": 1
+        },
+        {
+          "name": "updateInput",
+          "value": 1
+        },
+        {
+          "name": "unrelated",
+          "value": 0
+        }
+      ],
+      "scales": [
+        {
+          "name": "s",
+          "domain": [
+            0,
+            10
+          ],
+          "range": [
+            0,
+            120
+          ]
+        }
+      ],
+      "axes": [
+        {
+          "scale": "s",
+          "orient": "bottom",
+          "values": [
+            5
+          ],
+          "grid": true,
+          "title": "Title",
+          "encode": {
+            "title": {
+              "name": "tracked",
+              "interactive": true,
+              "enter": {
+                "counter": {
+                  "value": 0
+                },
+                "entered": {
+                  "signal": "enterInput"
+                }
+              },
+              "update": {
+                "counter": {
+                  "signal": "item.counter+updateInput"
+                }
+              },
+              "hover": {
+                "hovered": {
+                  "signal": "hoverInput"
+                }
+              },
+              "exit": {
+                "exited": {
+                  "signal": "exitInput"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "changes": [
+      {},
+      {},
+      {
+        "unrelated": 1
+      },
+      {
+        "enterInput": 2
+      },
+      {},
+      {
+        "hoverInput": 2
+      },
+      {
+        "exitInput": 2
+      },
+      {
+        "updateInput": 2
+      },
+      {}
+    ],
+    "states": [
+      {
+        "counter": 1,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 1,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 1,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 2,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 2,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 3,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 4,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 6,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 6,
+        "entered": 1,
+        "sameItem": true
+      }
+    ]
+  },
+  {
+    "role": "title-text",
+    "spec": {
+      "width": 120,
+      "height": 50,
+      "signals": [
+        {
+          "name": "enterInput",
+          "value": 1
+        },
+        {
+          "name": "hoverInput",
+          "value": 1
+        },
+        {
+          "name": "exitInput",
+          "value": 1
+        },
+        {
+          "name": "updateInput",
+          "value": 1
+        },
+        {
+          "name": "unrelated",
+          "value": 0
+        }
+      ],
+      "title": {
+        "text": "Title",
+        "encode": {
+          "title": {
+            "name": "tracked",
+            "interactive": true,
+            "enter": {
+              "counter": {
+                "value": 0
+              },
+              "entered": {
+                "signal": "enterInput"
+              }
+            },
+            "update": {
+              "counter": {
+                "signal": "item.counter+updateInput"
+              }
+            },
+            "hover": {
+              "hovered": {
+                "signal": "hoverInput"
+              }
+            },
+            "exit": {
+              "exited": {
+                "signal": "exitInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "changes": [
+      {},
+      {},
+      {
+        "unrelated": 1
+      },
+      {
+        "enterInput": 2
+      },
+      {},
+      {
+        "hoverInput": 2
+      },
+      {
+        "exitInput": 2
+      },
+      {
+        "updateInput": 2
+      },
+      {}
+    ],
+    "states": [
+      {
+        "counter": 1,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 1,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 1,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 2,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 2,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 3,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 4,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 6,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 6,
+        "entered": 1,
+        "sameItem": true
+      }
+    ]
+  },
+  {
+    "role": "title-group",
+    "spec": {
+      "width": 120,
+      "height": 50,
+      "signals": [
+        {
+          "name": "enterInput",
+          "value": 1
+        },
+        {
+          "name": "hoverInput",
+          "value": 1
+        },
+        {
+          "name": "exitInput",
+          "value": 1
+        },
+        {
+          "name": "updateInput",
+          "value": 1
+        },
+        {
+          "name": "unrelated",
+          "value": 0
+        }
+      ],
+      "title": {
+        "text": "Title",
+        "encode": {
+          "title": {},
+          "group": {
+            "name": "tracked",
+            "interactive": true,
+            "enter": {
+              "counter": {
+                "value": 0
+              },
+              "entered": {
+                "signal": "enterInput"
+              }
+            },
+            "update": {
+              "counter": {
+                "signal": "item.counter+updateInput"
+              }
+            },
+            "hover": {
+              "hovered": {
+                "signal": "hoverInput"
+              }
+            },
+            "exit": {
+              "exited": {
+                "signal": "exitInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "changes": [
+      {},
+      {},
+      {
+        "unrelated": 1
+      },
+      {
+        "enterInput": 2
+      },
+      {},
+      {
+        "hoverInput": 2
+      },
+      {
+        "exitInput": 2
+      },
+      {
+        "updateInput": 2
+      },
+      {}
+    ],
+    "states": [
+      {
+        "counter": 1,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 1,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 1,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 2,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 2,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 3,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 4,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 6,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 6,
+        "entered": 1,
+        "sameItem": true
+      }
+    ]
+  },
+  {
+    "role": "gradient",
+    "spec": {
+      "width": 120,
+      "height": 50,
+      "signals": [
+        {
+          "name": "enterInput",
+          "value": 1
+        },
+        {
+          "name": "hoverInput",
+          "value": 1
+        },
+        {
+          "name": "exitInput",
+          "value": 1
+        },
+        {
+          "name": "updateInput",
+          "value": 1
+        },
+        {
+          "name": "unrelated",
+          "value": 0
+        }
+      ],
+      "scales": [
+        {
+          "name": "s",
+          "domain": [
+            0,
+            10
+          ],
+          "range": [
+            "white",
+            "blue"
+          ]
+        }
+      ],
+      "legends": [
+        {
+          "fill": "s",
+          "encode": {
+            "gradient": {
+              "name": "tracked",
+              "interactive": true,
+              "enter": {
+                "counter": {
+                  "value": 0
+                },
+                "entered": {
+                  "signal": "enterInput"
+                }
+              },
+              "update": {
+                "counter": {
+                  "signal": "item.counter+updateInput"
+                }
+              },
+              "hover": {
+                "hovered": {
+                  "signal": "hoverInput"
+                }
+              },
+              "exit": {
+                "exited": {
+                  "signal": "exitInput"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "changes": [
+      {},
+      {},
+      {
+        "unrelated": 1
+      },
+      {
+        "enterInput": 2
+      },
+      {},
+      {
+        "hoverInput": 2
+      },
+      {
+        "exitInput": 2
+      },
+      {
+        "updateInput": 2
+      },
+      {}
+    ],
+    "states": [
+      {
+        "counter": 1,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 1,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 1,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 2,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 2,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 3,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 4,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 6,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 6,
+        "entered": 1,
+        "sameItem": true
+      }
+    ]
+  },
+  {
+    "role": "symbol",
+    "spec": {
+      "width": 120,
+      "height": 50,
+      "signals": [
+        {
+          "name": "enterInput",
+          "value": 1
+        },
+        {
+          "name": "hoverInput",
+          "value": 1
+        },
+        {
+          "name": "exitInput",
+          "value": 1
+        },
+        {
+          "name": "updateInput",
+          "value": 1
+        },
+        {
+          "name": "unrelated",
+          "value": 0
+        }
+      ],
+      "scales": [
+        {
+          "name": "s",
+          "domain": [
+            0,
+            10
+          ],
+          "range": [
+            "white",
+            "blue"
+          ]
+        }
+      ],
+      "legends": [
+        {
+          "fill": "s",
+          "type": "symbol",
+          "values": [
+            5
+          ],
+          "encode": {
+            "symbols": {
+              "name": "tracked",
+              "interactive": true,
+              "enter": {
+                "counter": {
+                  "value": 0
+                },
+                "entered": {
+                  "signal": "enterInput"
+                }
+              },
+              "update": {
+                "counter": {
+                  "signal": "item.counter+updateInput"
+                }
+              },
+              "hover": {
+                "hovered": {
+                  "signal": "hoverInput"
+                }
+              },
+              "exit": {
+                "exited": {
+                  "signal": "exitInput"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "changes": [
+      {},
+      {},
+      {
+        "unrelated": 1
+      },
+      {
+        "enterInput": 2
+      },
+      {},
+      {
+        "hoverInput": 2
+      },
+      {
+        "exitInput": 2
+      },
+      {
+        "updateInput": 2
+      },
+      {}
+    ],
+    "states": [
+      {
+        "counter": 1,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 1,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 1,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 2,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 2,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 3,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 4,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 6,
+        "entered": 1,
+        "sameItem": true
+      },
+      {
+        "counter": 6,
+        "entered": 1,
+        "sameItem": true
+      }
+    ]
+  }
+]

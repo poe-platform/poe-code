@@ -1,0 +1,104 @@
+{
+  "spec": {
+    "config": {
+      "locale": {
+        "number": {
+          "decimal": ",",
+          "thousands": ".",
+          "grouping": [
+            3
+          ],
+          "currency": [
+            "",
+            " €"
+          ]
+        },
+        "time": {
+          "dateTime": "%A, der %e. %B %Y, %X",
+          "date": "%d.%m.%Y",
+          "time": "%H:%M:%S",
+          "periods": [
+            "AM",
+            "PM"
+          ],
+          "days": [
+            "Sonntag",
+            "Montag",
+            "Dienstag",
+            "Mittwoch",
+            "Donnerstag",
+            "Freitag",
+            "Samstag"
+          ],
+          "shortDays": [
+            "So",
+            "Mo",
+            "Di",
+            "Mi",
+            "Do",
+            "Fr",
+            "Sa"
+          ],
+          "months": [
+            "Januar",
+            "Februar",
+            "März",
+            "April",
+            "Mai",
+            "Juni",
+            "Juli",
+            "August",
+            "September",
+            "Oktober",
+            "November",
+            "Dezember"
+          ],
+          "shortMonths": [
+            "Jan",
+            "Feb",
+            "Mrz",
+            "Apr",
+            "Mai",
+            "Jun",
+            "Jul",
+            "Aug",
+            "Sep",
+            "Okt",
+            "Nov",
+            "Dez"
+          ]
+        }
+      }
+    },
+    "signals": [
+      {
+        "name": "label",
+        "update": "format(1234.5,',.1f')+' '+utcFormat(utc(2012,0,1),'%a')"
+      }
+    ]
+  },
+  "cases": [
+    {
+      "options": {},
+      "expected": "1.234,5 So"
+    },
+    {
+      "options": {
+        "locale": {
+          "number": {
+            "decimal": "!",
+            "thousands": "_",
+            "grouping": [
+              3
+            ],
+            "currency": [
+              "$",
+              ""
+            ]
+          }
+        }
+      },
+      "expected": "1_234!5 So"
+    }
+  ]
+}

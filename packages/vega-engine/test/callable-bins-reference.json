@@ -1,0 +1,931 @@
+{
+  "initial": {
+    "spec": {
+      "signals": [
+        {
+          "name": "step",
+          "value": 5
+        },
+        {
+          "name": "hi",
+          "value": 10
+        }
+      ],
+      "data": [
+        {
+          "name": "t",
+          "values": [
+            {
+              "v": 3
+            },
+            {
+              "v": 8
+            }
+          ],
+          "transform": [
+            {
+              "type": "bin",
+              "field": "v",
+              "extent": [
+                0,
+                10
+              ],
+              "step": {
+                "signal": "step"
+              },
+              "signal": "b"
+            }
+          ]
+        }
+      ],
+      "scales": [
+        {
+          "name": "implicit",
+          "type": "bin-ordinal",
+          "bins": {
+            "signal": "b"
+          },
+          "range": {
+            "scheme": "purpleorange"
+          }
+        },
+        {
+          "name": "explicit",
+          "type": "bin-ordinal",
+          "domain": [
+            0,
+            {
+              "signal": "hi"
+            }
+          ],
+          "bins": {
+            "signal": "b"
+          },
+          "range": [
+            "red",
+            "blue"
+          ]
+        },
+        {
+          "name": "linear",
+          "domain": [
+            0,
+            {
+              "signal": "hi"
+            }
+          ],
+          "bins": {
+            "signal": "b"
+          },
+          "range": [
+            0,
+            100
+          ]
+        },
+        {
+          "name": "nulls",
+          "domain": [
+            0,
+            10
+          ],
+          "bins": {
+            "start": null,
+            "stop": null,
+            "step": 5
+          },
+          "range": [
+            0,
+            100
+          ]
+        }
+      ]
+    },
+    "steps": [
+      {
+        "expected": {
+          "implicit": {
+            "domain": [
+              0,
+              5,
+              10
+            ],
+            "bins": [
+              0,
+              5,
+              10
+            ],
+            "range": [
+              "rgb(196, 193, 221)",
+              "rgb(251, 202, 139)"
+            ]
+          },
+          "explicit": {
+            "domain": [
+              0,
+              10
+            ],
+            "bins": [
+              0,
+              5,
+              10
+            ],
+            "range": [
+              "red",
+              "blue"
+            ]
+          },
+          "linear": {
+            "domain": [
+              0,
+              10
+            ],
+            "bins": [
+              0,
+              5,
+              10
+            ],
+            "range": [
+              0,
+              100
+            ]
+          },
+          "nulls": {
+            "domain": [
+              0,
+              10
+            ],
+            "bins": [
+              0,
+              5,
+              10
+            ],
+            "range": [
+              0,
+              100
+            ]
+          }
+        }
+      },
+      {
+        "signal": "step",
+        "value": 2,
+        "sameAccessor": false,
+        "expected": {
+          "implicit": {
+            "domain": [
+              0,
+              2,
+              4,
+              6,
+              8,
+              10
+            ],
+            "bins": [
+              0,
+              2,
+              4,
+              6,
+              8,
+              10
+            ],
+            "range": [
+              "rgb(129, 111, 172)",
+              "rgb(196, 193, 221)",
+              "rgb(243, 238, 234)",
+              "rgb(251, 202, 139)",
+              "rgb(220, 133, 36)"
+            ]
+          },
+          "explicit": {
+            "domain": [
+              0,
+              10
+            ],
+            "bins": [
+              0,
+              2,
+              4,
+              6,
+              8,
+              10
+            ],
+            "range": [
+              "red",
+              "blue"
+            ]
+          },
+          "linear": {
+            "domain": [
+              0,
+              10
+            ],
+            "bins": [
+              0,
+              2,
+              4,
+              6,
+              8,
+              10
+            ],
+            "range": [
+              0,
+              100
+            ]
+          },
+          "nulls": {
+            "domain": [
+              0,
+              10
+            ],
+            "bins": [
+              0,
+              5,
+              10
+            ],
+            "range": [
+              0,
+              100
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "metadata": {
+    "spec": {
+      "signals": [
+        {
+          "name": "step",
+          "value": 5
+        },
+        {
+          "name": "hi",
+          "value": 10
+        }
+      ],
+      "data": [
+        {
+          "name": "t",
+          "values": [
+            {
+              "v": 3
+            },
+            {
+              "v": 8
+            }
+          ],
+          "transform": [
+            {
+              "type": "bin",
+              "field": "v",
+              "extent": [
+                0,
+                10
+              ],
+              "step": {
+                "signal": "step"
+              },
+              "signal": "b"
+            }
+          ]
+        }
+      ],
+      "scales": [
+        {
+          "name": "explicit",
+          "type": "bin-ordinal",
+          "domain": [
+            0,
+            {
+              "signal": "hi"
+            }
+          ],
+          "bins": {
+            "signal": "b"
+          },
+          "range": [
+            "red",
+            "blue"
+          ]
+        },
+        {
+          "name": "linear",
+          "domain": [
+            0,
+            {
+              "signal": "hi"
+            }
+          ],
+          "bins": {
+            "signal": "b"
+          },
+          "range": [
+            0,
+            100
+          ]
+        },
+        {
+          "name": "nulls",
+          "domain": [
+            0,
+            10
+          ],
+          "bins": {
+            "start": null,
+            "stop": null,
+            "step": 5
+          },
+          "range": [
+            0,
+            100
+          ]
+        }
+      ]
+    },
+    "steps": [
+      {
+        "expected": {
+          "explicit": {
+            "domain": [
+              0,
+              10
+            ],
+            "bins": [
+              0,
+              5,
+              10
+            ],
+            "range": [
+              "red",
+              "blue"
+            ]
+          },
+          "linear": {
+            "domain": [
+              0,
+              10
+            ],
+            "bins": [
+              0,
+              5,
+              10
+            ],
+            "range": [
+              0,
+              100
+            ]
+          },
+          "nulls": {
+            "domain": [
+              0,
+              10
+            ],
+            "bins": [
+              0,
+              5,
+              10
+            ],
+            "range": [
+              0,
+              100
+            ]
+          }
+        }
+      },
+      {
+        "metadata": {
+          "start": 2,
+          "stop": 8,
+          "step": 3
+        },
+        "signal": "hi",
+        "value": 9,
+        "sameAccessor": true,
+        "expected": {
+          "explicit": {
+            "domain": [
+              0,
+              9
+            ],
+            "bins": [
+              2,
+              5,
+              8
+            ],
+            "range": [
+              "red",
+              "blue"
+            ]
+          },
+          "linear": {
+            "domain": [
+              0,
+              9
+            ],
+            "bins": [
+              2,
+              5,
+              8
+            ],
+            "range": [
+              0,
+              100
+            ]
+          },
+          "nulls": {
+            "domain": [
+              0,
+              10
+            ],
+            "bins": [
+              0,
+              5,
+              10
+            ],
+            "range": [
+              0,
+              100
+            ]
+          }
+        }
+      },
+      {
+        "metadata": {
+          "start": null,
+          "stop": null,
+          "step": 3
+        },
+        "signal": "hi",
+        "value": 8,
+        "sameAccessor": true,
+        "expected": {
+          "explicit": {
+            "domain": [
+              0,
+              8
+            ],
+            "bins": [
+              0,
+              3,
+              6,
+              9
+            ],
+            "range": [
+              "red",
+              "blue"
+            ]
+          },
+          "linear": {
+            "domain": [
+              0,
+              8
+            ],
+            "bins": [
+              0,
+              3,
+              6,
+              9
+            ],
+            "range": [
+              0,
+              100
+            ]
+          },
+          "nulls": {
+            "domain": [
+              0,
+              10
+            ],
+            "bins": [
+              0,
+              5,
+              10
+            ],
+            "range": [
+              0,
+              100
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "scheduling": {
+    "spec": {
+      "signals": [
+        {
+          "name": "step",
+          "value": 5
+        },
+        {
+          "name": "hi",
+          "value": 10
+        }
+      ],
+      "data": [
+        {
+          "name": "t",
+          "values": [
+            {
+              "v": 3
+            },
+            {
+              "v": 8
+            }
+          ],
+          "transform": [
+            {
+              "type": "bin",
+              "field": "v",
+              "extent": [
+                0,
+                10
+              ],
+              "step": {
+                "signal": "step"
+              },
+              "signal": "b"
+            }
+          ]
+        }
+      ],
+      "scales": [
+        {
+          "name": "implicit",
+          "type": "bin-ordinal",
+          "bins": {
+            "signal": "b"
+          },
+          "range": {
+            "scheme": "purpleorange"
+          }
+        },
+        {
+          "name": "explicit",
+          "type": "bin-ordinal",
+          "domain": [
+            0,
+            {
+              "signal": "hi"
+            }
+          ],
+          "bins": {
+            "signal": "b"
+          },
+          "range": [
+            "red",
+            "blue"
+          ]
+        },
+        {
+          "name": "linear",
+          "domain": [
+            0,
+            {
+              "signal": "hi"
+            }
+          ],
+          "bins": {
+            "signal": "b"
+          },
+          "range": [
+            0,
+            100
+          ]
+        },
+        {
+          "name": "nulls",
+          "domain": [
+            0,
+            10
+          ],
+          "bins": {
+            "start": null,
+            "stop": null,
+            "step": 5
+          },
+          "range": [
+            0,
+            100
+          ]
+        }
+      ]
+    },
+    "steps": [
+      {
+        "expected": {
+          "implicit": {
+            "domain": [
+              0,
+              5,
+              10
+            ],
+            "bins": [
+              0,
+              5,
+              10
+            ],
+            "range": [
+              "rgb(196, 193, 221)",
+              "rgb(251, 202, 139)"
+            ]
+          },
+          "explicit": {
+            "domain": [
+              0,
+              10
+            ],
+            "bins": [
+              0,
+              5,
+              10
+            ],
+            "range": [
+              "red",
+              "blue"
+            ]
+          },
+          "linear": {
+            "domain": [
+              0,
+              10
+            ],
+            "bins": [
+              0,
+              5,
+              10
+            ],
+            "range": [
+              0,
+              100
+            ]
+          },
+          "nulls": {
+            "domain": [
+              0,
+              10
+            ],
+            "bins": [
+              0,
+              5,
+              10
+            ],
+            "range": [
+              0,
+              100
+            ]
+          }
+        }
+      },
+      {
+        "signal": "step",
+        "value": 2,
+        "sameAccessor": false,
+        "expected": {
+          "implicit": {
+            "domain": [
+              0,
+              2,
+              4,
+              6,
+              8,
+              10
+            ],
+            "bins": [
+              0,
+              2,
+              4,
+              6,
+              8,
+              10
+            ],
+            "range": [
+              "rgb(129, 111, 172)",
+              "rgb(196, 193, 221)",
+              "rgb(243, 238, 234)",
+              "rgb(251, 202, 139)",
+              "rgb(220, 133, 36)"
+            ]
+          },
+          "explicit": {
+            "domain": [
+              0,
+              10
+            ],
+            "bins": [
+              0,
+              2,
+              4,
+              6,
+              8,
+              10
+            ],
+            "range": [
+              "red",
+              "blue"
+            ]
+          },
+          "linear": {
+            "domain": [
+              0,
+              10
+            ],
+            "bins": [
+              0,
+              2,
+              4,
+              6,
+              8,
+              10
+            ],
+            "range": [
+              0,
+              100
+            ]
+          },
+          "nulls": {
+            "domain": [
+              0,
+              10
+            ],
+            "bins": [
+              0,
+              5,
+              10
+            ],
+            "range": [
+              0,
+              100
+            ]
+          }
+        }
+      },
+      {
+        "metadata": {
+          "start": 2,
+          "stop": 8,
+          "step": 3
+        },
+        "signal": "hi",
+        "value": 9,
+        "sameAccessor": true,
+        "expected": {
+          "implicit": {
+            "domain": [
+              0,
+              2,
+              4,
+              6,
+              8,
+              10
+            ],
+            "bins": [
+              0,
+              2,
+              4,
+              6,
+              8,
+              10
+            ],
+            "range": [
+              "rgb(129, 111, 172)",
+              "rgb(196, 193, 221)",
+              "rgb(243, 238, 234)",
+              "rgb(251, 202, 139)",
+              "rgb(220, 133, 36)"
+            ]
+          },
+          "explicit": {
+            "domain": [
+              0,
+              9
+            ],
+            "bins": [
+              2,
+              5,
+              8
+            ],
+            "range": [
+              "red",
+              "blue"
+            ]
+          },
+          "linear": {
+            "domain": [
+              0,
+              9
+            ],
+            "bins": [
+              2,
+              5,
+              8
+            ],
+            "range": [
+              0,
+              100
+            ]
+          },
+          "nulls": {
+            "domain": [
+              0,
+              10
+            ],
+            "bins": [
+              0,
+              5,
+              10
+            ],
+            "range": [
+              0,
+              100
+            ]
+          }
+        }
+      },
+      {
+        "metadata": {
+          "start": null,
+          "stop": null,
+          "step": 3
+        },
+        "signal": "hi",
+        "value": 8,
+        "sameAccessor": true,
+        "expected": {
+          "implicit": {
+            "domain": [
+              0,
+              2,
+              4,
+              6,
+              8,
+              10
+            ],
+            "bins": [
+              0,
+              2,
+              4,
+              6,
+              8,
+              10
+            ],
+            "range": [
+              "rgb(129, 111, 172)",
+              "rgb(196, 193, 221)",
+              "rgb(243, 238, 234)",
+              "rgb(251, 202, 139)",
+              "rgb(220, 133, 36)"
+            ]
+          },
+          "explicit": {
+            "domain": [
+              0,
+              8
+            ],
+            "bins": [
+              0,
+              3,
+              6,
+              9
+            ],
+            "range": [
+              "red",
+              "blue"
+            ]
+          },
+          "linear": {
+            "domain": [
+              0,
+              8
+            ],
+            "bins": [
+              0,
+              3,
+              6,
+              9
+            ],
+            "range": [
+              0,
+              100
+            ]
+          },
+          "nulls": {
+            "domain": [
+              0,
+              10
+            ],
+            "bins": [
+              0,
+              5,
+              10
+            ],
+            "range": [
+              0,
+              100
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

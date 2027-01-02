@@ -1,0 +1,898 @@
+[
+  {
+    "name": "path-0-false",
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "path",
+          "name": "curve",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 23
+              },
+              "y": {
+                "value": -11
+              },
+              "angle": {
+                "value": 0
+              },
+              "stroke": {
+                "value": "black"
+              },
+              "strokeWidth": {
+                "value": 2
+              },
+              "fill": {
+                "value": null
+              },
+              "path": {
+                "value": "M0,0C0,40 40,-20 50,5"
+              },
+              "scaleX": {
+                "value": 1.5
+              },
+              "scaleY": {
+                "value": 0.75
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dimensions": [
+      "112",
+      "30"
+    ],
+    "origin": "5,21"
+  },
+  {
+    "name": "path-0-true",
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "group",
+          "encode": {
+            "enter": {
+              "x": {
+                "value": 13
+              },
+              "y": {
+                "value": 7
+              }
+            }
+          },
+          "marks": [
+            {
+              "type": "path",
+              "name": "curve",
+              "encode": {
+                "update": {
+                  "x": {
+                    "value": 23
+                  },
+                  "y": {
+                    "value": -11
+                  },
+                  "angle": {
+                    "value": 0
+                  },
+                  "stroke": {
+                    "value": "black"
+                  },
+                  "strokeWidth": {
+                    "value": 2
+                  },
+                  "fill": {
+                    "value": null
+                  },
+                  "path": {
+                    "value": "M0,0C0,40 40,-20 50,5"
+                  },
+                  "scaleX": {
+                    "value": 1.5
+                  },
+                  "scaleY": {
+                    "value": 0.75
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "dimensions": [
+      "125",
+      "30"
+    ],
+    "origin": "5,14"
+  },
+  {
+    "name": "path-31-false",
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "path",
+          "name": "curve",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 23
+              },
+              "y": {
+                "value": -11
+              },
+              "angle": {
+                "value": 31
+              },
+              "stroke": {
+                "value": "black"
+              },
+              "strokeWidth": {
+                "value": 2
+              },
+              "fill": {
+                "value": null
+              },
+              "path": {
+                "value": "M0,0C0,40 40,-20 50,5"
+              },
+              "scaleX": {
+                "value": 1.5
+              },
+              "scaleY": {
+                "value": 0.75
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dimensions": [
+      "102",
+      "61"
+    ],
+    "origin": "5,7"
+  },
+  {
+    "name": "path-31-true",
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "group",
+          "encode": {
+            "enter": {
+              "x": {
+                "value": 13
+              },
+              "y": {
+                "value": 7
+              }
+            }
+          },
+          "marks": [
+            {
+              "type": "path",
+              "name": "curve",
+              "encode": {
+                "update": {
+                  "x": {
+                    "value": 23
+                  },
+                  "y": {
+                    "value": -11
+                  },
+                  "angle": {
+                    "value": 31
+                  },
+                  "stroke": {
+                    "value": "black"
+                  },
+                  "strokeWidth": {
+                    "value": 2
+                  },
+                  "fill": {
+                    "value": null
+                  },
+                  "path": {
+                    "value": "M0,0C0,40 40,-20 50,5"
+                  },
+                  "scaleX": {
+                    "value": 1.5
+                  },
+                  "scaleY": {
+                    "value": 0.75
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "dimensions": [
+      "115",
+      "66"
+    ],
+    "origin": "5,5"
+  },
+  {
+    "name": "path-90-false",
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "path",
+          "name": "curve",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 23
+              },
+              "y": {
+                "value": -11
+              },
+              "angle": {
+                "value": 90
+              },
+              "stroke": {
+                "value": "black"
+              },
+              "strokeWidth": {
+                "value": 2
+              },
+              "fill": {
+                "value": null
+              },
+              "path": {
+                "value": "M0,0C0,40 40,-20 50,5"
+              },
+              "scaleX": {
+                "value": 1.5
+              },
+              "scaleY": {
+                "value": 0.75
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dimensions": [
+      "30",
+      "112"
+    ],
+    "origin": "9,5"
+  },
+  {
+    "name": "path-90-true",
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "group",
+          "encode": {
+            "enter": {
+              "x": {
+                "value": 13
+              },
+              "y": {
+                "value": 7
+              }
+            }
+          },
+          "marks": [
+            {
+              "type": "path",
+              "name": "curve",
+              "encode": {
+                "update": {
+                  "x": {
+                    "value": 23
+                  },
+                  "y": {
+                    "value": -11
+                  },
+                  "angle": {
+                    "value": 90
+                  },
+                  "stroke": {
+                    "value": "black"
+                  },
+                  "strokeWidth": {
+                    "value": 2
+                  },
+                  "fill": {
+                    "value": null
+                  },
+                  "path": {
+                    "value": "M0,0C0,40 40,-20 50,5"
+                  },
+                  "scaleX": {
+                    "value": 1.5
+                  },
+                  "scaleY": {
+                    "value": 0.75
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "dimensions": [
+      "39",
+      "119"
+    ],
+    "origin": "5,5"
+  },
+  {
+    "name": "path--45-false",
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "path",
+          "name": "curve",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 23
+              },
+              "y": {
+                "value": -11
+              },
+              "angle": {
+                "value": -45
+              },
+              "stroke": {
+                "value": "black"
+              },
+              "strokeWidth": {
+                "value": 2
+              },
+              "fill": {
+                "value": null
+              },
+              "path": {
+                "value": "M0,0C0,40 40,-20 50,5"
+              },
+              "scaleX": {
+                "value": 1.5
+              },
+              "scaleY": {
+                "value": 0.75
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dimensions": [
+      "79",
+      "89"
+    ],
+    "origin": "5,84"
+  },
+  {
+    "name": "path--45-true",
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "group",
+          "encode": {
+            "enter": {
+              "x": {
+                "value": 13
+              },
+              "y": {
+                "value": 7
+              }
+            }
+          },
+          "marks": [
+            {
+              "type": "path",
+              "name": "curve",
+              "encode": {
+                "update": {
+                  "x": {
+                    "value": 23
+                  },
+                  "y": {
+                    "value": -11
+                  },
+                  "angle": {
+                    "value": -45
+                  },
+                  "stroke": {
+                    "value": "black"
+                  },
+                  "strokeWidth": {
+                    "value": 2
+                  },
+                  "fill": {
+                    "value": null
+                  },
+                  "path": {
+                    "value": "M0,0C0,40 40,-20 50,5"
+                  },
+                  "scaleX": {
+                    "value": 1.5
+                  },
+                  "scaleY": {
+                    "value": 0.75
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "dimensions": [
+      "92",
+      "82"
+    ],
+    "origin": "5,77"
+  },
+  {
+    "name": "symbol-0-false",
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "symbol",
+          "name": "curve",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 23
+              },
+              "y": {
+                "value": -11
+              },
+              "angle": {
+                "value": 0
+              },
+              "stroke": {
+                "value": "black"
+              },
+              "strokeWidth": {
+                "value": 2
+              },
+              "fill": {
+                "value": null
+              },
+              "shape": {
+                "value": "M0,0C0,40 40,-20 50,5"
+              },
+              "size": {
+                "value": 4
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dimensions": [
+      "87",
+      "35"
+    ],
+    "origin": "5,22"
+  },
+  {
+    "name": "symbol-0-true",
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "group",
+          "encode": {
+            "enter": {
+              "x": {
+                "value": 13
+              },
+              "y": {
+                "value": 7
+              }
+            }
+          },
+          "marks": [
+            {
+              "type": "symbol",
+              "name": "curve",
+              "encode": {
+                "update": {
+                  "x": {
+                    "value": 23
+                  },
+                  "y": {
+                    "value": -11
+                  },
+                  "angle": {
+                    "value": 0
+                  },
+                  "stroke": {
+                    "value": "black"
+                  },
+                  "strokeWidth": {
+                    "value": 2
+                  },
+                  "fill": {
+                    "value": null
+                  },
+                  "shape": {
+                    "value": "M0,0C0,40 40,-20 50,5"
+                  },
+                  "size": {
+                    "value": 4
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "dimensions": [
+      "100",
+      "35"
+    ],
+    "origin": "5,15"
+  },
+  {
+    "name": "symbol-31-false",
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "symbol",
+          "name": "curve",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 23
+              },
+              "y": {
+                "value": -11
+              },
+              "angle": {
+                "value": 31
+              },
+              "stroke": {
+                "value": "black"
+              },
+              "strokeWidth": {
+                "value": 2
+              },
+              "fill": {
+                "value": null
+              },
+              "shape": {
+                "value": "M0,0C0,40 40,-20 50,5"
+              },
+              "size": {
+                "value": 4
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dimensions": [
+      "78",
+      "49"
+    ],
+    "origin": "5,20"
+  },
+  {
+    "name": "symbol-31-true",
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "group",
+          "encode": {
+            "enter": {
+              "x": {
+                "value": 13
+              },
+              "y": {
+                "value": 7
+              }
+            }
+          },
+          "marks": [
+            {
+              "type": "symbol",
+              "name": "curve",
+              "encode": {
+                "update": {
+                  "x": {
+                    "value": 23
+                  },
+                  "y": {
+                    "value": -11
+                  },
+                  "angle": {
+                    "value": 31
+                  },
+                  "stroke": {
+                    "value": "black"
+                  },
+                  "strokeWidth": {
+                    "value": 2
+                  },
+                  "fill": {
+                    "value": null
+                  },
+                  "shape": {
+                    "value": "M0,0C0,40 40,-20 50,5"
+                  },
+                  "size": {
+                    "value": 4
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "dimensions": [
+      "91",
+      "49"
+    ],
+    "origin": "5,13"
+  },
+  {
+    "name": "symbol-90-false",
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "symbol",
+          "name": "curve",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 23
+              },
+              "y": {
+                "value": -11
+              },
+              "angle": {
+                "value": 90
+              },
+              "stroke": {
+                "value": "black"
+              },
+              "strokeWidth": {
+                "value": 2
+              },
+              "fill": {
+                "value": null
+              },
+              "shape": {
+                "value": "M0,0C0,40 40,-20 50,5"
+              },
+              "size": {
+                "value": 4
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dimensions": [
+      "39",
+      "68"
+    ],
+    "origin": "5,20"
+  },
+  {
+    "name": "symbol-90-true",
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "group",
+          "encode": {
+            "enter": {
+              "x": {
+                "value": 13
+              },
+              "y": {
+                "value": 7
+              }
+            }
+          },
+          "marks": [
+            {
+              "type": "symbol",
+              "name": "curve",
+              "encode": {
+                "update": {
+                  "x": {
+                    "value": 23
+                  },
+                  "y": {
+                    "value": -11
+                  },
+                  "angle": {
+                    "value": 90
+                  },
+                  "stroke": {
+                    "value": "black"
+                  },
+                  "strokeWidth": {
+                    "value": 2
+                  },
+                  "fill": {
+                    "value": null
+                  },
+                  "shape": {
+                    "value": "M0,0C0,40 40,-20 50,5"
+                  },
+                  "size": {
+                    "value": 4
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "dimensions": [
+      "52",
+      "68"
+    ],
+    "origin": "5,13"
+  },
+  {
+    "name": "symbol--45-false",
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "symbol",
+          "name": "curve",
+          "encode": {
+            "update": {
+              "x": {
+                "value": 23
+              },
+              "y": {
+                "value": -11
+              },
+              "angle": {
+                "value": -45
+              },
+              "stroke": {
+                "value": "black"
+              },
+              "strokeWidth": {
+                "value": 2
+              },
+              "fill": {
+                "value": null
+              },
+              "shape": {
+                "value": "M0,0C0,40 40,-20 50,5"
+              },
+              "size": {
+                "value": 4
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dimensions": [
+      "76",
+      "58"
+    ],
+    "origin": "5,53"
+  },
+  {
+    "name": "symbol--45-true",
+    "spec": {
+      "width": 0,
+      "height": 0,
+      "padding": 5,
+      "marks": [
+        {
+          "type": "group",
+          "encode": {
+            "enter": {
+              "x": {
+                "value": 13
+              },
+              "y": {
+                "value": 7
+              }
+            }
+          },
+          "marks": [
+            {
+              "type": "symbol",
+              "name": "curve",
+              "encode": {
+                "update": {
+                  "x": {
+                    "value": 23
+                  },
+                  "y": {
+                    "value": -11
+                  },
+                  "angle": {
+                    "value": -45
+                  },
+                  "stroke": {
+                    "value": "black"
+                  },
+                  "strokeWidth": {
+                    "value": 2
+                  },
+                  "fill": {
+                    "value": null
+                  },
+                  "shape": {
+                    "value": "M0,0C0,40 40,-20 50,5"
+                  },
+                  "size": {
+                    "value": 4
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "dimensions": [
+      "89",
+      "58"
+    ],
+    "origin": "5,46"
+  }
+]

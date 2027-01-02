@@ -1,0 +1,1459 @@
+[
+  {
+    "name": "alias",
+    "spec": {
+      "signals": [
+        {
+          "name": "factor",
+          "value": 2
+        },
+        {
+          "name": "field",
+          "value": "x"
+        },
+        {
+          "name": "fields",
+          "value": [
+            "x",
+            "y"
+          ]
+        }
+      ],
+      "data": [
+        {
+          "name": "source",
+          "values": [
+            {
+              "g": "a",
+              "x": 1,
+              "y": 10,
+              "a.b": 4,
+              "nested": {
+                "v": 7
+              }
+            },
+            {
+              "g": "a",
+              "x": 3,
+              "y": 20,
+              "a.b": 8,
+              "nested": {
+                "v": 9
+              }
+            }
+          ]
+        },
+        {
+          "name": "out",
+          "source": "source",
+          "transform": [
+            {
+              "type": "aggregate",
+              "fields": [
+                {
+                  "field": "x",
+                  "as": "measure"
+                }
+              ],
+              "ops": [
+                "sum"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "steps": [
+      {
+        "signals": {},
+        "output": [
+          {
+            "sum_measure": 4
+          }
+        ]
+      },
+      {
+        "signals": {
+          "factor": 3
+        },
+        "output": [
+          {
+            "sum_measure": 4
+          }
+        ],
+        "same": true,
+        "sameTupleId": true
+      },
+      {
+        "signals": {
+          "factor": 3.5
+        },
+        "output": [
+          {
+            "sum_measure": 4
+          }
+        ],
+        "same": true,
+        "sameTupleId": true
+      },
+      {
+        "signals": {
+          "field": "y"
+        },
+        "output": [
+          {
+            "sum_measure": 4
+          }
+        ],
+        "same": true,
+        "sameTupleId": true
+      },
+      {
+        "signals": {
+          "fields": [
+            "y",
+            "x"
+          ]
+        },
+        "output": [
+          {
+            "sum_measure": 4
+          }
+        ],
+        "same": true,
+        "sameTupleId": true
+      }
+    ]
+  },
+  {
+    "name": "expr_alias",
+    "spec": {
+      "signals": [
+        {
+          "name": "factor",
+          "value": 2
+        },
+        {
+          "name": "field",
+          "value": "x"
+        },
+        {
+          "name": "fields",
+          "value": [
+            "x",
+            "y"
+          ]
+        }
+      ],
+      "data": [
+        {
+          "name": "source",
+          "values": [
+            {
+              "g": "a",
+              "x": 1,
+              "y": 10,
+              "a.b": 4,
+              "nested": {
+                "v": 7
+              }
+            },
+            {
+              "g": "a",
+              "x": 3,
+              "y": 20,
+              "a.b": 8,
+              "nested": {
+                "v": 9
+              }
+            }
+          ]
+        },
+        {
+          "name": "out",
+          "source": "source",
+          "transform": [
+            {
+              "type": "aggregate",
+              "fields": [
+                {
+                  "expr": "datum.x * factor",
+                  "as": "twice"
+                }
+              ],
+              "ops": [
+                "sum"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "steps": [
+      {
+        "signals": {},
+        "output": [
+          {
+            "sum": 8
+          }
+        ]
+      },
+      {
+        "signals": {
+          "factor": 3
+        },
+        "output": [
+          {
+            "sum": 12
+          }
+        ],
+        "same": false,
+        "sameTupleId": true
+      },
+      {
+        "signals": {
+          "factor": 3.5
+        },
+        "output": [
+          {
+            "sum": 14
+          }
+        ],
+        "same": false,
+        "sameTupleId": true
+      },
+      {
+        "signals": {
+          "field": "y"
+        },
+        "output": [
+          {
+            "sum": 14
+          }
+        ],
+        "same": true,
+        "sameTupleId": true
+      },
+      {
+        "signals": {
+          "fields": [
+            "y",
+            "x"
+          ]
+        },
+        "output": [
+          {
+            "sum": 14
+          }
+        ],
+        "same": true,
+        "sameTupleId": true
+      }
+    ]
+  },
+  {
+    "name": "expr_extremes",
+    "spec": {
+      "signals": [
+        {
+          "name": "factor",
+          "value": 2
+        },
+        {
+          "name": "field",
+          "value": "x"
+        },
+        {
+          "name": "fields",
+          "value": [
+            "x",
+            "y"
+          ]
+        }
+      ],
+      "data": [
+        {
+          "name": "source",
+          "values": [
+            {
+              "g": "a",
+              "x": 1,
+              "y": 10,
+              "a.b": 4,
+              "nested": {
+                "v": 7
+              }
+            },
+            {
+              "g": "a",
+              "x": 3,
+              "y": 20,
+              "a.b": 8,
+              "nested": {
+                "v": 9
+              }
+            }
+          ]
+        },
+        {
+          "name": "out",
+          "source": "source",
+          "transform": [
+            {
+              "type": "aggregate",
+              "fields": [
+                {
+                  "expr": "-datum.x"
+                },
+                {
+                  "expr": "-datum.x"
+                },
+                {
+                  "expr": "-datum.x"
+                },
+                {
+                  "expr": "-datum.x"
+                }
+              ],
+              "ops": [
+                "argmin",
+                "argmax",
+                "median",
+                "distinct"
+              ],
+              "as": [
+                "lo",
+                "hi",
+                "median",
+                "distinct"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "steps": [
+      {
+        "signals": {},
+        "output": [
+          {
+            "lo": {
+              "g": "a",
+              "x": 3,
+              "y": 20,
+              "a.b": 8,
+              "nested": {
+                "v": 9
+              }
+            },
+            "hi": {
+              "g": "a",
+              "x": 1,
+              "y": 10,
+              "a.b": 4,
+              "nested": {
+                "v": 7
+              }
+            },
+            "median": -2,
+            "distinct": 2
+          }
+        ]
+      },
+      {
+        "signals": {
+          "factor": 3
+        },
+        "output": [
+          {
+            "lo": {
+              "g": "a",
+              "x": 3,
+              "y": 20,
+              "a.b": 8,
+              "nested": {
+                "v": 9
+              }
+            },
+            "hi": {
+              "g": "a",
+              "x": 1,
+              "y": 10,
+              "a.b": 4,
+              "nested": {
+                "v": 7
+              }
+            },
+            "median": -2,
+            "distinct": 2
+          }
+        ],
+        "same": true,
+        "sameTupleId": true
+      },
+      {
+        "signals": {
+          "factor": 3.5
+        },
+        "output": [
+          {
+            "lo": {
+              "g": "a",
+              "x": 3,
+              "y": 20,
+              "a.b": 8,
+              "nested": {
+                "v": 9
+              }
+            },
+            "hi": {
+              "g": "a",
+              "x": 1,
+              "y": 10,
+              "a.b": 4,
+              "nested": {
+                "v": 7
+              }
+            },
+            "median": -2,
+            "distinct": 2
+          }
+        ],
+        "same": true,
+        "sameTupleId": true
+      },
+      {
+        "signals": {
+          "field": "y"
+        },
+        "output": [
+          {
+            "lo": {
+              "g": "a",
+              "x": 3,
+              "y": 20,
+              "a.b": 8,
+              "nested": {
+                "v": 9
+              }
+            },
+            "hi": {
+              "g": "a",
+              "x": 1,
+              "y": 10,
+              "a.b": 4,
+              "nested": {
+                "v": 7
+              }
+            },
+            "median": -2,
+            "distinct": 2
+          }
+        ],
+        "same": true,
+        "sameTupleId": true
+      },
+      {
+        "signals": {
+          "fields": [
+            "y",
+            "x"
+          ]
+        },
+        "output": [
+          {
+            "lo": {
+              "g": "a",
+              "x": 3,
+              "y": 20,
+              "a.b": 8,
+              "nested": {
+                "v": 9
+              }
+            },
+            "hi": {
+              "g": "a",
+              "x": 1,
+              "y": 10,
+              "a.b": 4,
+              "nested": {
+                "v": 7
+              }
+            },
+            "median": -2,
+            "distinct": 2
+          }
+        ],
+        "same": true,
+        "sameTupleId": true
+      }
+    ],
+    "aliases": {
+      "lo": true,
+      "hi": true
+    }
+  },
+  {
+    "name": "name_collision",
+    "spec": {
+      "signals": [
+        {
+          "name": "factor",
+          "value": 2
+        },
+        {
+          "name": "field",
+          "value": "x"
+        },
+        {
+          "name": "fields",
+          "value": [
+            "x",
+            "y"
+          ]
+        }
+      ],
+      "data": [
+        {
+          "name": "source",
+          "values": [
+            {
+              "g": "a",
+              "x": 1,
+              "y": 10,
+              "a.b": 4,
+              "nested": {
+                "v": 7
+              }
+            },
+            {
+              "g": "a",
+              "x": 3,
+              "y": 20,
+              "a.b": 8,
+              "nested": {
+                "v": 9
+              }
+            }
+          ]
+        },
+        {
+          "name": "out",
+          "source": "source",
+          "transform": [
+            {
+              "type": "aggregate",
+              "fields": [
+                {
+                  "field": "x",
+                  "as": "same"
+                },
+                {
+                  "field": "y",
+                  "as": "same"
+                }
+              ],
+              "ops": [
+                "sum",
+                "max"
+              ],
+              "as": [
+                "sum",
+                "max"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "steps": [
+      {
+        "signals": {},
+        "output": [
+          {
+            "sum": 4,
+            "max": 3
+          }
+        ]
+      },
+      {
+        "signals": {
+          "factor": 3
+        },
+        "output": [
+          {
+            "sum": 4,
+            "max": 3
+          }
+        ],
+        "same": true,
+        "sameTupleId": true
+      },
+      {
+        "signals": {
+          "factor": 3.5
+        },
+        "output": [
+          {
+            "sum": 4,
+            "max": 3
+          }
+        ],
+        "same": true,
+        "sameTupleId": true
+      },
+      {
+        "signals": {
+          "field": "y"
+        },
+        "output": [
+          {
+            "sum": 4,
+            "max": 3
+          }
+        ],
+        "same": true,
+        "sameTupleId": true
+      },
+      {
+        "signals": {
+          "fields": [
+            "y",
+            "x"
+          ]
+        },
+        "output": [
+          {
+            "sum": 4,
+            "max": 3
+          }
+        ],
+        "same": true,
+        "sameTupleId": true
+      }
+    ]
+  },
+  {
+    "name": "expr_collision",
+    "spec": {
+      "signals": [
+        {
+          "name": "factor",
+          "value": 2
+        },
+        {
+          "name": "field",
+          "value": "x"
+        },
+        {
+          "name": "fields",
+          "value": [
+            "x",
+            "y"
+          ]
+        }
+      ],
+      "data": [
+        {
+          "name": "source",
+          "values": [
+            {
+              "g": "a",
+              "x": 1,
+              "y": 10,
+              "a.b": 4,
+              "nested": {
+                "v": 7
+              }
+            },
+            {
+              "g": "a",
+              "x": 3,
+              "y": 20,
+              "a.b": 8,
+              "nested": {
+                "v": 9
+              }
+            }
+          ]
+        },
+        {
+          "name": "out",
+          "source": "source",
+          "transform": [
+            {
+              "type": "aggregate",
+              "fields": [
+                {
+                  "expr": "datum.x"
+                },
+                {
+                  "expr": "datum.y"
+                }
+              ],
+              "ops": [
+                "sum",
+                "max"
+              ],
+              "as": [
+                "sum",
+                "max"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "steps": [
+      {
+        "signals": {},
+        "output": [
+          {
+            "sum": 4,
+            "max": 3
+          }
+        ]
+      },
+      {
+        "signals": {
+          "factor": 3
+        },
+        "output": [
+          {
+            "sum": 4,
+            "max": 3
+          }
+        ],
+        "same": true,
+        "sameTupleId": true
+      },
+      {
+        "signals": {
+          "factor": 3.5
+        },
+        "output": [
+          {
+            "sum": 4,
+            "max": 3
+          }
+        ],
+        "same": true,
+        "sameTupleId": true
+      },
+      {
+        "signals": {
+          "field": "y"
+        },
+        "output": [
+          {
+            "sum": 4,
+            "max": 3
+          }
+        ],
+        "same": true,
+        "sameTupleId": true
+      },
+      {
+        "signals": {
+          "fields": [
+            "y",
+            "x"
+          ]
+        },
+        "output": [
+          {
+            "sum": 4,
+            "max": 3
+          }
+        ],
+        "same": true,
+        "sameTupleId": true
+      }
+    ]
+  },
+  {
+    "name": "empty_alias",
+    "spec": {
+      "signals": [
+        {
+          "name": "factor",
+          "value": 2
+        },
+        {
+          "name": "field",
+          "value": "x"
+        },
+        {
+          "name": "fields",
+          "value": [
+            "x",
+            "y"
+          ]
+        }
+      ],
+      "data": [
+        {
+          "name": "source",
+          "values": [
+            {
+              "g": "a",
+              "x": 1,
+              "y": 10,
+              "a.b": 4,
+              "nested": {
+                "v": 7
+              }
+            },
+            {
+              "g": "a",
+              "x": 3,
+              "y": 20,
+              "a.b": 8,
+              "nested": {
+                "v": 9
+              }
+            }
+          ]
+        },
+        {
+          "name": "out",
+          "source": "source",
+          "transform": [
+            {
+              "type": "aggregate",
+              "fields": [
+                {
+                  "field": "x",
+                  "as": ""
+                }
+              ],
+              "ops": [
+                "sum"
+              ],
+              "as": [
+                ""
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "steps": [
+      {
+        "signals": {},
+        "output": [
+          {
+            "sum_x": 4
+          }
+        ]
+      },
+      {
+        "signals": {
+          "factor": 3
+        },
+        "output": [
+          {
+            "sum_x": 4
+          }
+        ],
+        "same": true,
+        "sameTupleId": true
+      },
+      {
+        "signals": {
+          "factor": 3.5
+        },
+        "output": [
+          {
+            "sum_x": 4
+          }
+        ],
+        "same": true,
+        "sameTupleId": true
+      },
+      {
+        "signals": {
+          "field": "y"
+        },
+        "output": [
+          {
+            "sum_x": 4
+          }
+        ],
+        "same": true,
+        "sameTupleId": true
+      },
+      {
+        "signals": {
+          "fields": [
+            "y",
+            "x"
+          ]
+        },
+        "output": [
+          {
+            "sum_x": 4
+          }
+        ],
+        "same": true,
+        "sameTupleId": true
+      }
+    ]
+  },
+  {
+    "name": "escaped",
+    "spec": {
+      "signals": [
+        {
+          "name": "factor",
+          "value": 2
+        },
+        {
+          "name": "field",
+          "value": "x"
+        },
+        {
+          "name": "fields",
+          "value": [
+            "x",
+            "y"
+          ]
+        }
+      ],
+      "data": [
+        {
+          "name": "source",
+          "values": [
+            {
+              "g": "a",
+              "x": 1,
+              "y": 10,
+              "a.b": 4,
+              "nested": {
+                "v": 7
+              }
+            },
+            {
+              "g": "a",
+              "x": 3,
+              "y": 20,
+              "a.b": 8,
+              "nested": {
+                "v": 9
+              }
+            }
+          ]
+        },
+        {
+          "name": "out",
+          "source": "source",
+          "transform": [
+            {
+              "type": "aggregate",
+              "fields": [
+                "a\\.b",
+                {
+                  "field": "nested.v",
+                  "as": "nest"
+                }
+              ],
+              "ops": [
+                "sum",
+                "max"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "steps": [
+      {
+        "signals": {},
+        "output": [
+          {
+            "sum_a.b": 12,
+            "max_nest": 9
+          }
+        ]
+      },
+      {
+        "signals": {
+          "factor": 3
+        },
+        "output": [
+          {
+            "sum_a.b": 12,
+            "max_nest": 9
+          }
+        ],
+        "same": true,
+        "sameTupleId": true
+      },
+      {
+        "signals": {
+          "factor": 3.5
+        },
+        "output": [
+          {
+            "sum_a.b": 12,
+            "max_nest": 9
+          }
+        ],
+        "same": true,
+        "sameTupleId": true
+      },
+      {
+        "signals": {
+          "field": "y"
+        },
+        "output": [
+          {
+            "sum_a.b": 12,
+            "max_nest": 9
+          }
+        ],
+        "same": true,
+        "sameTupleId": true
+      },
+      {
+        "signals": {
+          "fields": [
+            "y",
+            "x"
+          ]
+        },
+        "output": [
+          {
+            "sum_a.b": 12,
+            "max_nest": 9
+          }
+        ],
+        "same": true,
+        "sameTupleId": true
+      }
+    ]
+  },
+  {
+    "name": "dynamic_alias",
+    "spec": {
+      "signals": [
+        {
+          "name": "factor",
+          "value": 2
+        },
+        {
+          "name": "field",
+          "value": "x"
+        },
+        {
+          "name": "fields",
+          "value": [
+            "x",
+            "y"
+          ]
+        }
+      ],
+      "data": [
+        {
+          "name": "source",
+          "values": [
+            {
+              "g": "a",
+              "x": 1,
+              "y": 10,
+              "a.b": 4,
+              "nested": {
+                "v": 7
+              }
+            },
+            {
+              "g": "a",
+              "x": 3,
+              "y": 20,
+              "a.b": 8,
+              "nested": {
+                "v": 9
+              }
+            }
+          ]
+        },
+        {
+          "name": "out",
+          "source": "source",
+          "transform": [
+            {
+              "type": "aggregate",
+              "fields": [
+                {
+                  "signal": "field",
+                  "as": "ignored"
+                }
+              ],
+              "ops": [
+                "sum"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "steps": [
+      {
+        "signals": {},
+        "output": [
+          {
+            "sum_x": 4
+          }
+        ]
+      },
+      {
+        "signals": {
+          "factor": 3
+        },
+        "output": [
+          {
+            "sum_x": 4
+          }
+        ],
+        "same": true,
+        "sameTupleId": true
+      },
+      {
+        "signals": {
+          "factor": 3.5
+        },
+        "output": [
+          {
+            "sum_x": 4
+          }
+        ],
+        "same": true,
+        "sameTupleId": true
+      },
+      {
+        "signals": {
+          "field": "y"
+        },
+        "output": [
+          {
+            "sum_y": 30
+          }
+        ],
+        "same": false,
+        "sameTupleId": true
+      },
+      {
+        "signals": {
+          "fields": [
+            "y",
+            "x"
+          ]
+        },
+        "output": [
+          {
+            "sum_y": 30
+          }
+        ],
+        "same": true,
+        "sameTupleId": true
+      }
+    ]
+  },
+  {
+    "name": "dynamic_array",
+    "spec": {
+      "signals": [
+        {
+          "name": "factor",
+          "value": 2
+        },
+        {
+          "name": "field",
+          "value": "x"
+        },
+        {
+          "name": "fields",
+          "value": [
+            "x",
+            "y"
+          ]
+        }
+      ],
+      "data": [
+        {
+          "name": "source",
+          "values": [
+            {
+              "g": "a",
+              "x": 1,
+              "y": 10,
+              "a.b": 4,
+              "nested": {
+                "v": 7
+              }
+            },
+            {
+              "g": "a",
+              "x": 3,
+              "y": 20,
+              "a.b": 8,
+              "nested": {
+                "v": 9
+              }
+            }
+          ]
+        },
+        {
+          "name": "out",
+          "source": "source",
+          "transform": [
+            {
+              "type": "aggregate",
+              "fields": {
+                "signal": "fields"
+              },
+              "ops": [
+                "sum",
+                "max"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "steps": [
+      {
+        "signals": {},
+        "output": [
+          {
+            "sum_x": 4,
+            "max_y": 20
+          }
+        ]
+      },
+      {
+        "signals": {
+          "factor": 3
+        },
+        "output": [
+          {
+            "sum_x": 4,
+            "max_y": 20
+          }
+        ],
+        "same": true,
+        "sameTupleId": true
+      },
+      {
+        "signals": {
+          "factor": 3.5
+        },
+        "output": [
+          {
+            "sum_x": 4,
+            "max_y": 20
+          }
+        ],
+        "same": true,
+        "sameTupleId": true
+      },
+      {
+        "signals": {
+          "field": "y"
+        },
+        "output": [
+          {
+            "sum_x": 4,
+            "max_y": 20
+          }
+        ],
+        "same": true,
+        "sameTupleId": true
+      },
+      {
+        "signals": {
+          "fields": [
+            "y",
+            "x"
+          ]
+        },
+        "output": [
+          {
+            "sum_y": 30,
+            "max_x": 3
+          }
+        ],
+        "same": false,
+        "sameTupleId": true
+      }
+    ]
+  },
+  {
+    "name": "expr_datum",
+    "spec": {
+      "signals": [
+        {
+          "name": "factor",
+          "value": 2
+        },
+        {
+          "name": "field",
+          "value": "x"
+        },
+        {
+          "name": "fields",
+          "value": [
+            "x",
+            "y"
+          ]
+        }
+      ],
+      "data": [
+        {
+          "name": "source",
+          "values": [
+            {
+              "g": "a",
+              "x": 1,
+              "y": 10,
+              "a.b": 4,
+              "nested": {
+                "v": 7
+              }
+            },
+            {
+              "g": "a",
+              "x": 3,
+              "y": 20,
+              "a.b": 8,
+              "nested": {
+                "v": 9
+              }
+            }
+          ]
+        },
+        {
+          "name": "out",
+          "source": "source",
+          "transform": [
+            {
+              "type": "aggregate",
+              "fields": [
+                {
+                  "expr": "datum"
+                }
+              ],
+              "ops": [
+                "argmin"
+              ],
+              "as": [
+                "row"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "steps": [
+      {
+        "signals": {},
+        "output": [
+          {
+            "row": {
+              "g": "a",
+              "x": 1,
+              "y": 10,
+              "a.b": 4,
+              "nested": {
+                "v": 7
+              }
+            }
+          }
+        ]
+      },
+      {
+        "signals": {
+          "factor": 3
+        },
+        "output": [
+          {
+            "row": {
+              "g": "a",
+              "x": 1,
+              "y": 10,
+              "a.b": 4,
+              "nested": {
+                "v": 7
+              }
+            }
+          }
+        ],
+        "same": true,
+        "sameTupleId": true
+      },
+      {
+        "signals": {
+          "factor": 3.5
+        },
+        "output": [
+          {
+            "row": {
+              "g": "a",
+              "x": 1,
+              "y": 10,
+              "a.b": 4,
+              "nested": {
+                "v": 7
+              }
+            }
+          }
+        ],
+        "same": true,
+        "sameTupleId": true
+      },
+      {
+        "signals": {
+          "field": "y"
+        },
+        "output": [
+          {
+            "row": {
+              "g": "a",
+              "x": 1,
+              "y": 10,
+              "a.b": 4,
+              "nested": {
+                "v": 7
+              }
+            }
+          }
+        ],
+        "same": true,
+        "sameTupleId": true
+      },
+      {
+        "signals": {
+          "fields": [
+            "y",
+            "x"
+          ]
+        },
+        "output": [
+          {
+            "row": {
+              "g": "a",
+              "x": 1,
+              "y": 10,
+              "a.b": 4,
+              "nested": {
+                "v": 7
+              }
+            }
+          }
+        ],
+        "same": true,
+        "sameTupleId": true
+      }
+    ]
+  }
+]

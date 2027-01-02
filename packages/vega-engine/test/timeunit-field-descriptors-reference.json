@@ -1,0 +1,1769 @@
+[
+  {
+    "name": "explicit",
+    "spec": {
+      "signals": [
+        {
+          "name": "shift",
+          "value": 1
+        },
+        {
+          "name": "units",
+          "value": [
+            "day"
+          ]
+        },
+        {
+          "name": "field",
+          "value": "a"
+        }
+      ],
+      "data": [
+        {
+          "name": "table",
+          "values": [
+            {
+              "d": 0,
+              "unit0": "2012-01-03T00:00:00.000Z",
+              "unit1": "2012-01-04T00:00:00.000Z"
+            },
+            {
+              "d": 1,
+              "unit0": "2012-01-04T00:00:00.000Z",
+              "unit1": "2012-01-05T00:00:00.000Z"
+            },
+            {
+              "d": 2,
+              "unit0": "2012-01-05T00:00:00.000Z",
+              "unit1": "2012-01-06T00:00:00.000Z"
+            },
+            {
+              "d": 4,
+              "unit0": "2012-01-07T00:00:00.000Z",
+              "unit1": "2012-01-08T00:00:00.000Z"
+            },
+            {
+              "d": 6,
+              "unit0": "2012-01-09T00:00:00.000Z",
+              "unit1": "2012-01-10T00:00:00.000Z"
+            }
+          ],
+          "transform": [
+            {
+              "type": "timeunit",
+              "signal": "tbin",
+              "field": {
+                "expr": "datetime(2012, 0, datum.d + shift)"
+              },
+              "units": {
+                "signal": "units"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "steps": [
+      {
+        "signals": {},
+        "rows": [
+          {
+            "d": 0,
+            "unit0": 1325376000000,
+            "unit1": 1325462400000
+          },
+          {
+            "d": 1,
+            "unit0": 1325462400000,
+            "unit1": 1325548800000
+          },
+          {
+            "d": 2,
+            "unit0": 1325548800000,
+            "unit1": 1325635200000
+          },
+          {
+            "d": 4,
+            "unit0": 1325721600000,
+            "unit1": 1325808000000
+          },
+          {
+            "d": 6,
+            "unit0": 1325894400000,
+            "unit1": 1325980800000
+          }
+        ],
+        "dateFields": [
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ]
+        ],
+        "bin": {
+          "unit": "day",
+          "units": [
+            "day"
+          ],
+          "step": 1,
+          "start": 1325376000000,
+          "stop": 1325980800000
+        }
+      },
+      {
+        "signals": {
+          "shift": 3
+        },
+        "rows": [
+          {
+            "d": 0,
+            "unit0": 1325548800000,
+            "unit1": 1325635200000
+          },
+          {
+            "d": 1,
+            "unit0": 1325635200000,
+            "unit1": 1325721600000
+          },
+          {
+            "d": 2,
+            "unit0": 1325721600000,
+            "unit1": 1325808000000
+          },
+          {
+            "d": 4,
+            "unit0": 1325894400000,
+            "unit1": 1325980800000
+          },
+          {
+            "d": 6,
+            "unit0": 1325462400000,
+            "unit1": 1325548800000
+          }
+        ],
+        "dateFields": [
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ]
+        ],
+        "bin": {
+          "unit": "day",
+          "units": [
+            "day"
+          ],
+          "step": 1,
+          "start": 1325462400000,
+          "stop": 1325980800000
+        }
+      },
+      {
+        "signals": {
+          "units": [
+            "year",
+            "month",
+            "date"
+          ]
+        },
+        "rows": [
+          {
+            "d": 0,
+            "unit0": 1325548800000,
+            "unit1": 1325635200000
+          },
+          {
+            "d": 1,
+            "unit0": 1325635200000,
+            "unit1": 1325721600000
+          },
+          {
+            "d": 2,
+            "unit0": 1325721600000,
+            "unit1": 1325808000000
+          },
+          {
+            "d": 4,
+            "unit0": 1325894400000,
+            "unit1": 1325980800000
+          },
+          {
+            "d": 6,
+            "unit0": 1326067200000,
+            "unit1": 1326153600000
+          }
+        ],
+        "dateFields": [
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ]
+        ],
+        "bin": {
+          "unit": "date",
+          "units": [
+            "year",
+            "month",
+            "date"
+          ],
+          "step": 1,
+          "start": 1325548800000,
+          "stop": 1326153600000
+        }
+      },
+      {
+        "signals": {
+          "field": "b"
+        },
+        "rows": [
+          {
+            "d": 0,
+            "unit0": 1325548800000,
+            "unit1": 1325635200000
+          },
+          {
+            "d": 1,
+            "unit0": 1325635200000,
+            "unit1": 1325721600000
+          },
+          {
+            "d": 2,
+            "unit0": 1325721600000,
+            "unit1": 1325808000000
+          },
+          {
+            "d": 4,
+            "unit0": 1325894400000,
+            "unit1": 1325980800000
+          },
+          {
+            "d": 6,
+            "unit0": 1326067200000,
+            "unit1": 1326153600000
+          }
+        ],
+        "dateFields": [
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ]
+        ],
+        "bin": {
+          "unit": "date",
+          "units": [
+            "year",
+            "month",
+            "date"
+          ],
+          "step": 1,
+          "start": 1325548800000,
+          "stop": 1326153600000
+        }
+      }
+    ]
+  },
+  {
+    "name": "automatic",
+    "spec": {
+      "signals": [
+        {
+          "name": "shift",
+          "value": 1
+        },
+        {
+          "name": "units",
+          "value": [
+            "day"
+          ]
+        },
+        {
+          "name": "field",
+          "value": "a"
+        }
+      ],
+      "data": [
+        {
+          "name": "table",
+          "values": [
+            {
+              "d": 0,
+              "unit0": "2020-01-03T00:00:00.000Z",
+              "unit1": "2020-01-04T00:00:00.000Z"
+            },
+            {
+              "d": 2,
+              "unit0": "2020-01-05T00:00:00.000Z",
+              "unit1": "2020-01-06T00:00:00.000Z"
+            },
+            {
+              "d": 4,
+              "unit0": "2020-01-07T00:00:00.000Z",
+              "unit1": "2020-01-08T00:00:00.000Z"
+            },
+            {
+              "d": 6,
+              "unit0": "2020-01-09T00:00:00.000Z",
+              "unit1": "2020-01-10T00:00:00.000Z"
+            },
+            {
+              "d": 8,
+              "unit0": "2020-01-11T00:00:00.000Z",
+              "unit1": "2020-01-12T00:00:00.000Z"
+            }
+          ],
+          "transform": [
+            {
+              "type": "timeunit",
+              "signal": "tbin",
+              "field": {
+                "expr": "datetime(2020, 0, datum.d + shift)"
+              },
+              "maxbins": 4
+            }
+          ]
+        }
+      ]
+    },
+    "steps": [
+      {
+        "signals": {},
+        "rows": [
+          {
+            "d": 0,
+            "unit0": 1577836800000,
+            "unit1": 1577923200000
+          },
+          {
+            "d": 2,
+            "unit0": 1578009600000,
+            "unit1": 1578096000000
+          },
+          {
+            "d": 4,
+            "unit0": 1578182400000,
+            "unit1": 1578268800000
+          },
+          {
+            "d": 6,
+            "unit0": 1578355200000,
+            "unit1": 1578441600000
+          },
+          {
+            "d": 8,
+            "unit0": 1578528000000,
+            "unit1": 1578614400000
+          }
+        ],
+        "dateFields": [
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ]
+        ],
+        "bin": {
+          "unit": "date",
+          "units": [
+            "year",
+            "month",
+            "date"
+          ],
+          "step": 1,
+          "start": 1577836800000,
+          "stop": 1578614400000
+        }
+      },
+      {
+        "signals": {
+          "shift": 3
+        },
+        "rows": [
+          {
+            "d": 0,
+            "unit0": 1578009600000,
+            "unit1": 1578096000000
+          },
+          {
+            "d": 2,
+            "unit0": 1578182400000,
+            "unit1": 1578268800000
+          },
+          {
+            "d": 4,
+            "unit0": 1578355200000,
+            "unit1": 1578441600000
+          },
+          {
+            "d": 6,
+            "unit0": 1578528000000,
+            "unit1": 1578614400000
+          },
+          {
+            "d": 8,
+            "unit0": 1578700800000,
+            "unit1": 1578787200000
+          }
+        ],
+        "dateFields": [
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ]
+        ],
+        "bin": {
+          "unit": "date",
+          "units": [
+            "year",
+            "month",
+            "date"
+          ],
+          "step": 1,
+          "start": 1578009600000,
+          "stop": 1578787200000
+        }
+      },
+      {
+        "signals": {
+          "units": [
+            "year",
+            "month",
+            "date"
+          ]
+        },
+        "rows": [
+          {
+            "d": 0,
+            "unit0": 1578009600000,
+            "unit1": 1578096000000
+          },
+          {
+            "d": 2,
+            "unit0": 1578182400000,
+            "unit1": 1578268800000
+          },
+          {
+            "d": 4,
+            "unit0": 1578355200000,
+            "unit1": 1578441600000
+          },
+          {
+            "d": 6,
+            "unit0": 1578528000000,
+            "unit1": 1578614400000
+          },
+          {
+            "d": 8,
+            "unit0": 1578700800000,
+            "unit1": 1578787200000
+          }
+        ],
+        "dateFields": [
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ]
+        ],
+        "bin": {
+          "unit": "date",
+          "units": [
+            "year",
+            "month",
+            "date"
+          ],
+          "step": 1,
+          "start": 1578009600000,
+          "stop": 1578787200000
+        }
+      },
+      {
+        "signals": {
+          "field": "b"
+        },
+        "rows": [
+          {
+            "d": 0,
+            "unit0": 1578009600000,
+            "unit1": 1578096000000
+          },
+          {
+            "d": 2,
+            "unit0": 1578182400000,
+            "unit1": 1578268800000
+          },
+          {
+            "d": 4,
+            "unit0": 1578355200000,
+            "unit1": 1578441600000
+          },
+          {
+            "d": 6,
+            "unit0": 1578528000000,
+            "unit1": 1578614400000
+          },
+          {
+            "d": 8,
+            "unit0": 1578700800000,
+            "unit1": 1578787200000
+          }
+        ],
+        "dateFields": [
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ]
+        ],
+        "bin": {
+          "unit": "date",
+          "units": [
+            "year",
+            "month",
+            "date"
+          ],
+          "step": 1,
+          "start": 1578009600000,
+          "stop": 1578787200000
+        }
+      }
+    ]
+  },
+  {
+    "name": "inferred",
+    "spec": {
+      "signals": [
+        {
+          "name": "shift",
+          "value": 1
+        },
+        {
+          "name": "units",
+          "value": [
+            "day"
+          ]
+        },
+        {
+          "name": "field",
+          "value": "a"
+        }
+      ],
+      "data": [
+        {
+          "name": "table",
+          "values": [
+            {
+              "d": 0,
+              "unit0": "2020-01-01T00:00:00.000Z",
+              "unit1": "2020-02-01T00:00:00.000Z"
+            },
+            {
+              "d": 1,
+              "unit0": "2020-02-01T00:00:00.000Z",
+              "unit1": "2020-03-01T00:00:00.000Z"
+            },
+            {
+              "d": 2,
+              "unit0": "2020-03-01T00:00:00.000Z",
+              "unit1": "2020-04-01T00:00:00.000Z"
+            }
+          ],
+          "transform": [
+            {
+              "type": "timeunit",
+              "signal": "tbin",
+              "field": {
+                "expr": "datetime(2020, datum.d, 1)"
+              },
+              "inferUnits": true
+            }
+          ]
+        }
+      ]
+    },
+    "steps": [
+      {
+        "signals": {},
+        "rows": [
+          {
+            "d": 0,
+            "unit0": 1577836800000,
+            "unit1": 1580515200000
+          },
+          {
+            "d": 1,
+            "unit0": 1580515200000,
+            "unit1": 1583020800000
+          },
+          {
+            "d": 2,
+            "unit0": 1583020800000,
+            "unit1": 1585699200000
+          }
+        ],
+        "dateFields": [
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ]
+        ],
+        "bin": {
+          "unit": "month",
+          "units": [
+            "year",
+            "month"
+          ],
+          "step": 1,
+          "start": 1577836800000,
+          "stop": 1585699200000
+        }
+      },
+      {
+        "signals": {
+          "shift": 3
+        },
+        "rows": [
+          {
+            "d": 0,
+            "unit0": 1577836800000,
+            "unit1": 1580515200000
+          },
+          {
+            "d": 1,
+            "unit0": 1580515200000,
+            "unit1": 1583020800000
+          },
+          {
+            "d": 2,
+            "unit0": 1583020800000,
+            "unit1": 1585699200000
+          }
+        ],
+        "dateFields": [
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ]
+        ],
+        "bin": {
+          "unit": "month",
+          "units": [
+            "year",
+            "month"
+          ],
+          "step": 1,
+          "start": 1577836800000,
+          "stop": 1585699200000
+        }
+      },
+      {
+        "signals": {
+          "units": [
+            "year",
+            "month",
+            "date"
+          ]
+        },
+        "rows": [
+          {
+            "d": 0,
+            "unit0": 1577836800000,
+            "unit1": 1580515200000
+          },
+          {
+            "d": 1,
+            "unit0": 1580515200000,
+            "unit1": 1583020800000
+          },
+          {
+            "d": 2,
+            "unit0": 1583020800000,
+            "unit1": 1585699200000
+          }
+        ],
+        "dateFields": [
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ]
+        ],
+        "bin": {
+          "unit": "month",
+          "units": [
+            "year",
+            "month"
+          ],
+          "step": 1,
+          "start": 1577836800000,
+          "stop": 1585699200000
+        }
+      },
+      {
+        "signals": {
+          "field": "b"
+        },
+        "rows": [
+          {
+            "d": 0,
+            "unit0": 1577836800000,
+            "unit1": 1580515200000
+          },
+          {
+            "d": 1,
+            "unit0": 1580515200000,
+            "unit1": 1583020800000
+          },
+          {
+            "d": 2,
+            "unit0": 1583020800000,
+            "unit1": 1585699200000
+          }
+        ],
+        "dateFields": [
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ]
+        ],
+        "bin": {
+          "unit": "month",
+          "units": [
+            "year",
+            "month"
+          ],
+          "step": 1,
+          "start": 1577836800000,
+          "stop": 1585699200000
+        }
+      }
+    ]
+  },
+  {
+    "name": "path_alias",
+    "spec": {
+      "signals": [
+        {
+          "name": "shift",
+          "value": 1
+        },
+        {
+          "name": "units",
+          "value": [
+            "day"
+          ]
+        },
+        {
+          "name": "field",
+          "value": "a"
+        }
+      ],
+      "data": [
+        {
+          "name": "table",
+          "values": [
+            {
+              "nested": {
+                "t": 1578009600000
+              },
+              "start": "2020-01-01T00:00:00.000Z",
+              "end": "2020-02-01T00:00:00.000Z"
+            },
+            {
+              "nested": {
+                "t": 1580774400000
+              },
+              "start": "2020-02-01T00:00:00.000Z",
+              "end": "2020-03-01T00:00:00.000Z"
+            }
+          ],
+          "transform": [
+            {
+              "type": "timeunit",
+              "signal": "tbin",
+              "field": {
+                "field": "nested.t",
+                "as": "when"
+              },
+              "units": [
+                "year",
+                "month"
+              ],
+              "as": [
+                "start",
+                "end"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "steps": [
+      {
+        "signals": {},
+        "rows": [
+          {
+            "nested": {
+              "t": 1578009600000
+            },
+            "start": 1577836800000,
+            "end": 1580515200000
+          },
+          {
+            "nested": {
+              "t": 1580774400000
+            },
+            "start": 1580515200000,
+            "end": 1583020800000
+          }
+        ],
+        "dateFields": [
+          [
+            "start",
+            "end"
+          ],
+          [
+            "start",
+            "end"
+          ]
+        ],
+        "bin": {
+          "unit": "month",
+          "units": [
+            "year",
+            "month"
+          ],
+          "step": 1,
+          "start": 1577836800000,
+          "stop": 1583020800000
+        }
+      },
+      {
+        "signals": {
+          "shift": 3
+        },
+        "rows": [
+          {
+            "nested": {
+              "t": 1578009600000
+            },
+            "start": 1577836800000,
+            "end": 1580515200000
+          },
+          {
+            "nested": {
+              "t": 1580774400000
+            },
+            "start": 1580515200000,
+            "end": 1583020800000
+          }
+        ],
+        "dateFields": [
+          [
+            "start",
+            "end"
+          ],
+          [
+            "start",
+            "end"
+          ]
+        ],
+        "bin": {
+          "unit": "month",
+          "units": [
+            "year",
+            "month"
+          ],
+          "step": 1,
+          "start": 1577836800000,
+          "stop": 1583020800000
+        }
+      },
+      {
+        "signals": {
+          "units": [
+            "year",
+            "month",
+            "date"
+          ]
+        },
+        "rows": [
+          {
+            "nested": {
+              "t": 1578009600000
+            },
+            "start": 1577836800000,
+            "end": 1580515200000
+          },
+          {
+            "nested": {
+              "t": 1580774400000
+            },
+            "start": 1580515200000,
+            "end": 1583020800000
+          }
+        ],
+        "dateFields": [
+          [
+            "start",
+            "end"
+          ],
+          [
+            "start",
+            "end"
+          ]
+        ],
+        "bin": {
+          "unit": "month",
+          "units": [
+            "year",
+            "month"
+          ],
+          "step": 1,
+          "start": 1577836800000,
+          "stop": 1583020800000
+        }
+      },
+      {
+        "signals": {
+          "field": "b"
+        },
+        "rows": [
+          {
+            "nested": {
+              "t": 1578009600000
+            },
+            "start": 1577836800000,
+            "end": 1580515200000
+          },
+          {
+            "nested": {
+              "t": 1580774400000
+            },
+            "start": 1580515200000,
+            "end": 1583020800000
+          }
+        ],
+        "dateFields": [
+          [
+            "start",
+            "end"
+          ],
+          [
+            "start",
+            "end"
+          ]
+        ],
+        "bin": {
+          "unit": "month",
+          "units": [
+            "year",
+            "month"
+          ],
+          "step": 1,
+          "start": 1577836800000,
+          "stop": 1583020800000
+        }
+      }
+    ]
+  },
+  {
+    "name": "dynamic",
+    "spec": {
+      "signals": [
+        {
+          "name": "shift",
+          "value": 1
+        },
+        {
+          "name": "units",
+          "value": [
+            "day"
+          ]
+        },
+        {
+          "name": "field",
+          "value": "a"
+        }
+      ],
+      "data": [
+        {
+          "name": "table",
+          "values": [
+            {
+              "a": 1578009600000,
+              "b": 1609459200000,
+              "unit0": "2021-01-01T00:00:00.000Z",
+              "unit1": "2021-02-01T00:00:00.000Z"
+            },
+            {
+              "a": 1580774400000,
+              "b": 1612137600000,
+              "unit0": "2021-02-01T00:00:00.000Z",
+              "unit1": "2021-03-01T00:00:00.000Z"
+            }
+          ],
+          "transform": [
+            {
+              "type": "timeunit",
+              "signal": "tbin",
+              "field": {
+                "signal": "field"
+              },
+              "units": [
+                "year",
+                "month"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "steps": [
+      {
+        "signals": {},
+        "rows": [
+          {
+            "a": 1578009600000,
+            "b": 1609459200000,
+            "unit0": 1577836800000,
+            "unit1": 1580515200000
+          },
+          {
+            "a": 1580774400000,
+            "b": 1612137600000,
+            "unit0": 1580515200000,
+            "unit1": 1583020800000
+          }
+        ],
+        "dateFields": [
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ]
+        ],
+        "bin": {
+          "unit": "month",
+          "units": [
+            "year",
+            "month"
+          ],
+          "step": 1,
+          "start": 1577836800000,
+          "stop": 1583020800000
+        }
+      },
+      {
+        "signals": {
+          "shift": 3
+        },
+        "rows": [
+          {
+            "a": 1578009600000,
+            "b": 1609459200000,
+            "unit0": 1577836800000,
+            "unit1": 1580515200000
+          },
+          {
+            "a": 1580774400000,
+            "b": 1612137600000,
+            "unit0": 1580515200000,
+            "unit1": 1583020800000
+          }
+        ],
+        "dateFields": [
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ]
+        ],
+        "bin": {
+          "unit": "month",
+          "units": [
+            "year",
+            "month"
+          ],
+          "step": 1,
+          "start": 1577836800000,
+          "stop": 1583020800000
+        }
+      },
+      {
+        "signals": {
+          "units": [
+            "year",
+            "month",
+            "date"
+          ]
+        },
+        "rows": [
+          {
+            "a": 1578009600000,
+            "b": 1609459200000,
+            "unit0": 1577836800000,
+            "unit1": 1580515200000
+          },
+          {
+            "a": 1580774400000,
+            "b": 1612137600000,
+            "unit0": 1580515200000,
+            "unit1": 1583020800000
+          }
+        ],
+        "dateFields": [
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ]
+        ],
+        "bin": {
+          "unit": "month",
+          "units": [
+            "year",
+            "month"
+          ],
+          "step": 1,
+          "start": 1577836800000,
+          "stop": 1583020800000
+        }
+      },
+      {
+        "signals": {
+          "field": "b"
+        },
+        "rows": [
+          {
+            "a": 1578009600000,
+            "b": 1609459200000,
+            "unit0": 1609459200000,
+            "unit1": 1612137600000
+          },
+          {
+            "a": 1580774400000,
+            "b": 1612137600000,
+            "unit0": 1612137600000,
+            "unit1": 1614556800000
+          }
+        ],
+        "dateFields": [
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ]
+        ],
+        "bin": {
+          "unit": "month",
+          "units": [
+            "year",
+            "month"
+          ],
+          "step": 1,
+          "start": 1609459200000,
+          "stop": 1614556800000
+        }
+      }
+    ]
+  },
+  {
+    "name": "null_and_invalid",
+    "spec": {
+      "signals": [
+        {
+          "name": "shift",
+          "value": 1
+        },
+        {
+          "name": "units",
+          "value": [
+            "day"
+          ]
+        },
+        {
+          "name": "field",
+          "value": "a"
+        }
+      ],
+      "data": [
+        {
+          "name": "table",
+          "values": [
+            {
+              "t": null,
+              "unit0": null,
+              "unit1": null
+            },
+            {
+              "unit0": null,
+              "unit1": null
+            },
+            {
+              "t": "invalid",
+              "unit0": null,
+              "unit1": null
+            },
+            {
+              "t": 1578009600000,
+              "unit0": "2020-01-01T00:00:00.000Z",
+              "unit1": "2021-01-01T00:00:00.000Z"
+            }
+          ],
+          "transform": [
+            {
+              "type": "timeunit",
+              "signal": "tbin",
+              "field": {
+                "expr": "datum.t"
+              },
+              "units": [
+                "year"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "steps": [
+      {
+        "signals": {},
+        "rows": [
+          {
+            "t": null,
+            "unit0": null,
+            "unit1": null
+          },
+          {
+            "unit0": null,
+            "unit1": null
+          },
+          {
+            "t": "invalid",
+            "unit0": null,
+            "unit1": null
+          },
+          {
+            "t": 1578009600000,
+            "unit0": 1577836800000,
+            "unit1": 1609459200000
+          }
+        ],
+        "dateFields": [
+          [],
+          [],
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ]
+        ],
+        "bin": {
+          "unit": "year",
+          "units": [
+            "year"
+          ],
+          "step": 1,
+          "start": 1577836800000,
+          "stop": 1609459200000
+        }
+      },
+      {
+        "signals": {
+          "shift": 3
+        },
+        "rows": [
+          {
+            "t": null,
+            "unit0": null,
+            "unit1": null
+          },
+          {
+            "unit0": null,
+            "unit1": null
+          },
+          {
+            "t": "invalid",
+            "unit0": null,
+            "unit1": null
+          },
+          {
+            "t": 1578009600000,
+            "unit0": 1577836800000,
+            "unit1": 1609459200000
+          }
+        ],
+        "dateFields": [
+          [],
+          [],
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ]
+        ],
+        "bin": {
+          "unit": "year",
+          "units": [
+            "year"
+          ],
+          "step": 1,
+          "start": 1577836800000,
+          "stop": 1609459200000
+        }
+      },
+      {
+        "signals": {
+          "units": [
+            "year",
+            "month",
+            "date"
+          ]
+        },
+        "rows": [
+          {
+            "t": null,
+            "unit0": null,
+            "unit1": null
+          },
+          {
+            "unit0": null,
+            "unit1": null
+          },
+          {
+            "t": "invalid",
+            "unit0": null,
+            "unit1": null
+          },
+          {
+            "t": 1578009600000,
+            "unit0": 1577836800000,
+            "unit1": 1609459200000
+          }
+        ],
+        "dateFields": [
+          [],
+          [],
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ]
+        ],
+        "bin": {
+          "unit": "year",
+          "units": [
+            "year"
+          ],
+          "step": 1,
+          "start": 1577836800000,
+          "stop": 1609459200000
+        }
+      },
+      {
+        "signals": {
+          "field": "b"
+        },
+        "rows": [
+          {
+            "t": null,
+            "unit0": null,
+            "unit1": null
+          },
+          {
+            "unit0": null,
+            "unit1": null
+          },
+          {
+            "t": "invalid",
+            "unit0": null,
+            "unit1": null
+          },
+          {
+            "t": 1578009600000,
+            "unit0": 1577836800000,
+            "unit1": 1609459200000
+          }
+        ],
+        "dateFields": [
+          [],
+          [],
+          [
+            "unit0",
+            "unit1"
+          ],
+          [
+            "unit0",
+            "unit1"
+          ]
+        ],
+        "bin": {
+          "unit": "year",
+          "units": [
+            "year"
+          ],
+          "step": 1,
+          "start": 1577836800000,
+          "stop": 1609459200000
+        }
+      }
+    ]
+  },
+  {
+    "name": "interval_false",
+    "spec": {
+      "signals": [
+        {
+          "name": "shift",
+          "value": 1
+        },
+        {
+          "name": "units",
+          "value": [
+            "day"
+          ]
+        },
+        {
+          "name": "field",
+          "value": "a"
+        }
+      ],
+      "data": [
+        {
+          "name": "table",
+          "values": [
+            {
+              "d": 0,
+              "unit0": "2012-01-01T00:00:00.000Z"
+            },
+            {
+              "d": 3,
+              "unit0": "2012-01-04T00:00:00.000Z"
+            }
+          ],
+          "transform": [
+            {
+              "type": "timeunit",
+              "signal": "tbin",
+              "field": {
+                "expr": "utc(2020, 0, datum.d + 1)"
+              },
+              "units": [
+                "date"
+              ],
+              "timezone": "utc",
+              "interval": false
+            }
+          ]
+        }
+      ]
+    },
+    "steps": [
+      {
+        "signals": {},
+        "rows": [
+          {
+            "d": 0,
+            "unit0": 1325376000000
+          },
+          {
+            "d": 3,
+            "unit0": 1325635200000
+          }
+        ],
+        "dateFields": [
+          [
+            "unit0"
+          ],
+          [
+            "unit0"
+          ]
+        ],
+        "bin": {
+          "unit": "date",
+          "units": [
+            "date"
+          ],
+          "step": 1,
+          "start": 1325376000000,
+          "stop": 1325635200000
+        }
+      },
+      {
+        "signals": {
+          "shift": 3
+        },
+        "rows": [
+          {
+            "d": 0,
+            "unit0": 1325376000000
+          },
+          {
+            "d": 3,
+            "unit0": 1325635200000
+          }
+        ],
+        "dateFields": [
+          [
+            "unit0"
+          ],
+          [
+            "unit0"
+          ]
+        ],
+        "bin": {
+          "unit": "date",
+          "units": [
+            "date"
+          ],
+          "step": 1,
+          "start": 1325376000000,
+          "stop": 1325635200000
+        }
+      },
+      {
+        "signals": {
+          "units": [
+            "year",
+            "month",
+            "date"
+          ]
+        },
+        "rows": [
+          {
+            "d": 0,
+            "unit0": 1325376000000
+          },
+          {
+            "d": 3,
+            "unit0": 1325635200000
+          }
+        ],
+        "dateFields": [
+          [
+            "unit0"
+          ],
+          [
+            "unit0"
+          ]
+        ],
+        "bin": {
+          "unit": "date",
+          "units": [
+            "date"
+          ],
+          "step": 1,
+          "start": 1325376000000,
+          "stop": 1325635200000
+        }
+      },
+      {
+        "signals": {
+          "field": "b"
+        },
+        "rows": [
+          {
+            "d": 0,
+            "unit0": 1325376000000
+          },
+          {
+            "d": 3,
+            "unit0": 1325635200000
+          }
+        ],
+        "dateFields": [
+          [
+            "unit0"
+          ],
+          [
+            "unit0"
+          ]
+        ],
+        "bin": {
+          "unit": "date",
+          "units": [
+            "date"
+          ],
+          "step": 1,
+          "start": 1325376000000,
+          "stop": 1325635200000
+        }
+      }
+    ]
+  }
+]

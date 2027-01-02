@@ -1,0 +1,8 @@
+[
+  {"name":"nice null","spec":{"domain":[1.1,8.9],"range":[0,100],"zero":false,"nice":null},"domain":[1.1,8.9]},
+  {"name":"nice zero","spec":{"domain":[1.1,8.9],"range":[0,100],"zero":false,"nice":0},"domain":[1.1,8.9]},
+  {"name":"nice true","spec":{"domain":[1.1,8.9],"range":[0,100],"zero":false,"nice":true},"domain":[1,9]},
+  {"name":"domain endpoints","spec":{"domain":[0,10],"domainMin":2,"domainMax":8,"range":[0,100],"zero":false},"domain":[2,8]},
+  {"name":"equal endpoints","spec":{"domain":[2,2],"range":[0,100],"zero":false},"domain":[2,2]},
+  {"name":"raw bypass","spec":{"domain":[0,100],"domainRaw":[2,8],"zero":true,"nice":true,"domainMin":1,"domainMax":99,"range":[0,100]},"domain":[2,8]}
+]

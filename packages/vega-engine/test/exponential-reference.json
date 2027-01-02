@@ -1,0 +1,524 @@
+[
+  {
+    "name": "normal",
+    "source": [
+      {
+        "x": 1
+      },
+      {
+        "x": 2
+      },
+      {
+        "x": 4
+      }
+    ],
+    "op": {
+      "type": "aggregate",
+      "fields": [
+        "x",
+        "x"
+      ],
+      "ops": [
+        "exponential",
+        "exponentialb"
+      ],
+      "aggregate_params": [
+        0.5,
+        null
+      ],
+      "as": [
+        "r0",
+        "r1"
+      ],
+      "drop": false
+    },
+    "stages": [
+      {
+        "same": true,
+        "values": [
+          3,
+          2.625
+        ]
+      },
+      {
+        "same": true,
+        "values": [
+          4.333333333333333,
+          3.25
+        ]
+      },
+      {
+        "same": true,
+        "values": [
+          6.428571428571429,
+          5.625
+        ]
+      },
+      {
+        "same": false,
+        "values": [
+          6.142857142857143,
+          5.375
+        ]
+      },
+      {
+        "same": false,
+        "values": [
+          {
+            "$number": "undefined"
+          },
+          {
+            "$number": "undefined"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "last parameter wins",
+    "source": [
+      {
+        "x": 1
+      },
+      {
+        "x": 2
+      },
+      {
+        "x": 4
+      }
+    ],
+    "op": {
+      "type": "aggregate",
+      "fields": [
+        "x",
+        "x"
+      ],
+      "ops": [
+        "exponential",
+        "exponential"
+      ],
+      "aggregate_params": [
+        0.2,
+        0.8
+      ],
+      "as": [
+        "r0",
+        "r1"
+      ],
+      "drop": false
+    },
+    "stages": [
+      {
+        "same": true,
+        "values": [
+          2.557377049180328,
+          2.557377049180328
+        ]
+      },
+      {
+        "same": true,
+        "values": [
+          3.4652777777777777,
+          3.4652777777777777
+        ]
+      },
+      {
+        "same": true,
+        "values": [
+          5.323770491803279,
+          5.323770491803279
+        ]
+      },
+      {
+        "same": false,
+        "values": [
+          5.3770491803278695,
+          5.3770491803278695
+        ]
+      },
+      {
+        "same": false,
+        "values": [
+          {
+            "$number": "undefined"
+          },
+          {
+            "$number": "undefined"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "missing",
+    "source": [
+      {
+        "x": 1
+      },
+      {
+        "x": 2
+      },
+      {
+        "x": 4
+      }
+    ],
+    "op": {
+      "type": "aggregate",
+      "fields": [
+        "x"
+      ],
+      "ops": [
+        "exponential"
+      ],
+      "aggregate_params": [],
+      "as": [
+        "r0"
+      ],
+      "drop": false
+    },
+    "stages": [
+      {
+        "same": true,
+        "values": [
+          {
+            "$number": "NaN"
+          }
+        ]
+      },
+      {
+        "same": true,
+        "values": [
+          {
+            "$number": "NaN"
+          }
+        ]
+      },
+      {
+        "same": true,
+        "values": [
+          {
+            "$number": "NaN"
+          }
+        ]
+      },
+      {
+        "same": false,
+        "values": [
+          {
+            "$number": "NaN"
+          }
+        ]
+      },
+      {
+        "same": false,
+        "values": [
+          {
+            "$number": "undefined"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "zero",
+    "source": [
+      {
+        "x": 1
+      },
+      {
+        "x": 2
+      },
+      {
+        "x": 4
+      }
+    ],
+    "op": {
+      "type": "aggregate",
+      "fields": [
+        "x"
+      ],
+      "ops": [
+        "exponential"
+      ],
+      "aggregate_params": [
+        0
+      ],
+      "as": [
+        "r0"
+      ],
+      "drop": false
+    },
+    "stages": [
+      {
+        "same": true,
+        "values": [
+          {
+            "$number": "NaN"
+          }
+        ]
+      },
+      {
+        "same": true,
+        "values": [
+          {
+            "$number": "NaN"
+          }
+        ]
+      },
+      {
+        "same": true,
+        "values": [
+          {
+            "$number": "NaN"
+          }
+        ]
+      },
+      {
+        "same": false,
+        "values": [
+          {
+            "$number": "NaN"
+          }
+        ]
+      },
+      {
+        "same": false,
+        "values": [
+          {
+            "$number": "undefined"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "one",
+    "source": [
+      {
+        "x": 1
+      },
+      {
+        "x": 2
+      },
+      {
+        "x": 4
+      }
+    ],
+    "op": {
+      "type": "aggregate",
+      "fields": [
+        "x",
+        "x"
+      ],
+      "ops": [
+        "exponential",
+        "exponentialb"
+      ],
+      "aggregate_params": [
+        1,
+        null
+      ],
+      "as": [
+        "r0",
+        "r1"
+      ],
+      "drop": false
+    },
+    "stages": [
+      {
+        "same": true,
+        "values": [
+          {
+            "$number": "NaN"
+          },
+          0
+        ]
+      },
+      {
+        "same": true,
+        "values": [
+          {
+            "$number": "NaN"
+          },
+          0
+        ]
+      },
+      {
+        "same": true,
+        "values": [
+          {
+            "$number": "NaN"
+          },
+          0
+        ]
+      },
+      {
+        "same": false,
+        "values": [
+          {
+            "$number": "NaN"
+          },
+          0
+        ]
+      },
+      {
+        "same": false,
+        "values": [
+          {
+            "$number": "undefined"
+          },
+          {
+            "$number": "undefined"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "negative",
+    "source": [
+      {
+        "x": 1
+      },
+      {
+        "x": 2
+      },
+      {
+        "x": 4
+      }
+    ],
+    "op": {
+      "type": "aggregate",
+      "fields": [
+        "x",
+        "x"
+      ],
+      "ops": [
+        "exponential",
+        "exponentialb"
+      ],
+      "aggregate_params": [
+        -0.5,
+        null
+      ],
+      "as": [
+        "r0",
+        "r1"
+      ],
+      "drop": false
+    },
+    "stages": [
+      {
+        "same": true,
+        "values": [
+          4.333333333333333,
+          4.875
+        ]
+      },
+      {
+        "same": true,
+        "values": [
+          -21,
+          -15.75
+        ]
+      },
+      {
+        "same": true,
+        "values": [
+          17.666666666666668,
+          19.875
+        ]
+      },
+      {
+        "same": false,
+        "values": [
+          9,
+          10.125
+        ]
+      },
+      {
+        "same": false,
+        "values": [
+          {
+            "$number": "undefined"
+          },
+          {
+            "$number": "undefined"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "biased only",
+    "source": [
+      {
+        "x": 1
+      },
+      {
+        "x": 2
+      },
+      {
+        "x": 4
+      }
+    ],
+    "op": {
+      "type": "aggregate",
+      "fields": [
+        "x"
+      ],
+      "ops": [
+        "exponentialb"
+      ],
+      "aggregate_params": [
+        0.5
+      ],
+      "as": [
+        "r0"
+      ],
+      "drop": false
+    },
+    "stages": [
+      {
+        "same": true,
+        "values": [
+          {
+            "$number": "NaN"
+          }
+        ]
+      },
+      {
+        "same": true,
+        "values": [
+          {
+            "$number": "NaN"
+          }
+        ]
+      },
+      {
+        "same": true,
+        "values": [
+          {
+            "$number": "NaN"
+          }
+        ]
+      },
+      {
+        "same": false,
+        "values": [
+          {
+            "$number": "NaN"
+          }
+        ]
+      },
+      {
+        "same": false,
+        "values": [
+          {
+            "$number": "undefined"
+          }
+        ]
+      }
+    ]
+  }
+]

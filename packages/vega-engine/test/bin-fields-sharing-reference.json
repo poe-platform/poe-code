@@ -1,0 +1,261 @@
+{
+  "paths": [
+    {
+      "name": "same",
+      "a": "x",
+      "b": "x",
+      "same": true,
+      "fieldsA": [
+        "x"
+      ],
+      "fieldsB": [
+        "x"
+      ],
+      "fnameA": "bin_x",
+      "fnameB": "bin_x"
+    },
+    {
+      "name": "raw-vs-brackets",
+      "a": "x",
+      "b": "[\"x\"]",
+      "same": false,
+      "fieldsA": [
+        "x"
+      ],
+      "fieldsB": [
+        "x"
+      ],
+      "fnameA": "bin_x",
+      "fnameB": "bin_x"
+    },
+    {
+      "name": "raw-vs-escaped",
+      "a": "x",
+      "b": "\\x",
+      "same": false,
+      "fieldsA": [
+        "x"
+      ],
+      "fieldsB": [
+        "x"
+      ],
+      "fnameA": "bin_x",
+      "fnameB": "bin_x"
+    },
+    {
+      "name": "dotted-vs-brackets",
+      "a": "a.b",
+      "b": "a[\"b\"]",
+      "same": false,
+      "fieldsA": [
+        "a.b"
+      ],
+      "fieldsB": [
+        "a[\"b\"]"
+      ],
+      "fnameA": "bin_a.b",
+      "fnameB": "bin_a[\"b\"]"
+    },
+    {
+      "name": "escaped-literal",
+      "a": "a\\.b",
+      "b": "[\"a.b\"]",
+      "same": false,
+      "fieldsA": [
+        "a.b"
+      ],
+      "fieldsB": [
+        "a.b"
+      ],
+      "fnameA": "bin_a.b",
+      "fnameB": "bin_a.b"
+    },
+    {
+      "name": "same-escaped",
+      "a": "a\\.b",
+      "b": "a\\.b",
+      "same": true,
+      "fieldsA": [
+        "a.b"
+      ],
+      "fieldsB": [
+        "a.b"
+      ],
+      "fnameA": "bin_a.b",
+      "fnameB": "bin_a.b"
+    },
+    {
+      "name": "dotted-vs-literal",
+      "a": "a.b",
+      "b": "a\\.b",
+      "same": false,
+      "fieldsA": [
+        "a.b"
+      ],
+      "fieldsB": [
+        "a.b"
+      ],
+      "fnameA": "bin_a.b",
+      "fnameB": "bin_a.b"
+    },
+    {
+      "name": "same-named",
+      "a": {
+        "field": "x",
+        "as": "same"
+      },
+      "b": {
+        "field": "x",
+        "as": "same"
+      },
+      "same": true,
+      "fieldsA": [
+        "x"
+      ],
+      "fieldsB": [
+        "x"
+      ],
+      "fnameA": "bin_same",
+      "fnameB": "bin_same"
+    },
+    {
+      "name": "different-named",
+      "a": {
+        "field": "x",
+        "as": "one"
+      },
+      "b": {
+        "field": "x",
+        "as": "two"
+      },
+      "same": false,
+      "fieldsA": [
+        "x"
+      ],
+      "fieldsB": [
+        "x"
+      ],
+      "fnameA": "bin_one",
+      "fnameB": "bin_two"
+    },
+    {
+      "name": "unnamed-vs-named",
+      "a": "x",
+      "b": {
+        "field": "x",
+        "as": "x"
+      },
+      "same": false,
+      "fieldsA": [
+        "x"
+      ],
+      "fieldsB": [
+        "x"
+      ],
+      "fnameA": "bin_x",
+      "fnameB": "bin_x"
+    },
+    {
+      "name": "name-key-collision",
+      "a": {
+        "field": "x_a",
+        "as": "b"
+      },
+      "b": {
+        "field": "x",
+        "as": "a_b"
+      },
+      "same": true,
+      "fieldsA": [
+        "x_a"
+      ],
+      "fieldsB": [
+        "x_a"
+      ],
+      "fnameA": "bin_b",
+      "fnameB": "bin_b"
+    }
+  ],
+  "scope-none": {
+    "siblings": false,
+    "parentChild": null,
+    "childNested": true,
+    "otherChildNested": true,
+    "cousins": false,
+    "ownFnKeys": [
+      [],
+      [
+        "f:x_undefined"
+      ],
+      [
+        "f:x_undefined"
+      ]
+    ]
+  },
+  "recreatedScope": {
+    "same": false,
+    "fields": [
+      "x"
+    ]
+  },
+  "scope-bin": {
+    "siblings": true,
+    "parentChild": true,
+    "childNested": true,
+    "otherChildNested": true,
+    "cousins": true,
+    "ownFnKeys": [
+      [
+        "f:x_undefined"
+      ],
+      [],
+      []
+    ]
+  },
+  "scope-extent": {
+    "siblings": true,
+    "parentChild": null,
+    "childNested": true,
+    "otherChildNested": true,
+    "cousins": true,
+    "ownFnKeys": [
+      [
+        "f:x_undefined"
+      ],
+      [],
+      []
+    ]
+  },
+  "recreatedOperator": {
+    "same": true,
+    "fields": [
+      "x",
+      "marker"
+    ]
+  },
+  "reboundProperty": {
+    "sameOriginal": true,
+    "fields": [
+      "x",
+      "marker"
+    ]
+  },
+  "views": {
+    "same": false,
+    "fields": [
+      "x"
+    ]
+  },
+  "dynamic": {
+    "sameExpression": true,
+    "sameValueOtherSignal": false,
+    "sameValueLiteral": false,
+    "changedBack": {
+      "sameOriginal": false,
+      "sameY": false,
+      "fields": [
+        "x"
+      ]
+    }
+  }
+}

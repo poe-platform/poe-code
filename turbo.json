@@ -2425,6 +2425,45 @@
         "$TURBO_ROOT$/packages/toolcraft-design/{src,test,tests}/**",
         "$TURBO_ROOT$/packages/terminal-pilot/src/toolcraft-design/explorer/runtime.test-helpers.ts"
       ]
+    },
+    "@poe-code/vega-engine#build": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/svg-renderer-rust/Cargo.toml",
+        "$TURBO_ROOT$/packages/svg-renderer-rust/src/**",
+        "$TURBO_ROOT$/packages/image-codecs-rust/Cargo.toml",
+        "$TURBO_ROOT$/packages/image-codecs-rust/src/**",
+        "$TURBO_ROOT$/packages/mcp-protocol-rust/Cargo.toml",
+        "$TURBO_ROOT$/packages/mcp-protocol-rust/src/**",
+        "$TURBO_ROOT$/packages/safe-bash-byte-codec-engine/Cargo.toml",
+        "$TURBO_ROOT$/packages/safe-bash-byte-codec-engine/src/**"
+      ]
+    },
+    "@poe-code/vega-engine#lint": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/svg-renderer-rust/Cargo.toml",
+        "$TURBO_ROOT$/packages/svg-renderer-rust/src/**",
+        "$TURBO_ROOT$/packages/image-codecs-rust/Cargo.toml",
+        "$TURBO_ROOT$/packages/image-codecs-rust/src/**",
+        "$TURBO_ROOT$/packages/mcp-protocol-rust/Cargo.toml",
+        "$TURBO_ROOT$/packages/mcp-protocol-rust/src/**",
+        "$TURBO_ROOT$/packages/safe-bash-byte-codec-engine/Cargo.toml",
+        "$TURBO_ROOT$/packages/safe-bash-byte-codec-engine/src/**"
+      ]
+    },
+    "@poe-code/vega-engine#test:unit": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/svg-renderer-rust/Cargo.toml",
+        "$TURBO_ROOT$/packages/svg-renderer-rust/src/**",
+        "$TURBO_ROOT$/packages/image-codecs-rust/Cargo.toml",
+        "$TURBO_ROOT$/packages/image-codecs-rust/src/**",
+        "$TURBO_ROOT$/packages/mcp-protocol-rust/Cargo.toml",
+        "$TURBO_ROOT$/packages/mcp-protocol-rust/src/**",
+        "$TURBO_ROOT$/packages/safe-bash-byte-codec-engine/Cargo.toml",
+        "$TURBO_ROOT$/packages/safe-bash-byte-codec-engine/src/**"
+      ]
     }
   }
 }

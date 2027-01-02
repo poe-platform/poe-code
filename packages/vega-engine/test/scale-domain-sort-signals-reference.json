@@ -1,0 +1,151 @@
+{
+  "reference": "Vega 6.5.0",
+  "spec": {
+    "signals": [
+      {
+        "name": "sortop",
+        "value": "count"
+      },
+      {
+        "name": "sortfield",
+        "value": "v"
+      },
+      {
+        "name": "sortorder",
+        "value": "descending"
+      }
+    ],
+    "data": [
+      {
+        "name": "t",
+        "values": [
+          {
+            "k": "A",
+            "v": 1,
+            "w": 30
+          },
+          {
+            "k": "B",
+            "v": 5,
+            "w": 20
+          },
+          {
+            "k": "A",
+            "v": 10,
+            "w": 40
+          },
+          {
+            "k": "C",
+            "v": 3,
+            "w": 10
+          }
+        ]
+      }
+    ],
+    "scales": [
+      {
+        "name": "y",
+        "type": "point",
+        "domain": {
+          "data": "t",
+          "field": "k",
+          "sort": {
+            "op": {
+              "signal": "sortop"
+            },
+            "field": {
+              "signal": "sortfield"
+            },
+            "order": {
+              "signal": "sortorder"
+            }
+          }
+        },
+        "range": [
+          0,
+          100
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "signals": {},
+      "domain": [
+        "A",
+        "B",
+        "C"
+      ]
+    },
+    {
+      "signals": {
+        "sortop": "min"
+      },
+      "domain": [
+        "B",
+        "C",
+        "A"
+      ]
+    },
+    {
+      "signals": {
+        "sortorder": "ascending"
+      },
+      "domain": [
+        "A",
+        "C",
+        "B"
+      ]
+    },
+    {
+      "signals": {
+        "sortfield": "w"
+      },
+      "domain": [
+        "C",
+        "B",
+        "A"
+      ]
+    },
+    {
+      "signals": {
+        "sortop": "max"
+      },
+      "domain": [
+        "C",
+        "B",
+        "A"
+      ]
+    },
+    {
+      "signals": {
+        "sortorder": "descending"
+      },
+      "domain": [
+        "A",
+        "B",
+        "C"
+      ]
+    },
+    {
+      "signals": {
+        "sortfield": "v"
+      },
+      "domain": [
+        "A",
+        "B",
+        "C"
+      ]
+    },
+    {
+      "signals": {
+        "sortop": "count"
+      },
+      "domain": [
+        "A",
+        "B",
+        "C"
+      ]
+    }
+  ]
+}

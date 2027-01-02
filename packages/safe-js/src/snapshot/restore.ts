@@ -624,7 +624,7 @@ export function restore(
           if (driver !== undefined && driver.phase !== "waiting") bindAsyncFunctionSignal(driver, state.signal, budget);
           if (driver?.generator !== undefined && getGeneratorOrigin(driver.generator)?.checkpoint) {
             bindAsyncFunctionSignal(driver, state.signal, budget);
-            void runPromiseJob(() => {
+            const resume = () => runPromiseJob(() => {
               const aborted = state.signal?.aborted === true;
               return createAsyncFunctionHandler(driver, aborted ? "rejected" : "fulfilled", driver.generation, budget)
                 .call(aborted ? [createThrowCompletion(state.signal!.reason, budget, []).value] : []);
@@ -635,12 +635,14 @@ export function restore(
               driver.generator!.state = "done";
               pendingPromiseRejectors.get(driver.capability.promise)!(error);
             });
+            if (state.resources?.promiseTracker === undefined) void resume();
+            else void state.resources.promiseTracker.withOperation(promiseRejectionOwners.get(driver.capability.promise), resume);
           }
           if (isSandboxGenerator(value) && value.async) {
             bindAsyncGeneratorSignal(value, state.signal, budget);
             const generatorDriver = asyncGeneratorDrivers.get(value);
             if (generatorDriver !== undefined && (getGeneratorOrigin(value)?.checkpoint || generatorDriver.frame !== undefined) && !callerFrames.has(value) && (generatorDriver.frame === undefined || !callerFrames.has(generatorDriver.frame))) {
-              void runPromiseJob(() => {
+              const resume = () => runPromiseJob(() => {
                 const aborted = state.signal?.aborted === true;
                 const handler = createAsyncGeneratorHandler(generatorDriver, aborted ? "rejected" : "fulfilled", generatorDriver.generation, budget);
                 return invokeJobCall({phase: generatorDriver.frame === undefined ? "running" : "checkpoint", call: {
@@ -649,6 +651,9 @@ export function restore(
                   ...(generatorDriver.frame === undefined ? {} : {frame: generatorDriver.frame as unknown as SandboxValue})
                 }}, budget, {stack: [], thisValue: undefined, compilation: state.compilation}, state.signal);
               }).catch(error => rejectGeneratorQueue(generatorDriver, error));
+              const request = generatorDriver.settling ?? generatorDriver.requests[0];
+              if (state.resources?.promiseTracker === undefined) void resume();
+              else void state.resources.promiseTracker.withOperation(request === undefined ? undefined : promiseRejectionOwners.get(request.capability.promise), resume);
             }
           }
         }

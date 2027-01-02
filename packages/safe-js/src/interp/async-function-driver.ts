@@ -8,7 +8,7 @@ import { createCoercionContext } from "./interpreter.js";
 import { hasPromiseCancellation } from "./cancel.js";
 import { isFatalSandboxError, type Budget } from "./budget.js";
 import { createThrowCompletion } from "./exceptions.js";
-import { SandboxJobQueue, runAsyncPrefix, runPromiseJob } from "./jobs.js";
+import { SandboxJobQueue, captureJobContext, runAsyncPrefix, runPromiseJob } from "./jobs.js";
 import { attachPendingPromiseReaction, createPendingPromiseCapability, pendingPromiseFulfillers, pendingPromiseRejectors, requiresPromiseResolution } from "./promise.js";
 import { onFatalPromiseRejection, withFatalPromiseCleanup } from "./promise-tracker.js";
 import { linkPromiseAggregateProducer, thenableContinuations } from "./promise-continuations.js";
@@ -156,6 +156,7 @@ async function advanceAsyncFunction(driver: AsyncFunctionDriver, action: "fulfil
         context = createCoercionContext(execution);
       }
     }
+    const withJob = context?.execution?.withJob ?? captureJobContext();
     let result: GeneratorChannelResult;
     const origin = getGeneratorOrigin(generator);
     let record = origin === undefined;
@@ -172,9 +173,12 @@ async function advanceAsyncFunction(driver: AsyncFunctionDriver, action: "fulfil
       action = "fulfilled";
       value = undefined;
       try {
-        asyncFunctionSuspensionNotifications.get(driver)?.(true);
-        if (asyncFunctionSignals.get(driver)?.aborted) SandboxJobQueue.requestFailureCheckpoint();
-        if (SandboxJobQueue.pauseRequested) await SandboxJobQueue.checkpoint();
+        const checkpoint = withJob(() => {
+          asyncFunctionSuspensionNotifications.get(driver)?.(true);
+          if (asyncFunctionSignals.get(driver)?.aborted) SandboxJobQueue.requestFailureCheckpoint();
+          if (SandboxJobQueue.pauseRequested) return SandboxJobQueue.checkpoint();
+        });
+        if (checkpoint !== undefined) await checkpoint;
       } catch (error) {
         if ((isFatalSandboxError(error) || isFatalHostError(error))) throw error;
         action = "rejected";

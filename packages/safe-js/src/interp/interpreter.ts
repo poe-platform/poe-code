@@ -809,7 +809,8 @@ export async function suspendBudgetFailure(error: unknown, node: Pick<ParseResul
     resumableBudgetErrors.delete(error);
     context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
       context.generatorExpressionStates, context.statementCompletions, completed);
-    SandboxJobQueue.requestFailureCheckpoint();
+    if (context.withJob === undefined) SandboxJobQueue.requestFailureCheckpoint();
+    else context.withJob(() => SandboxJobQueue.requestFailureCheckpoint());
     emitResumeBreakpoint(context, {kind: "checkpoint", nodeId: node.nodeId, span: node.span});
     await context.generatorYield(undefined, node.nodeId, executionCheckpoint);
   }

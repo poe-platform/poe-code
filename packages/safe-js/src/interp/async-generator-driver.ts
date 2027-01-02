@@ -6,7 +6,7 @@ import type {PropertyOperationState} from "./property-operation-state.js";
 import { getGeneratorOrigin } from "./closure-origin.js";
 import { createOrdinaryObject, getSandboxPrototype } from "./object-model.js";
 import { createThrowCompletion } from "./exceptions.js";
-import { SandboxJobQueue, runAsyncPrefix, runPromiseJob } from "./jobs.js";
+import { SandboxJobQueue, captureJobContext, runAsyncPrefix, runPromiseJob } from "./jobs.js";
 import { executionAwait, executionCheckpoint, type GeneratorChannelResult } from "./generator.js";
 import { attachPendingPromiseReaction, createPendingPromiseCapability, pendingPromiseRejectors, prepareAwaitedPromise } from "./promise.js";
 import { linkPromiseAggregateProducer } from "./promise-continuations.js";
@@ -235,6 +235,7 @@ export async function awaitGeneratorRequest(driver: AsyncGeneratorDriver, value:
 export async function advanceAsyncGenerator(driver: AsyncGeneratorDriver, method: AsyncGeneratorRequest["method"], value: SandboxValue, budget: Budget, context?: SandboxCallContext, record = true, firstStep?: () => Promise<GeneratorChannelResult>): Promise<void> {
   const release = retainValues(budget, () => [driver]);
   const generator = driver.generator;
+  const withJob = context?.execution?.withJob ?? captureJobContext();
   try {
     driver.phase = "running";
     const initial = generator.state;
@@ -260,8 +261,11 @@ export async function advanceAsyncGenerator(driver: AsyncGeneratorDriver, method
       method = "next";
       value = undefined;
       try {
-        if (generatorSignals.get(generator)?.aborted) SandboxJobQueue.requestFailureCheckpoint();
-        if (SandboxJobQueue.pauseRequested) await SandboxJobQueue.checkpoint();
+        const checkpoint = withJob(() => {
+          if (generatorSignals.get(generator)?.aborted) SandboxJobQueue.requestFailureCheckpoint();
+          if (SandboxJobQueue.pauseRequested) return SandboxJobQueue.checkpoint();
+        });
+        if (checkpoint !== undefined) await checkpoint;
       } catch (error) {
         if ((isFatalSandboxError(error) || isFatalHostError(error))) throw error;
         method = "throw";

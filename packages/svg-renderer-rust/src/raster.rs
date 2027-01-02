@@ -1760,6 +1760,9 @@ impl Canvas<'_> {
             .attribute("href")
             .or_else(|| e.attribute("xlink:href"))
             .ok_or("SVG image href missing")?;
+        if href.is_empty() {
+            return Ok(());
+        }
         let image = crate::images::decode(href, &mut self.work, self.image_limit)?;
         let (mut sx, mut sy) = (width / image.width as f64, height / image.height as f64);
         let (mut dx, mut dy) = (x, y);

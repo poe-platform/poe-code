@@ -70,6 +70,41 @@ fn external_and_corrupt_images_fail_without_output() {
 }
 
 #[test]
+fn empty_image_href_paints_nothing_with_authored_dimensions() {
+    // Vega 6.5 image-load rejection in Chrome emits an empty href while
+    // retaining authored dimensions. It contributes no painted pixels.
+    let background = "<rect width='8' height='4' fill='red'/>";
+    let foreground = "<rect x='6' width='2' height='4' fill='blue'/>";
+    let expected = render(
+        &format!("<svg width='8' height='4'>{background}{foreground}</svg>"),
+        Options::default(),
+    )
+    .unwrap();
+    for attribute in ["href", "xlink:href"] {
+        let svg = format!(
+            "<svg width='8' height='4'>{background}<image x='1' y='1' width='6' height='2' {attribute}=''/>{foreground}</svg>"
+        );
+        assert_eq!(
+            render(&svg, Options::default()).unwrap().rgba,
+            expected.rgba
+        );
+        let bytes = pdf::render(&svg, Options::default(), 100_000).unwrap();
+        assert!(!String::from_utf8_lossy(&bytes).contains("/Subtype /Image"));
+        assert!(pdf::render(&svg, Options::default(), 1).is_err());
+        let limits = Options {
+            max_operations: 0,
+            ..Options::default()
+        };
+        assert!(render(&svg, limits).is_err());
+        let limits = Options {
+            max_operations: 0,
+            ..Options::default()
+        };
+        assert!(pdf::render(&svg, limits, 100_000).is_err());
+    }
+}
+
+#[test]
 fn image_sampling_interpolates_premultiplied_alpha_and_preserves_aspect() {
     let bytes = png::encode(
         &Image {

@@ -2,6 +2,7 @@ import { searchBuiltin } from "./search.js";
 import { type Argument, type Diagnostic, type Expression, type Parameter, type SourceLocation, type Statement } from "./ast.js";
 import { builtins, type Builtin } from "./builtins.js";
 import { dxfBuiltins } from "./dxf.js";
+import { importBuiltin } from "./data-import.js";
 import { fontBuiltins } from "./font-builtins.js";
 import { OpenTypeFont } from "./opentype.js";
 import { geometryParameters, type SceneNode } from "./scene.js";
@@ -158,6 +159,7 @@ class Evaluator {
     this.imports = sources.imports;
     this.result.fonts = sources.fonts;
     Object.assign(this.builtins, dxfBuiltins(sources.readFile, () => this.location, cost => this.tick(this.location, cost)));
+    this.builtins.import = importBuiltin(sources.readFile, () => this.location, cost => this.tick(this.location, cost));
     const globals = this.globals;
     for (const [name, value] of Object.entries({ PI: Math.PI, $fn: 0, $fa: 12, $fs: 2, $t: this.options.time ?? 0, $preview: this.options.preview ?? false,
       $vpt: [0, 0, 0], $vpr: [55, 0, 25], $vpd: 140, $vpf: 22.5 })) globals.values.set(name, value);

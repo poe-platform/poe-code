@@ -23,7 +23,7 @@ const geometry = await buildGeometry(scene, { fonts });
 - Lexical function closures, dynamic special variables, tail calls, vector and
   matrix arithmetic, evaluated module children and module-stack queries through
   `parent_module()` and `$parent_modules`.
-- Include/use libraries loaded only through your supplied `readFile` callback.
+- Include/use libraries and JSON data loaded only through your supplied `readFile` callback.
 - Customizer parameter metadata for building model controls: labels, groups,
   dropdowns, numeric ranges and typed initial values.
 - Independent polygon and solid Boolean operations, primitives, affine
@@ -74,6 +74,13 @@ they are not tessellated meshes yet. Ordinary variables keep OpenSCAD's scope
 and assignment rules; `defines` supplies explicit top-level values. To load
 libraries, supply `filename`, `readFile: (path) => Promise<Uint8Array>` and,
 optionally, `libraryPaths`. File loading never falls back to the host filesystem.
+
+Use `settings = import("settings.json"); cube(settings.size);` to drive model
+dimensions from JSON objects, arrays and scalar values. JSON `null` becomes
+`undef`. Data paths resolve beside the calling SCAD source and use the same
+`readFile`, source-byte and file-count limits as libraries. Pass `type="json"`
+to read JSON from a filename with a different extension. Missing or malformed
+data produces a warning and `undef`; filesystem errors and cancellation propagate.
 
 `dxf_dim()` reads named linear, aligned, angular, radius, diameter and ordinate
 dimensions. `dxf_cross()` returns the intersection of the first two lines on the

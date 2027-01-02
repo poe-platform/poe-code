@@ -224,7 +224,7 @@ including Boolean operations, PNG rendering and standalone HTML export.
 Text supports contextual glyph substitution and contextual kerning.
 TrueType and CFF2 variable fonts support named instances, including
 `Roboto:style=Condensed Bold` and `Roboto:weight=light:width=condensed`, with
-varied outlines, advances, line metrics and positioning. Horizontal and vertical text support combining-mark anchors; horizontal
+varied outlines, horizontal and vertical advances, line metrics and positioning. Horizontal and vertical text support combining-mark anchors; horizontal
 ligatures retain accents on their individual components. Unicode normalization
 uses the selected font’s available glyphs. Hebrew vowel points and kerning follow
 the script's reading order. Thai and Lao vowel and tone marks are positioned

@@ -6,9 +6,11 @@ export { latin1Text };
 
 const encoder = new TextEncoder();
 
+const hexPairs = Array.from({ length: 256 }, (_, byte) => byte.toString(16).padStart(2, "0"));
+
 export function bytesToHex(bytes: Uint8Array): string {
   let result = "";
-  for (const byte of bytes) result += byte.toString(16).padStart(2, "0");
+  for (let i = 0; i < bytes.length; i++) result += hexPairs[bytes[i]!]!;
   return result;
 }
 

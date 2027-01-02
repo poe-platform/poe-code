@@ -365,7 +365,7 @@ class BytePipeImpl implements BytePipe {
   declare readonly signal: AbortSignal | undefined;
   declare readonly managedSignal: boolean;
   declare firstChunk: Uint8Array | undefined;
-  declare restChunks: Uint8Array[] | undefined;
+  declare restChunks: (Uint8Array | undefined)[] | undefined;
   declare restHead: number;
   declare reads: Set<ReadRequest> | undefined;
   declare writes: Set<WriteRequest> | undefined;
@@ -455,7 +455,7 @@ class BytePipeImpl implements BytePipe {
         rest.length = 0;
         this.restHead = 0;
       } else {
-        delete rest[this.restHead - 1];
+        rest[this.restHead - 1] = undefined;
         if (this.restHead >= 1024 && this.restHead * 2 >= rest.length) {
           this.restChunks = rest.slice(this.restHead);
           this.restHead = 0;

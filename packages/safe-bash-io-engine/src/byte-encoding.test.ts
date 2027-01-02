@@ -146,3 +146,8 @@ test("Latin-1 decoding preserves C1 bytes and caller ranges", () => {
     assert.equal(decodeBytes(bytes, encoding, 1, 3), "\u0080\u009f");
   }
 });
+
+test("hex output preserves leading zeros and byte ranges", () => {
+  const bytes = Uint8Array.from({ length: 65538 }, (_, i) => i - 1);
+  assert.equal(decodeBytes(bytes, "hex", 1, 65537), Buffer.from(bytes).toString("hex", 1, 65537));
+});

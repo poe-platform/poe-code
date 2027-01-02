@@ -1,0 +1,613 @@
+{
+  "reference": "Vega6.5.0",
+  "cases": [
+    {
+      "name": "log-tight-span",
+      "states": [
+        {
+          "name": "initial",
+          "scale": {
+            "type": "log",
+            "domain": [
+              1.05,
+              1.85
+            ],
+            "range": [
+              0,
+              360
+            ],
+            "zero": false,
+            "nice": false,
+            "base": 10
+          },
+          "count": 10,
+          "ticks": [
+            1.1,
+            1.2,
+            1.3,
+            1.4,
+            1.5,
+            1.6,
+            1.7,
+            1.8
+          ],
+          "changes": {},
+          "force": []
+        },
+        {
+          "name": "unchanged",
+          "scale": {
+            "type": "log",
+            "domain": [
+              1.05,
+              1.85
+            ],
+            "range": [
+              0,
+              360
+            ],
+            "zero": false,
+            "nice": false,
+            "base": 10
+          },
+          "count": 10,
+          "ticks": [
+            1.1,
+            1.2,
+            1.3,
+            1.4,
+            1.5,
+            1.6,
+            1.7,
+            1.8
+          ],
+          "changes": {},
+          "force": []
+        },
+        {
+          "name": "unrelated",
+          "scale": {
+            "type": "log",
+            "domain": [
+              1.05,
+              1.85
+            ],
+            "range": [
+              0,
+              360
+            ],
+            "zero": false,
+            "nice": false,
+            "base": 10
+          },
+          "count": 10,
+          "ticks": [
+            1.1,
+            1.2,
+            1.3,
+            1.4,
+            1.5,
+            1.6,
+            1.7,
+            1.8
+          ],
+          "changes": {
+            "tick": 1
+          },
+          "force": []
+        },
+        {
+          "name": "forced-equal",
+          "scale": {
+            "type": "log",
+            "domain": [
+              1.05,
+              1.85
+            ],
+            "range": [
+              0,
+              360
+            ],
+            "zero": false,
+            "nice": false,
+            "base": 10
+          },
+          "count": 10,
+          "ticks": [
+            1.1,
+            1.2,
+            1.3,
+            1.4,
+            1.5,
+            1.6,
+            1.7,
+            1.8
+          ],
+          "changes": {
+            "base": 10
+          },
+          "force": [
+            "base"
+          ]
+        },
+        {
+          "name": "parameter-change",
+          "scale": {
+            "type": "log",
+            "domain": [
+              1.05,
+              1.85
+            ],
+            "range": [
+              0,
+              360
+            ],
+            "zero": false,
+            "nice": false,
+            "base": 2
+          },
+          "count": 10,
+          "ticks": [
+            1.1,
+            1.2,
+            1.3,
+            1.4,
+            1.5,
+            1.6,
+            1.7,
+            1.8
+          ],
+          "changes": {
+            "base": 2
+          },
+          "force": []
+        },
+        {
+          "name": "nice-true",
+          "scale": {
+            "type": "log",
+            "domain": [
+              1.05,
+              1.85
+            ],
+            "range": [
+              0,
+              360
+            ],
+            "zero": false,
+            "nice": true,
+            "base": 2
+          },
+          "count": 10,
+          "ticks": [
+            1,
+            1.1,
+            1.2,
+            1.3,
+            1.4,
+            1.5,
+            1.6,
+            1.7,
+            1.8,
+            1.9,
+            2
+          ],
+          "changes": {
+            "nice": true
+          },
+          "force": []
+        },
+        {
+          "name": "nice-count",
+          "scale": {
+            "type": "log",
+            "domain": [
+              1.05,
+              1.85
+            ],
+            "range": [
+              0,
+              360
+            ],
+            "zero": false,
+            "nice": 4,
+            "base": 2
+          },
+          "count": 10,
+          "ticks": [
+            1,
+            1.1,
+            1.2,
+            1.3,
+            1.4,
+            1.5,
+            1.6,
+            1.7,
+            1.8,
+            1.9,
+            2
+          ],
+          "changes": {
+            "nice": 4
+          },
+          "force": []
+        },
+        {
+          "name": "tick-count",
+          "scale": {
+            "type": "log",
+            "domain": [
+              1.05,
+              1.85
+            ],
+            "range": [
+              0,
+              360
+            ],
+            "zero": false,
+            "nice": 4,
+            "base": 2
+          },
+          "count": 2,
+          "ticks": [
+            1,
+            2
+          ],
+          "changes": {
+            "count": 2
+          },
+          "force": []
+        },
+        {
+          "name": "dense-ticks",
+          "scale": {
+            "type": "log",
+            "domain": [
+              1.05,
+              1.85
+            ],
+            "range": [
+              0,
+              360
+            ],
+            "zero": false,
+            "nice": false,
+            "base": 2
+          },
+          "count": 20,
+          "ticks": [
+            1.05,
+            1.1,
+            1.15,
+            1.2,
+            1.25,
+            1.3,
+            1.35,
+            1.4,
+            1.45,
+            1.5,
+            1.55,
+            1.6,
+            1.65,
+            1.7,
+            1.75,
+            1.8,
+            1.85
+          ],
+          "changes": {
+            "nice": false,
+            "count": 20
+          },
+          "force": []
+        }
+      ]
+    },
+    {
+      "name": "log-tight-negative",
+      "states": [
+        {
+          "name": "initial",
+          "scale": {
+            "type": "log",
+            "domain": [
+              -1.85,
+              -1.05
+            ],
+            "range": [
+              0,
+              360
+            ],
+            "zero": false,
+            "nice": false,
+            "base": 10
+          },
+          "count": 10,
+          "ticks": [
+            -1.8,
+            -1.7,
+            -1.6,
+            -1.5,
+            -1.4,
+            -1.3,
+            -1.2,
+            -1.1
+          ],
+          "changes": {},
+          "force": []
+        },
+        {
+          "name": "dense-count",
+          "scale": {
+            "type": "log",
+            "domain": [
+              -1.85,
+              -1.05
+            ],
+            "range": [
+              0,
+              360
+            ],
+            "zero": false,
+            "nice": false,
+            "base": 10
+          },
+          "count": 20,
+          "ticks": [
+            -1.85,
+            -1.8,
+            -1.75,
+            -1.7,
+            -1.65,
+            -1.6,
+            -1.55,
+            -1.5,
+            -1.45,
+            -1.4,
+            -1.35,
+            -1.3,
+            -1.25,
+            -1.2,
+            -1.15,
+            -1.1,
+            -1.05
+          ],
+          "changes": {
+            "count": 20
+          },
+          "force": []
+        }
+      ]
+    },
+    {
+      "name": "log-tight-reversed",
+      "states": [
+        {
+          "name": "initial",
+          "scale": {
+            "type": "log",
+            "domain": [
+              1.85,
+              1.05
+            ],
+            "range": [
+              0,
+              360
+            ],
+            "zero": false,
+            "nice": false,
+            "base": 2
+          },
+          "count": 10,
+          "ticks": [
+            1.8,
+            1.7,
+            1.6,
+            1.5,
+            1.4,
+            1.3,
+            1.2,
+            1.1
+          ],
+          "changes": {},
+          "force": []
+        },
+        {
+          "name": "dense-count",
+          "scale": {
+            "type": "log",
+            "domain": [
+              1.85,
+              1.05
+            ],
+            "range": [
+              0,
+              360
+            ],
+            "zero": false,
+            "nice": false,
+            "base": 2
+          },
+          "count": 20,
+          "ticks": [
+            1.85,
+            1.8,
+            1.75,
+            1.7,
+            1.65,
+            1.6,
+            1.55,
+            1.5,
+            1.45,
+            1.4,
+            1.35,
+            1.3,
+            1.25,
+            1.2,
+            1.15,
+            1.1,
+            1.05
+          ],
+          "changes": {
+            "count": 20
+          },
+          "force": []
+        }
+      ]
+    },
+    {
+      "name": "log-positive-base2",
+      "states": [
+        {
+          "name": "initial",
+          "scale": {
+            "type": "log",
+            "domain": [
+              3,
+              48
+            ],
+            "range": [
+              0,
+              360
+            ],
+            "zero": false,
+            "nice": false,
+            "base": 2
+          },
+          "count": 5,
+          "ticks": [
+            4,
+            8,
+            16,
+            32
+          ],
+          "changes": {},
+          "force": []
+        }
+      ]
+    },
+    {
+      "name": "log-negative-base3",
+      "states": [
+        {
+          "name": "initial",
+          "scale": {
+            "type": "log",
+            "domain": [
+              -48,
+              -3
+            ],
+            "range": [
+              0,
+              360
+            ],
+            "zero": false,
+            "nice": false,
+            "base": 3
+          },
+          "count": 5,
+          "ticks": [
+            -27,
+            -18,
+            -9,
+            -6,
+            -3
+          ],
+          "changes": {},
+          "force": []
+        }
+      ]
+    },
+    {
+      "name": "log-fractional-base",
+      "states": [
+        {
+          "name": "initial",
+          "scale": {
+            "type": "log",
+            "domain": [
+              2,
+              60
+            ],
+            "range": [
+              0,
+              360
+            ],
+            "zero": false,
+            "nice": false,
+            "base": 2.5
+          },
+          "count": 5,
+          "ticks": [
+            2.5,
+            6.25,
+            15.625,
+            39.0625
+          ],
+          "changes": {},
+          "force": []
+        }
+      ]
+    },
+    {
+      "name": "symlog-cross-zero",
+      "states": [
+        {
+          "name": "initial",
+          "scale": {
+            "type": "symlog",
+            "domain": [
+              -9,
+              9
+            ],
+            "range": [
+              0,
+              360
+            ],
+            "zero": false,
+            "nice": false,
+            "constant": 0.1
+          },
+          "count": 5,
+          "ticks": [
+            -5,
+            0,
+            5
+          ],
+          "changes": {},
+          "force": []
+        }
+      ]
+    },
+    {
+      "name": "symlog-negative",
+      "states": [
+        {
+          "name": "initial",
+          "scale": {
+            "type": "symlog",
+            "domain": [
+              -9,
+              -0.25
+            ],
+            "range": [
+              0,
+              360
+            ],
+            "zero": false,
+            "nice": false,
+            "constant": 2
+          },
+          "count": 5,
+          "ticks": [
+            -8,
+            -6,
+            -4,
+            -2
+          ],
+          "changes": {},
+          "force": []
+        }
+      ]
+    }
+  ]
+}

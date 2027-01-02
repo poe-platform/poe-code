@@ -870,38 +870,43 @@ impl Scale {
             let first = lo.log(self.base).floor();
             let last = hi.log(self.base).ceil();
             let mut result = Vec::new();
-            if self.base.fract() == 0. && last - first < count as f64 && self.base <= 10000. {
-                for exponent in first as i32..=last as i32 {
-                    budget.charge(1)?;
-                    let power = self.base.powi(exponent);
-                    for n in 1..self.base as usize {
+            let sparse =
+                if self.base.fract() == 0. && last - first < count as f64 && self.base <= 10000. {
+                    for exponent in first as i32..=last as i32 {
                         budget.charge(1)?;
-                        let value = n as f64 * power;
+                        let power = self.base.powi(exponent);
+                        for n in 1..self.base as usize {
+                            budget.charge(1)?;
+                            let value = n as f64 * power;
+                            if value >= lo && value <= hi {
+                                budget.items(result.len().saturating_add(1))?;
+                                result.push(Value::Number(if negative { -value } else { value }));
+                            }
+                        }
+                    }
+                    result.len().saturating_mul(2) < count
+                } else {
+                    let step = tick_step(first, last, count).max(1.);
+                    let start = (first / step).ceil() * step;
+                    for i in 0..(((last - start) / step).max(0.) as usize).saturating_add(1) {
+                        budget.charge(1)?;
+                        let value = self.base.powf(start + i as f64 * step);
                         if value >= lo && value <= hi {
                             budget.items(result.len().saturating_add(1))?;
                             result.push(Value::Number(if negative { -value } else { value }));
                         }
                     }
+                    false
+                };
+            if !sparse {
+                if negative {
+                    result.reverse();
                 }
-            } else {
-                let step = tick_step(first, last, count).max(1.);
-                let start = (first / step).ceil() * step;
-                for i in 0..(((last - start) / step).max(0.) as usize).saturating_add(1) {
-                    budget.charge(1)?;
-                    let value = self.base.powf(start + i as f64 * step);
-                    if value >= lo && value <= hi {
-                        budget.items(result.len().saturating_add(1))?;
-                        result.push(Value::Number(if negative { -value } else { value }));
-                    }
+                if a > b {
+                    result.reverse();
                 }
+                return Ok(result);
             }
-            if negative {
-                result.reverse();
-            }
-            if a > b {
-                result.reverse();
-            }
-            return Ok(result);
         }
         let step = tick_step(a.min(b), a.max(b), count);
         if !step.is_finite() || step <= 0. {
@@ -1820,6 +1825,62 @@ mod tests {
             ]
             .map(Value::Number)
         );
+    }
+    #[test]
+    fn sparse_log_ticks_match_recorded_fallback_and_controls() {
+        let fixture = parse(include_str!("../test/log-sparse-ticks-reference.json"));
+        let Value::Array(cases) = fixture.get("cases").unwrap() else {
+            panic!()
+        };
+        let mut failures = Vec::new();
+        for case in cases {
+            let Value::Array(states) = case.get("states").unwrap() else {
+                panic!()
+            };
+            for state in states {
+                let scale = Scale::new(state.get("scale").unwrap()).unwrap();
+                let ticks = scale
+                    .ticks(
+                        number(state.get("count").unwrap()) as usize,
+                        &mut Budget::new(100_000, 1000),
+                    )
+                    .unwrap();
+                if Value::Array(ticks) != *state.get("ticks").unwrap() {
+                    failures.push(format!(
+                        "{}/{}",
+                        text(case.get("name").unwrap()),
+                        text(state.get("name").unwrap())
+                    ));
+                }
+            }
+        }
+        assert!(failures.is_empty(), "log tick mismatches: {failures:?}");
+    }
+
+    #[test]
+    fn sparse_log_ticks_charge_enumeration_and_fallback_before_publication() {
+        let scale = Scale::new(&parse(
+            r#"{"type":"log","domain":[1.05,1.85],"range":[0,100]}"#,
+        ))
+        .unwrap();
+        let mut budget = Budget::new(1000, 8);
+        assert_eq!(scale.ticks(10, &mut budget).unwrap().len(), 8);
+        let charged = 1000 - budget.remaining;
+        assert!(charged > 8);
+        assert!(scale.ticks(10, &mut Budget::new(charged, 8)).is_ok());
+        assert!(
+            scale
+                .ticks(10, &mut Budget::new(charged - 1, 8))
+                .unwrap_err()
+                .contains("operation limit")
+        );
+        assert!(
+            scale
+                .ticks(10, &mut Budget::new(1000, 7))
+                .unwrap_err()
+                .contains("item limit")
+        );
+        assert_eq!(Value::Array(scale.domain), parse("[1.05,1.85]"));
     }
     #[test]
     fn inverse_respects_piecewise_ranges_and_continuous_padding() {

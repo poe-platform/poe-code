@@ -203,6 +203,10 @@ bundled Liberation counterparts. Unavailable families retain the requested
 style when falling back to Liberation Sans.
 Comma-separated family and style lists select the first available entry, such as
 `font="Missing Family,Liberation Serif:style=Missing,Bold"`.
+An unescaped hyphen starts a font-pattern size suffix, so
+`font="LiberationMono-Bold"` selects Liberation Mono Regular. Use
+`font="Liberation Mono:style=Bold"` to select the bold face. Pattern sizes do
+not override `text(size=...)`; backslashes escape family-name punctuation.
 `evaluateScad` returns a `fonts` map for font-file `use` declarations; pass it to
 `buildGeometry(scene, { fonts })`.
 You can also provide your own map of font filenames to bytes. Font loading

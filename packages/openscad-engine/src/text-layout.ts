@@ -45,10 +45,26 @@ export interface TextParameters {
 }
 
 export function* selectTextFont(name: string, fonts: readonly OpenTypeFont[], step: () => boolean): Generator<void, OpenTypeFont> {
-  const [familyName = "", ...attributes] = name.toLowerCase().split(":").map(part => part.trim());
+  const families: string[] = [];
+  let candidate = "", sizes = false, at = 0;
+  for (; at < name.length; at++) {
+    if (step()) yield;
+    const character = name[at]!;
+    if (character === "\\") {
+      const escaped = name[++at] ?? "";
+      if (!sizes) candidate += escaped;
+    } else if (character === ":") { at++; break; }
+    else if (!sizes && (character === "," || character === "-")) {
+      families.push(candidate); candidate = "";
+      // A hyphen starts the pattern's size list; text(size=...) owns model size.
+      sizes = character === "-";
+    } else if (!sizes) candidate += character;
+  }
+  if (!sizes) families.push(candidate);
+  const attributes = name.slice(at).toLowerCase().split(":").map(part => part.trim());
   const available = new Set([...fonts.flatMap(font => font.families), ...fontData.map(font => font.family)]
     .map(family => family.toLowerCase().replaceAll(" ", "")));
-  const family = familyName.replaceAll(" ", "").split(",")
+  const family = families.map(family => family.toLowerCase().replaceAll(" ", ""))
     .flatMap(candidate => [candidate, ...(fontAliases[candidate] ?? [])]).find(candidate => available.has(candidate)) ?? "liberationsans";
   let styles: string[] | undefined, weight: string | undefined, slant: string | undefined, width: string | undefined;
   for (const attribute of attributes) {

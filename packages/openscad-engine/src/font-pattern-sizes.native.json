@@ -1,0 +1,90 @@
+{
+  "reference": "OpenSCAD 2026.11-RC1, bundled Liberation font families",
+  "cases": [
+    {
+      "font": "LiberationMono-12",
+      "source": "echo(fontmetrics(font=\"LiberationMono-12\").font);echo(textmetrics(\"Mupa Academy\",font=\"LiberationMono-12\").advance);",
+      "expected": "ECHO: { family : \"Liberation Mono\", style : \"Regular\" }\nECHO: [100.016, 0]\n"
+    },
+    {
+      "font": "Liberation Mono-12,14:style=Bold",
+      "source": "echo(fontmetrics(font=\"Liberation Mono-12,14:style=Bold\").font);echo(textmetrics(\"Mupa Academy\",font=\"Liberation Mono-12,14:style=Bold\").advance);",
+      "expected": "ECHO: { family : \"Liberation Mono\", style : \"Bold\" }\nECHO: [100.016, 0]\n"
+    },
+    {
+      "font": "Missing,Liberation Mono-foo:style=Bold",
+      "source": "echo(fontmetrics(font=\"Missing,Liberation Mono-foo:style=Bold\").font);echo(textmetrics(\"Mupa Academy\",font=\"Missing,Liberation Mono-foo:style=Bold\").advance);",
+      "expected": "ECHO: { family : \"Liberation Mono\", style : \"Bold\" }\nECHO: [100.016, 0]\n"
+    },
+    {
+      "font": "Missing-12,Liberation Mono:style=Bold",
+      "source": "echo(fontmetrics(font=\"Missing-12,Liberation Mono:style=Bold\").font);echo(textmetrics(\"Mupa Academy\",font=\"Missing-12,Liberation Mono:style=Bold\").advance);",
+      "expected": "ECHO: { family : \"Liberation Sans\", style : \"Bold\" }\nECHO: [101.366, 0]\n"
+    },
+    {
+      "font": "LiberationMono\\-Bold",
+      "source": "echo(fontmetrics(font=\"LiberationMono\\\\-Bold\").font);echo(textmetrics(\"Mupa Academy\",font=\"LiberationMono\\\\-Bold\").advance);",
+      "expected": "ECHO: { family : \"Liberation Sans\", style : \"Regular\" }\nECHO: [95.7303, 0]\n"
+    },
+    {
+      "font": "Liberation Serif-12:style=Italic",
+      "source": "echo(fontmetrics(font=\"Liberation Serif-12:style=Italic\").font);echo(textmetrics(\"Mupa Academy\",font=\"Liberation Serif-12:style=Italic\").advance);",
+      "expected": "ECHO: { family : \"Liberation Serif\", style : \"Italic\" }\nECHO: [86.5212, 0]\n"
+    },
+    {
+      "font": "Liberation Serif:style=Italic",
+      "source": "echo(fontmetrics(font=\"Liberation Serif:style=Italic\").font);echo(textmetrics(\"Mupa Academy\",font=\"Liberation Serif:style=Italic\").advance);",
+      "expected": "ECHO: { family : \"Liberation Serif\", style : \"Italic\" }\nECHO: [86.5212, 0]\n"
+    },
+    {
+      "font": "sans-serif",
+      "source": "echo(fontmetrics(font=\"sans-serif\").font);echo(textmetrics(\"Mupa Academy\",font=\"sans-serif\").advance);",
+      "expected": "ECHO: { family : \"Liberation Sans\", style : \"Regular\" }\nECHO: [95.7303, 0]\n"
+    },
+    {
+      "font": "Liberation\\ Mono-13",
+      "source": "echo(fontmetrics(font=\"Liberation\\\\ Mono-13\").font);echo(textmetrics(\"Mupa Academy\",font=\"Liberation\\\\ Mono-13\").advance);",
+      "expected": "ECHO: { family : \"Liberation Mono\", style : \"Regular\" }\nECHO: [100.016, 0]\n"
+    },
+    {
+      "font": "Liberation Mono-12:weight=bold",
+      "source": "echo(fontmetrics(font=\"Liberation Mono-12:weight=bold\").font);echo(textmetrics(\"Mupa Academy\",font=\"Liberation Mono-12:weight=bold\").advance);",
+      "expected": "ECHO: { family : \"Liberation Mono\", style : \"Bold\" }\nECHO: [100.016, 0]\n"
+    },
+    {
+      "font": "Liberation Mono-Bold:style=Bold",
+      "source": "echo(fontmetrics(font=\"Liberation Mono-Bold:style=Bold\").font);echo(textmetrics(\"Mupa Academy\",font=\"Liberation Mono-Bold:style=Bold\").advance);",
+      "expected": "ECHO: { family : \"Liberation Mono\", style : \"Bold\" }\nECHO: [100.016, 0]\n"
+    },
+    {
+      "font": "LiberationMono-Bold",
+      "source": "echo(fontmetrics(font=\"LiberationMono-Bold\").font);echo(textmetrics(\"Mupa Academy\",font=\"LiberationMono-Bold\").advance);",
+      "expected": "ECHO: { family : \"Liberation Mono\", style : \"Regular\" }\nECHO: [100.016, 0]\n"
+    },
+    {
+      "font": "Missing\\,Liberation Mono",
+      "source": "echo(fontmetrics(font=\"Missing\\\\,Liberation Mono\").font);echo(textmetrics(\"Mupa Academy\",font=\"Missing\\\\,Liberation Mono\").advance);",
+      "expected": "ECHO: { family : \"Liberation Sans\", style : \"Regular\" }\nECHO: [95.7303, 0]\n"
+    },
+    {
+      "font": "Missing\\:Liberation Mono",
+      "source": "echo(fontmetrics(font=\"Missing\\\\:Liberation Mono\").font);echo(textmetrics(\"Mupa Academy\",font=\"Missing\\\\:Liberation Mono\").advance);",
+      "expected": "ECHO: { family : \"Liberation Sans\", style : \"Regular\" }\nECHO: [95.7303, 0]\n"
+    },
+    {
+      "font": "Missing\\-12,Liberation Mono",
+      "source": "echo(fontmetrics(font=\"Missing\\\\-12,Liberation Mono\").font);echo(textmetrics(\"Mupa Academy\",font=\"Missing\\\\-12,Liberation Mono\").advance);",
+      "expected": "ECHO: { family : \"Liberation Mono\", style : \"Regular\" }\nECHO: [100.016, 0]\n"
+    },
+    {
+      "font": "Missing-12\\:Liberation Mono",
+      "source": "echo(fontmetrics(font=\"Missing-12\\\\:Liberation Mono\").font);echo(textmetrics(\"Mupa Academy\",font=\"Missing-12\\\\:Liberation Mono\").advance);",
+      "expected": "ECHO: { family : \"Liberation Sans\", style : \"Regular\" }\nECHO: [95.7303, 0]\n"
+    },
+    {
+      "font": "Liberation Mono-12:style=Bold",
+      "source": "echo(fontmetrics(font=\"Liberation Mono-12:style=Bold\").font);echo(textmetrics(\"Mupa Academy\",font=\"Liberation Mono-12:style=Bold\",size=20).advance);",
+      "expected": "ECHO: { family : \"Liberation Mono\", style : \"Bold\" }\nECHO: [200.033, 0]\n"
+    }
+  ]
+}

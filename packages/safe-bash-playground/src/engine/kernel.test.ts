@@ -122,6 +122,20 @@ describe("real safe-bash browser kernel", () => {
     expect(result.stdout).toContain('1 kΩ');
   });
 
+  it("runs a Falstad script with shared host contracts and filesystem output", async () => {
+    const { fs, shell } = await fixture();
+    onTestFinished(() => shell.dispose());
+    await kernel.writeFuseFile(fs, "/home/circuit.falstad", new TextEncoder().encode(
+      "R 0 0 -32 0 0 0 40 5 0\nr 0 0 100 0 0 1000\nr 100 0 100 80 0 1000\ng 100 80 100 96 0"
+    ));
+    await kernel.writeFuseFile(fs, "/home/render.sh", new TextEncoder().encode(
+      "falstad circuit.falstad --format json > state.json\n"
+    ));
+    expect(await shell.exec("sh render.sh")).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
+    const state = JSON.parse(new TextDecoder().decode(await kernel.readFuseFile(fs, "/home/state.json")));
+    expect(state.elements[1].current).toBeCloseTo(.0025, 12);
+  });
+
   it("preserves filesystem paths across the worker protocol", async () => {
     const fs = kernel.createMemoryFuseFileSystem();
     const host = kernel.createFilesystemHost(fs);

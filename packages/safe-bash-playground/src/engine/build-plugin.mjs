@@ -2,7 +2,7 @@ import { build } from "esbuild";
 import { existsSync } from "node:fs";
 import { createRequire, findPackageJSON } from "node:module";
 import { readFile, readdir } from "node:fs/promises";
-import { basename, dirname, relative, resolve } from "node:path";
+import { basename, dirname, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { instrumentRootState } from "./root-state-adapter.mjs";
 import { selectBrowserWorker } from "./worker-source-adapter.mjs";
@@ -74,7 +74,15 @@ export async function buildBrowserEngine(options = {}) {
         contents: kernelExports(bash, filesystem),
         resolveDir: directory
       }));
-      builder.onResolve({ filter: /^(?:poe-code|@poe-code)\/safe-fs(?:\/core)?$/ }, () => ({
+      builder.onResolve({ filter: /.*/ }, args => {
+        // The shell's own forwarders already resolve its embedded contracts.
+        if (!args.importer.startsWith(bash + sep) &&
+            (args.path === "safe-bash-contracts" || args.path.startsWith("safe-bash-contracts/"))) {
+          const entry = args.path === "safe-bash-contracts" ? "index" : args.path.slice("safe-bash-contracts/".length);
+          return { path: resolve(bash, "contracts", entry + ".js") };
+        }
+      });
+      builder.onResolve({ filter: /^(?:poe-code|@poe-code)\/safe-fs(?:\/(?:core|runtime-core))?$/ }, () => ({
         path: "filesystem",
         namespace: "safe-bash-browser"
       }));

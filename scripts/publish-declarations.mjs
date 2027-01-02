@@ -128,9 +128,11 @@ export async function publishDeclarations(rootDir, manifest, workspaces, { files
     const replacements = [];
     for (const literal of literals) {
       const specifier = literal.text;
-      const publicFs = publicFsSpecifier(specifier);
-      if (publicFs) {
-        replacements.push({ start: literal.getStart(source), end: literal.end, value: JSON.stringify(publicFs) });
+      const publicOwner = publicFsSpecifier(specifier) ??
+        (specifier === "safe-bash-contracts" || specifier.startsWith("safe-bash-contracts/")
+          ? "@poe-platform/safe-bash/contracts" + specifier.slice("safe-bash-contracts".length) : undefined);
+      if (publicOwner) {
+        replacements.push({ start: literal.getStart(source), end: literal.end, value: JSON.stringify(publicOwner) });
         continue;
       }
       let target;

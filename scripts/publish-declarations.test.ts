@@ -17,6 +17,18 @@ it("publishes installed-package forwarders without requiring sibling build outpu
   expect(volume.existsSync("/repo/packages")).toBe(false);
 });
 
+it("binds standalone contract types to the published shell without a contract workspace", async () => {
+  const volume = Volume.fromJSON({
+    "/repo/packages/command/dist/index.d.ts": 'import type { VirtualShellPlugin } from "safe-bash-contracts"; export declare function plugin(): VirtualShellPlugin; export type Context = import("safe-bash-contracts/command").CommandContext; export type Literal = "safe-bash-contracts"; export * from "safe-bash-contracts-extra";',
+  });
+  await publishDeclarations("/repo", {
+    exports: { "./command": { types: "./dist/types/command/index.d.ts" } },
+  }, [{ dir: "command", pkg: { name: "command" } }], { files: createFsFromVolume(volume).promises });
+  expect(volume.readFileSync("/repo/dist/types/command/index.d.ts", "utf8")).toBe(
+    'import type { VirtualShellPlugin } from "@poe-platform/safe-bash/contracts"; export declare function plugin(): VirtualShellPlugin; export type Context = import("@poe-platform/safe-bash/contracts/command").CommandContext; export type Literal = "safe-bash-contracts"; export * from "safe-bash-contracts-extra";',
+  );
+});
+
 it("shares the public SafeFS declarations with installed consumers", async () => {
   const volume = Volume.fromJSON({
     "/repo/dist/index.d.ts": 'export type { FuseFileSystem } from "@poe-code/safe-fs/contracts";',

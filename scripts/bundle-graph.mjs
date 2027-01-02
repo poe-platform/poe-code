@@ -62,10 +62,13 @@ export function resolveConsumerGraph(graph, canonical, sharedWorkspaces = []) {
     }
   }
   return {
-    ...(targets.size ? { plugins: [{ name: "shared-workspace-runtime", setup(builder) {
+    plugins: [{ name: "shared-workspace-runtime", setup(builder) {
       builder.initialOptions.metafile = true;
       builder.onResolve({ filter: /.*/ }, args => {
-        const target = targets.get(args.path) ?? targets.get(path.join(args.path, "index.ts"));
+        // Installed leaf commands still share the consuming shell's contracts.
+        const target = targets.get(args.path) ?? targets.get(path.join(args.path, "index.ts")) ??
+          (args.path === "safe-bash-contracts" || args.path.startsWith("safe-bash-contracts/")
+            ? "@poe-platform/safe-bash/contracts" + args.path.slice("safe-bash-contracts".length) : undefined);
         return target ? { path: path.isAbsolute(target) ? args.path : target, external: true } : undefined;
       });
       builder.onEnd(async result => {
@@ -93,7 +96,7 @@ export function resolveConsumerGraph(graph, canonical, sharedWorkspaces = []) {
           else await writeFile(absolute, bytes);
         }
       });
-    } }] } : {}),
+    } }],
     alias: Object.fromEntries([
       ...Object.entries(graph.alias).map(([specifier, source]) => [
         specifier,

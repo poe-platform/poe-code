@@ -74,6 +74,17 @@ it("uses the public command-contract owner for independently installed consumers
   ]);
 });
 
+it.each(["", "/command", "/yield"])("binds installed contracts%s without a workspace descriptor", async suffix => {
+  const graph = resolveConsumerGraph({ alias: {}, external: [] }, canonicalFs);
+  const result = await build({ ...graph, stdin: {
+    contents: `export * from "safe-bash-contracts${suffix}";`, resolveDir: process.cwd(),
+  }, bundle: true, write: false, metafile: true, platform: "browser", format: "esm" });
+  expect(Object.values(result.metafile!.outputs)[0]!.imports).toEqual([
+    expect.objectContaining({ path: "@poe-platform/safe-bash/contracts" + suffix, external: true }),
+  ]);
+  expect(Object.keys(result.metafile!.inputs)).toEqual(["<stdin>"]);
+});
+
 it("keeps prebuilt Poe filesystem imports on the public peer", async () => {
   const graph = resolveConsumerGraph({ alias: {}, external: [] }, canonicalFs);
   const result = await build({ ...graph, stdin: {

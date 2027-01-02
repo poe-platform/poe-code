@@ -1,8 +1,7 @@
 import { expect, test, vi } from "vitest";
-import { Shell } from "@poe-platform/safe-bash/shell";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
-import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { CommandRegistry, createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { registerYieldCheckpoint } from "safe-bash-contracts/yield";
 import { CircuitSimulation, parseCircuit, createFalstadCommand, falstadCommands, type FalstadCommandsOptions } from "./index.js";
 import motorRotation from "./dc-motor-rotation.native.json" with { type: "json" };
@@ -183,16 +182,14 @@ test("honors input bounds and preserves cancellation", async () => {
   await expect(run(source, [], {}, controller.signal)).rejects.toBe(reason);
 });
 
-test("runs a virtual shell script through the published shell plugin", async () => {
-  const fs = createMemoryFuseFileSystem();
-  await writeFuseFile(fs, "/circuit.falstad", new TextEncoder().encode(source));
-  await writeFuseFile(fs, "/render.sh", new TextEncoder().encode("falstad /circuit.falstad --format json > /state.json\n"));
-  const shell = new Shell({ fs, cwd: "/" }).use(falstadCommands());
-  try {
-    expect(await shell.exec("sh /render.sh")).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
-    const state = JSON.parse(new TextDecoder().decode(await readFuseFile(fs, "/state.json")));
-    expect(state.elements[1].current).toBeCloseTo(0.0025, 9);
-  } finally { await shell.dispose(); }
+test("registers the plugin with its standalone contract host", async () => {
+  const commands = new CommandRegistry();
+  const plugin = falstadCommands();
+  await plugin.setup({ commands, use: vi.fn(), registerFileSystem: vi.fn() });
+  expect(plugin.name).toBe("falstad-commands");
+  expect(commands.get("falstad")?.execute).toBeTypeOf("function");
+  expect(() => plugin.setup({ commands, use: vi.fn(), registerFileSystem: vi.fn() })).toThrow();
+  await falstadCommands({ replace: true }).setup({ commands, use: vi.fn(), registerFileSystem: vi.fn() });
 });
 
 test("host drawing style reaches SVG stdout and files while leaving JSON unchanged", async () => {

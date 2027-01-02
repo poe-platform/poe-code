@@ -1,5 +1,5 @@
 //! Vector SVG PDF export with transparent groups and embedded image masks.
-use crate::{png::validate, raster::Image, zlib};
+use crate::{blend::Blend, png::validate, raster::Image, zlib};
 pub fn encode(
     image: &Image,
     width_points: f64,
@@ -75,7 +75,7 @@ pub(crate) struct Document {
     used: usize,
     content: Vec<String>,
     forms: Vec<(String, bool)>,
-    states: Vec<(f64, Option<usize>)>,
+    states: Vec<(f64, Option<usize>, Blend)>,
     shadings: Vec<String>,
     images: Vec<(usize, usize, Vec<u8>, Vec<u8>)>,
 }
@@ -128,20 +128,20 @@ impl Document {
     pub(crate) fn begin_group(&mut self) {
         self.content.push(String::new());
     }
-    pub(crate) fn end_group(&mut self, opacity: f64) -> Result<(), &'static str> {
+    pub(crate) fn end_group(&mut self, opacity: f64, blend: Blend) -> Result<(), &'static str> {
         let content = self.content.pop().unwrap();
         let index = self.forms.len();
         self.forms.push((content, false));
-        let state = self.state(opacity, None);
+        let state = self.state(opacity, None, blend);
         self.push(&format!("q /A{state} gs /F{index} Do Q\n"))
     }
-    fn state(&mut self, alpha: f64, mask: Option<usize>) -> usize {
+    fn state(&mut self, alpha: f64, mask: Option<usize>, blend: Blend) -> usize {
         self.states
             .iter()
-            .position(|state| *state == (alpha, mask))
+            .position(|state| *state == (alpha, mask, blend))
             .unwrap_or_else(|| {
                 let i = self.states.len();
-                self.states.push((alpha, mask));
+                self.states.push((alpha, mask, blend));
                 i
             })
     }
@@ -185,11 +185,11 @@ impl Document {
             } else {
                 None
             };
-            let state = self.state(paint.opacity * paint.fill_opacity, alpha);
+            let state = self.state(paint.opacity * paint.fill_opacity, alpha, paint.blend);
             self.push(&format!("/A{state} gs\n{matrix}/G{color} sh\n"))?;
         } else if let Some(color) = paint.fill {
             let alpha = paint.opacity * paint.fill_opacity * f64::from(color[3]) / 255.;
-            let state = self.state(alpha, None);
+            let state = self.state(alpha, None, paint.blend);
             self.push(&format!(
                 "/A{state} gs {} {} {} rg\n{}\n",
                 number(f64::from(color[0]) / 255.),
@@ -205,6 +205,7 @@ impl Document {
         image: &image_codecs_rust::image::DecodedImage,
         matrix: crate::raster::Matrix,
         opacity: f64,
+        blend: Blend,
         clips: &[Vec<Edge>],
     ) -> Result<(), &'static str> {
         let mut rgb = Vec::with_capacity(image.pixels.len() * 3);
@@ -229,7 +230,7 @@ impl Document {
             self.push(&path(clip))?;
             self.push("W n\n")?;
         }
-        let state = self.state(opacity, None);
+        let state = self.state(opacity, None, blend);
         let w = image.width as f64;
         let h = image.height as f64;
         self.push(&format!(
@@ -248,15 +249,16 @@ impl Document {
         let shading_start = state_start + self.states.len();
         let form_start = shading_start + self.shadings.len();
         let image_start = form_start + self.forms.len();
-        for (alpha, mask) in &self.states {
+        for (alpha, mask, blend) in &self.states {
             let mask = mask.map_or("/SMask /None".into(), |i| {
                 format!("/SMask << /S /Luminosity /G {} 0 R >>", form_start + i)
             });
             objects.push(
                 format!(
-                    "<< /Type /ExtGState /ca {} /CA {} {mask} >>",
+                    "<< /Type /ExtGState /ca {} /CA {} /BM /{} {mask} >>",
                     number(*alpha),
-                    number(*alpha)
+                    number(*alpha),
+                    blend.pdf_name()
                 )
                 .into_bytes(),
             );

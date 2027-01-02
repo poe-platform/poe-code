@@ -1,5 +1,6 @@
 //! Independent antialiased SVG/TrueType rasterization for terminal captures.
 use crate::{
+    blend::Blend,
     font::{Font, Outline, Point},
     xml::{self, Element, Node},
 };
@@ -195,6 +196,7 @@ pub(crate) struct Paint {
     anchor: String,
     baseline: String,
     pub(crate) opacity: f64,
+    pub(crate) blend: Blend,
     pub(crate) fill_opacity: f64,
     font_size: f64,
     font_family: String,
@@ -232,6 +234,7 @@ impl Default for Paint {
             anchor: "start".into(),
             baseline: "alphabetic".into(),
             opacity: 1.0,
+            blend: Blend::Normal,
             fill_opacity: 1.0,
             font_size: 16.0,
             font_family: String::new(),
@@ -475,6 +478,7 @@ impl Paint {
     fn apply(&self, e: &Element) -> Result<Self, &'static str> {
         let mut out = self.clone();
         out.opacity = 1.0;
+        out.blend = Blend::Normal;
         out.displayed = true;
         out.clip = None;
         out.non_scaling_stroke = false;
@@ -492,6 +496,7 @@ impl Paint {
         }
         for (key, value) in attrs {
             match key {
+                "mix-blend-mode" => out.blend = Blend::parse(value)?,
                 "color" => {
                     out.color = if value.trim().eq_ignore_ascii_case("currentColor") {
                         self.color
@@ -670,9 +675,10 @@ impl Canvas<'_> {
     fn layer(
         &mut self,
         opacity: f64,
+        blend: Blend,
         draw: impl FnOnce(&mut Self) -> Result<(), &'static str>,
     ) -> Result<(), &'static str> {
-        if opacity == 1.0 {
+        if opacity == 1.0 && blend == Blend::Normal {
             return draw(self);
         }
         if let Some(pdf) = &mut self.pdf {
@@ -680,7 +686,7 @@ impl Canvas<'_> {
         }
         if self.pdf.is_some() {
             draw(self)?;
-            return self.pdf.as_mut().unwrap().end_group(opacity);
+            return self.pdf.as_mut().unwrap().end_group(opacity, blend);
         }
         // Cumulative pixels bound both live layer memory and compositing work,
         // including sequential siblings as well as nested groups.
@@ -696,12 +702,20 @@ impl Canvas<'_> {
         result?;
         let width = self.image.width as usize;
         for (i, color) in foreground.as_chunks::<4>().0.iter().enumerate() {
-            self.blend(i % width, i / width, *color, 1.0, opacity);
+            self.blend(i % width, i / width, *color, 1.0, opacity, blend);
         }
         Ok(())
     }
 
-    fn blend(&mut self, x: usize, y: usize, color: [u8; 4], coverage: f64, opacity: f64) {
+    fn blend(
+        &mut self,
+        x: usize,
+        y: usize,
+        color: [u8; 4],
+        coverage: f64,
+        opacity: f64,
+        blend: Blend,
+    ) {
         for clip in &self.clips {
             let (px, py) = (x as f64 + 0.5, y as f64 + 0.5);
             let mut winding = 0;
@@ -723,15 +737,22 @@ impl Canvas<'_> {
         }
         let at = (y * self.image.width as usize + x) * 4;
         let target = &mut self.image.rgba[at..at + 4];
-        if alpha >= 1.0 {
+        if alpha >= 1.0 && blend == Blend::Normal {
             target.copy_from_slice(&color);
             return;
         }
         let dest = f64::from(target[3]) / 255.0;
         let combined = alpha + dest * (1.0 - alpha);
+        let source: [f64; 3] = if blend == Blend::Normal {
+            std::array::from_fn(|i| f64::from(color[i]))
+        } else {
+            let source = std::array::from_fn(|i| f64::from(color[i]) / 255.);
+            let back = std::array::from_fn(|i| f64::from(target[i]) / 255.);
+            let mixed = blend.color(back, source);
+            std::array::from_fn(|i| 255. * ((1. - dest) * source[i] + dest * mixed[i]))
+        };
         for i in 0..3 {
-            target[i] = ((f64::from(color[i]) * alpha
-                + f64::from(target[i]) * dest * (1.0 - alpha))
+            target[i] = ((source[i] * alpha + f64::from(target[i]) * dest * (1.0 - alpha))
                 / combined)
                 .round()
                 .clamp(0.0, 255.0) as u8;
@@ -920,6 +941,7 @@ impl Canvas<'_> {
                             }),
                         cov.min(1.0),
                         paint.opacity * paint.fill_opacity,
+                        paint.blend,
                     );
                 }
             }
@@ -1000,7 +1022,9 @@ impl Canvas<'_> {
             stroke_paint.opacity = paint.opacity;
             return self.fill(&stroke, &stroke_paint);
         }
-        self.layer(paint.opacity, |canvas| {
+        fill_paint.blend = Blend::Normal;
+        stroke_paint.blend = Blend::Normal;
+        self.layer(paint.opacity, paint.blend, |canvas| {
             canvas.fill(&fill, &fill_paint)?;
             canvas.fill(&stroke, &stroke_paint)
         })
@@ -1055,7 +1079,11 @@ impl Canvas<'_> {
         }
         let opacity = paint.opacity;
         paint.opacity = 1.0;
-        self.layer(opacity, |canvas| canvas.text_content(e, &paint, cursor))
+        let blend = paint.blend;
+        paint.blend = Blend::Normal;
+        self.layer(opacity, blend, |canvas| {
+            canvas.text_content(e, &paint, cursor)
+        })
     }
     fn text_content(
         &mut self,
@@ -1297,7 +1325,7 @@ impl Canvas<'_> {
             ..Matrix::identity()
         });
         if let Some(pdf) = &mut self.pdf {
-            return pdf.image(&image, matrix, paint.opacity, &clips);
+            return pdf.image(&image, matrix, paint.opacity, paint.blend, &clips);
         }
         let Ok(inverse) = matrix.inverse() else {
             return Ok(());
@@ -1374,7 +1402,7 @@ impl Canvas<'_> {
                     } else {
                         [0; 4]
                     };
-                    self.blend(x, y, rgba, 1., paint.opacity);
+                    self.blend(x, y, rgba, 1., paint.opacity, paint.blend);
                 }
             }
         }
@@ -1443,7 +1471,7 @@ impl Canvas<'_> {
             self.clips.push(edges);
         }
         let result = match name {
-            "svg" | "g" | "a" => self.layer(paint.opacity, |canvas| {
+            "svg" | "g" | "a" => self.layer(paint.opacity, paint.blend, |canvas| {
                 for node in &e.children {
                     if let Node::Element(child) = node {
                         canvas.element(child, &paint, false)?;
@@ -1939,11 +1967,16 @@ mod tests {
             image_limit: 128 * 1024 * 1024,
         };
         let error = "SVG opacity layers exceed pixel budget";
-        assert_eq!(canvas.layer(0.5, |c| c.layer(0.5, |_| Ok(()))), Err(error));
+        assert_eq!(
+            canvas.layer(0.5, Blend::Normal, |c| c
+                .layer(0.5, Blend::Normal, |_| Ok(()))),
+            Err(error)
+        );
         assert_eq!(canvas.image.rgba, vec![0; 4]);
         canvas.layer_pixels = 64 * 1024 * 1024 - 1;
-        assert!(canvas.layer(0.5, |_| Ok(())).is_ok());
-        assert_eq!(canvas.layer(0.5, |_| Ok(())), Err(error));
-        assert!(canvas.layer(1.0, |_| Ok(())).is_ok());
+        assert!(canvas.layer(0.5, Blend::Normal, |_| Ok(())).is_ok());
+        assert_eq!(canvas.layer(0.5, Blend::Normal, |_| Ok(())), Err(error));
+        assert!(canvas.layer(1.0, Blend::Normal, |_| Ok(())).is_ok());
+        assert_eq!(canvas.layer(1.0, Blend::Multiply, |_| Ok(())), Err(error));
     }
 }

@@ -12784,10 +12784,14 @@ export class Runtime {
       if (assignment) {
         if (compounds) {
           let associative: boolean | undefined;
+          let inheritLocal = !!state.localvar_inherit;
+          let global = false;
           for (let index = argumentOffset; index < fields.length; index++) {
             const option = shellValueText(fields[index]!);
             if ((!option.startsWith("-") && !option.startsWith("+")) || option === "--") break;
             if (option.startsWith("+")) continue;
+            if (option.includes("I")) inheritLocal = true;
+            if (option.includes("g")) global = true;
             if (option.includes("A")) associative = true;
             else if (option.includes("a") && associative === undefined) associative = false;
           }
@@ -12807,7 +12811,9 @@ export class Runtime {
             // Expand in operand order, before scalar declarations publish values.
             // Retain fields as literal words so publication cannot split or replay them.
             const operation = this.arrayExpansionOwner(state, io);
-            const pairs = (associative ?? current?.associative) && assignment.entries.length > 0 && !assignment.entries[0]!.index;
+            const locals = global ? undefined : state.locals.at(-1);
+            const newLocal = locals && !locals.has(name) && !inheritLocal;
+            const pairs = (associative ?? (!newLocal && current?.associative)) && assignment.entries.length > 0 && !assignment.entries[0]!.index;
             const expanded = await this.expandCompoundEntries(assignment, state, io, operation, !!pairs);
             const entries: import("./arrays/syntax.js").ArrayEntry[] = [];
             for (const { entry, fields } of expanded) {

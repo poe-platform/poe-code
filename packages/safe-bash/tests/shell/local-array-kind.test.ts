@@ -16,6 +16,10 @@ for (const [name, source, stdout] of [
   ["localvar_inherit preserves associative kind", 'shopt -s localvar_inherit; declare -A x=([key]=old); f(){ local x=(key new other tail); echo "$? ${#x[@]} ${x[key]} ${x[other]}"; }; f; echo "${x[key]}"', "0 2 new tail\nold\n"],
   ["nested locals restore each kind", 'x=(old keep); g(){ local -a x=(nested tail); echo "${x[0]} ${x[1]}"; }; f(){ local -A x=([key]=new); g; echo "${x[key]}"; }; f; echo "${x[0]} ${x[1]}"', "nested tail\nnew\nold keep\n"],
   ["declare alias", 'declare -A x=([key]=old); f(){ declare x=(new tail); echo "${x[0]} ${x[1]}"; }; f; echo "${x[key]}"', "new tail\nold\n"],
+  ["inferred typeset alias", 'declare -A x=([key]=old); f(){ typeset x=(new tail); echo "${x[0]} ${x[1]}"; }; f; echo "${x[key]}"', "new tail\nold\n"],
+  ["global associative declaration", 'declare -A x=([key]=old); f(){ declare -gA x=(key new other tail); }; f; echo "${x[key]} ${x[other]}"', "new tail\n"],
+  ["function prefix preserves local kind selection", 'declare -A x=([key]=old); f(){ local x=(new tail); echo "${x[0]} ${x[1]}"; }; x=prefix f; echo "${x[key]}"', "new tail\nold\n"],
+  ["existing associative local retains pair interpretation", 'f(){ local -A x=([key]=old); local x=(key new other tail); echo "${x[key]} ${x[other]}"; }; f', "new tail\n"],
   ["typeset alias", 'x=(old keep); f(){ typeset -A x=([key]=new); echo "${x[key]}"; }; f; echo "${x[0]} ${x[1]}"', "new\nold keep\n"],
 ] as const) {
   test(`local array kind: ${name}`, async t => {

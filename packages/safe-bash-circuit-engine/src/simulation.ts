@@ -1611,13 +1611,15 @@ export class CircuitSimulation {
         }
         // Approach source/drain bias gradually while the gate follows its
         // driving signal. This avoids jumping onto an unstable latch solution.
-        if (e.kind === "mosfet") channelVoltages[i]![0] = voltages[0]!;
-        if (e.kind === "mosfet" || e.kind === "jfet") for (let pin = 1; pin < 3; pin++) {
-          const previous = channelVoltages[i]![pin]!;
-          const bound = .5;
-          channelLimited ||= Math.abs(voltages[pin]! - previous) > bound;
-          voltages[pin] = previous + Math.max(-bound, Math.min(bound, voltages[pin]! - previous));
-          channelVoltages[i]![pin] = voltages[pin]!;
+        if (e.kind === "mosfet" || e.kind === "jfet") {
+          channelVoltages[i]![0] = voltages[0]!;
+          for (let pin = 1; pin < 3; pin++) {
+            const previous = channelVoltages[i]![pin]!;
+            const bound = .5;
+            channelLimited ||= Math.abs(voltages[pin]! - previous) > bound;
+            voltages[pin] = previous + Math.max(-bound, Math.min(bound, voltages[pin]! - previous));
+            channelVoltages[i]![pin] = voltages[pin]!;
+          }
         }
         // The measured off-grid shunt affects loaded voltage, but is not part
         // of the triode's reported grid current.
@@ -2184,28 +2186,18 @@ export class CircuitSimulation {
           && (!opampLinear[i] || (after >= e.params[1]! - railTolerance && after <= e.params[0]! + railTolerance));
       }
       if (e.kind === "transistor" || e.kind === "mosfet" || e.kind === "jfet") {
-        const pins = this.nodes[i]!, before = pins.map(at), after = pins.map(node => node < 0 ? 0 : next[node]!);
+        const pins = this.nodes[i]!, after = pins.map(node => node < 0 ? 0 : next[node]!);
         if (e.kind === "transistor") {
           // Live startup probes settle when both limited junction corrections
           // are below 10 mV.
           return [1, 2].every(pin => Math.abs(e.params[0]! * (after[0]! - after[pin]!) - bipolarVoltages[i]![pin - 1]!) < (e.type === "IGBT" && e.params[10] ? .001 : .01));
         }
-        // An off channel can have zero current residual while its terminals
-        // still move. Live boundary probes require corrections below 10 mV.
-        if (e.kind === "mosfet") {
-          // Public boundary controls tighten high-beta channels at beta > 1.
-          const tolerance = e.params[1]! > 1 ? .0001 : .01;
-          const body = pins.length === 4 ? 3 : e.flags & 1 ? 2 : 1, polarity = e.flags & 1 ? -1 : 1;
-          return after.slice(0, 3).every((value, pin) => Math.abs(value - channelVoltages[i]![pin]!) < tolerance)
-            && (!(e.flags & 32) || [1, 2].every(pin => pin === body || Math.abs(polarity * (after[body]! - after[pin]!) - bodyVoltages[i]![pin - 1]!) < .01));
-        }
-        for (let pin = 1; pin < 3; pin++) before[pin] = channelVoltages[i]![pin]!;
-        const model = fieldEffect(before, e);
-        const actual = fieldEffect(after, e);
-        return actual.currents.every((value, row) => {
-          const linear = model.currents[row]! + model.conductances[row]!.reduce((sum, g, col) => sum + g * (after[col]! - before[col]!), 0);
-          return Math.abs(value - linear) <= 1e-12 + 1e-8 * Math.abs(value);
-        });
+        // Live controls require all FET terminal corrections below 10 mV,
+        // tightening to 100 microvolts for channels with beta greater than 1.
+        const tolerance = e.params[1]! > 1 ? .0001 : .01;
+        const body = pins.length === 4 ? 3 : e.flags & 1 ? 2 : 1, polarity = e.flags & 1 ? -1 : 1;
+        return after.slice(0, 3).every((value, pin) => Math.abs(value - channelVoltages[i]![pin]!) < tolerance)
+          && (e.kind === "jfet" || !(e.flags & 32) || [1, 2].every(pin => pin === body || Math.abs(polarity * (after[body]! - after[pin]!) - bodyVoltages[i]![pin - 1]!) < .01));
       }
       if (e.kind === "diac") return this.diacNodes[i]!.every((node, branch) => {
         const pin = this.nodes[i]![branch]!;

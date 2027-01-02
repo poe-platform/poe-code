@@ -1,0 +1,3474 @@
+{
+  "reference": "Vega 6.5.0 / d3-scale 4.0.3; recorded from exact interpolator getters independently of domain mapping",
+  "inputs": [
+    2,
+    4,
+    5,
+    8
+  ],
+  "cases": [
+    {
+      "id": "linear/ascending/named",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          2,
+          8
+        ],
+        "range": {
+          "scheme": "blues"
+        }
+      },
+      "range": [
+        "rgb(207, 225, 242)",
+        "rgb(10, 74, 144)"
+      ],
+      "mapped": [
+        "rgb(207, 225, 242)",
+        "rgb(134, 188, 220)",
+        "rgb(91, 163, 207)",
+        "rgb(10, 74, 144)"
+      ]
+    },
+    {
+      "id": "linear/ascending/extentReverse",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          2,
+          8
+        ],
+        "range": {
+          "scheme": "blues",
+          "extent": [
+            0.2,
+            0.8
+          ]
+        },
+        "reverse": true
+      },
+      "range": [
+        "rgb(32, 111, 178)",
+        "rgb(168, 206, 229)"
+      ],
+      "mapped": [
+        "rgb(32, 111, 178)",
+        "rgb(69, 146, 198)",
+        "rgb(91, 163, 207)",
+        "rgb(168, 206, 229)"
+      ]
+    },
+    {
+      "id": "linear/ascending/arrayScheme",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          2,
+          8
+        ],
+        "range": {
+          "scheme": [
+            "red",
+            "yellow",
+            "green",
+            "blue"
+          ]
+        }
+      },
+      "range": [
+        "rgb(255, 0, 0)",
+        "rgb(0, 0, 255)"
+      ],
+      "mapped": [
+        "rgb(255, 0, 0)",
+        "rgb(255, 255, 0)",
+        "rgb(128, 192, 0)",
+        "rgb(0, 0, 255)"
+      ]
+    },
+    {
+      "id": "linear/ascending/explicit",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          2,
+          8
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ]
+      },
+      "range": [
+        "rgb(255, 0, 0)",
+        "rgb(0, 0, 255)"
+      ],
+      "mapped": [
+        "rgb(255, 0, 0)",
+        "rgb(255, 170, 0)",
+        "rgb(255, 255, 0)",
+        "rgb(0, 0, 255)"
+      ]
+    },
+    {
+      "id": "linear/ascending/discrete",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          2,
+          8
+        ],
+        "range": {
+          "scheme": "category10"
+        }
+      },
+      "range": [
+        "rgb(31, 119, 180)",
+        "rgb(23, 190, 207)"
+      ],
+      "mapped": [
+        "rgb(31, 119, 180)",
+        "rgb(214, 39, 40)",
+        "rgb(144, 95, 132)",
+        "rgb(23, 190, 207)"
+      ]
+    },
+    {
+      "id": "linear/ascending/hsl",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          2,
+          8
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "interpolate": "hsl"
+      },
+      "range": [
+        "rgb(255, 0, 0)",
+        "rgb(0, 0, 255)"
+      ],
+      "mapped": [
+        "rgb(255, 0, 0)",
+        "rgb(255, 170, 0)",
+        "rgb(255, 255, 0)",
+        "rgb(0, 0, 255)"
+      ]
+    },
+    {
+      "id": "linear/descending/named",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          8,
+          2
+        ],
+        "range": {
+          "scheme": "blues"
+        }
+      },
+      "range": [
+        "rgb(207, 225, 242)",
+        "rgb(10, 74, 144)"
+      ],
+      "mapped": [
+        "rgb(10, 74, 144)",
+        "rgb(56, 135, 192)",
+        "rgb(91, 163, 207)",
+        "rgb(207, 225, 242)"
+      ]
+    },
+    {
+      "id": "linear/descending/extentReverse",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          8,
+          2
+        ],
+        "range": {
+          "scheme": "blues",
+          "extent": [
+            0.2,
+            0.8
+          ]
+        },
+        "reverse": true
+      },
+      "range": [
+        "rgb(32, 111, 178)",
+        "rgb(168, 206, 229)"
+      ],
+      "mapped": [
+        "rgb(168, 206, 229)",
+        "rgb(116, 178, 215)",
+        "rgb(91, 163, 207)",
+        "rgb(32, 111, 178)"
+      ]
+    },
+    {
+      "id": "linear/descending/arrayScheme",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          8,
+          2
+        ],
+        "range": {
+          "scheme": [
+            "red",
+            "yellow",
+            "green",
+            "blue"
+          ]
+        }
+      },
+      "range": [
+        "rgb(255, 0, 0)",
+        "rgb(0, 0, 255)"
+      ],
+      "mapped": [
+        "rgb(0, 0, 255)",
+        "rgb(0, 128, 0)",
+        "rgb(128, 192, 0)",
+        "rgb(255, 0, 0)"
+      ]
+    },
+    {
+      "id": "linear/descending/explicit",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          8,
+          2
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ]
+      },
+      "range": [
+        "rgb(255, 0, 0)",
+        "rgb(0, 0, 255)"
+      ],
+      "mapped": [
+        "rgb(0, 0, 255)",
+        "rgb(170, 170, 85)",
+        "rgb(255, 255, 0)",
+        "rgb(255, 0, 0)"
+      ]
+    },
+    {
+      "id": "linear/descending/discrete",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          8,
+          2
+        ],
+        "range": {
+          "scheme": "category10"
+        }
+      },
+      "range": [
+        "rgb(31, 119, 180)",
+        "rgb(23, 190, 207)"
+      ],
+      "mapped": [
+        "rgb(23, 190, 207)",
+        "rgb(227, 119, 194)",
+        "rgb(144, 95, 132)",
+        "rgb(31, 119, 180)"
+      ]
+    },
+    {
+      "id": "linear/descending/hsl",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          8,
+          2
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "interpolate": "hsl"
+      },
+      "range": [
+        "rgb(255, 0, 0)",
+        "rgb(0, 0, 255)"
+      ],
+      "mapped": [
+        "rgb(0, 0, 255)",
+        "rgb(0, 255, 0)",
+        "rgb(255, 255, 0)",
+        "rgb(255, 0, 0)"
+      ]
+    },
+    {
+      "id": "linear/collapsed/named",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          4,
+          4
+        ],
+        "range": {
+          "scheme": "blues"
+        }
+      },
+      "range": [
+        "rgb(207, 225, 242)",
+        "rgb(10, 74, 144)"
+      ],
+      "mapped": [
+        "rgb(91, 163, 207)",
+        "rgb(91, 163, 207)",
+        "rgb(91, 163, 207)",
+        "rgb(91, 163, 207)"
+      ]
+    },
+    {
+      "id": "linear/collapsed/extentReverse",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          4,
+          4
+        ],
+        "range": {
+          "scheme": "blues",
+          "extent": [
+            0.2,
+            0.8
+          ]
+        },
+        "reverse": true
+      },
+      "range": [
+        "rgb(32, 111, 178)",
+        "rgb(168, 206, 229)"
+      ],
+      "mapped": [
+        "rgb(91, 163, 207)",
+        "rgb(91, 163, 207)",
+        "rgb(91, 163, 207)",
+        "rgb(91, 163, 207)"
+      ]
+    },
+    {
+      "id": "linear/collapsed/arrayScheme",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          4,
+          4
+        ],
+        "range": {
+          "scheme": [
+            "red",
+            "yellow",
+            "green",
+            "blue"
+          ]
+        }
+      },
+      "range": [
+        "rgb(255, 0, 0)",
+        "rgb(0, 0, 255)"
+      ],
+      "mapped": [
+        "rgb(128, 192, 0)",
+        "rgb(128, 192, 0)",
+        "rgb(128, 192, 0)",
+        "rgb(128, 192, 0)"
+      ]
+    },
+    {
+      "id": "linear/collapsed/explicit",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          4,
+          4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ]
+      },
+      "range": [
+        "rgb(255, 0, 0)",
+        "rgb(0, 0, 255)"
+      ],
+      "mapped": [
+        "rgb(255, 255, 0)",
+        "rgb(255, 255, 0)",
+        "rgb(255, 255, 0)",
+        "rgb(255, 255, 0)"
+      ]
+    },
+    {
+      "id": "linear/collapsed/discrete",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          4,
+          4
+        ],
+        "range": {
+          "scheme": "category10"
+        }
+      },
+      "range": [
+        "rgb(31, 119, 180)",
+        "rgb(23, 190, 207)"
+      ],
+      "mapped": [
+        "rgb(144, 95, 132)",
+        "rgb(144, 95, 132)",
+        "rgb(144, 95, 132)",
+        "rgb(144, 95, 132)"
+      ]
+    },
+    {
+      "id": "linear/collapsed/hsl",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          4,
+          4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "interpolate": "hsl"
+      },
+      "range": [
+        "rgb(255, 0, 0)",
+        "rgb(0, 0, 255)"
+      ],
+      "mapped": [
+        "rgb(255, 255, 0)",
+        "rgb(255, 255, 0)",
+        "rgb(255, 255, 0)",
+        "rgb(255, 255, 0)"
+      ]
+    },
+    {
+      "id": "linear/three/named",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          2,
+          5,
+          8
+        ],
+        "range": {
+          "scheme": "blues"
+        }
+      },
+      "range": [
+        "rgb(207, 225, 242)",
+        "rgb(91, 163, 207)",
+        "rgb(10, 74, 144)"
+      ],
+      "mapped": [
+        "rgb(207, 225, 242)",
+        "rgb(134, 188, 220)",
+        "rgb(91, 163, 207)",
+        "rgb(10, 74, 144)"
+      ]
+    },
+    {
+      "id": "linear/three/extentReverse",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          2,
+          5,
+          8
+        ],
+        "range": {
+          "scheme": "blues",
+          "extent": [
+            0.2,
+            0.8
+          ]
+        },
+        "reverse": true
+      },
+      "range": [
+        "rgb(32, 111, 178)",
+        "rgb(91, 163, 207)",
+        "rgb(168, 206, 229)"
+      ],
+      "mapped": [
+        "rgb(32, 111, 178)",
+        "rgb(69, 146, 198)",
+        "rgb(91, 163, 207)",
+        "rgb(168, 206, 229)"
+      ]
+    },
+    {
+      "id": "linear/three/arrayScheme",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          2,
+          5,
+          8
+        ],
+        "range": {
+          "scheme": [
+            "red",
+            "yellow",
+            "green",
+            "blue"
+          ]
+        }
+      },
+      "range": [
+        "rgb(255, 0, 0)",
+        "rgb(128, 192, 0)",
+        "rgb(0, 0, 255)"
+      ],
+      "mapped": [
+        "rgb(255, 0, 0)",
+        "rgb(255, 255, 0)",
+        "rgb(128, 192, 0)",
+        "rgb(0, 0, 255)"
+      ]
+    },
+    {
+      "id": "linear/three/explicit",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          2,
+          5,
+          8
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ]
+      },
+      "range": [
+        "rgb(255, 0, 0)",
+        "rgb(255, 255, 0)",
+        "rgb(0, 0, 255)"
+      ],
+      "mapped": [
+        "rgb(255, 0, 0)",
+        "rgb(255, 170, 0)",
+        "rgb(255, 255, 0)",
+        "rgb(0, 0, 255)"
+      ]
+    },
+    {
+      "id": "linear/three/discrete",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          2,
+          5,
+          8
+        ],
+        "range": {
+          "scheme": "category10"
+        }
+      },
+      "range": [
+        "rgb(31, 119, 180)",
+        "rgb(144, 95, 132)",
+        "rgb(23, 190, 207)"
+      ],
+      "mapped": [
+        "rgb(31, 119, 180)",
+        "rgb(214, 39, 40)",
+        "rgb(144, 95, 132)",
+        "rgb(23, 190, 207)"
+      ]
+    },
+    {
+      "id": "linear/three/hsl",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          2,
+          5,
+          8
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "interpolate": "hsl"
+      },
+      "range": [
+        "rgb(255, 0, 0)",
+        "rgb(255, 255, 0)",
+        "rgb(0, 0, 255)"
+      ],
+      "mapped": [
+        "rgb(255, 0, 0)",
+        "rgb(255, 170, 0)",
+        "rgb(255, 255, 0)",
+        "rgb(0, 0, 255)"
+      ]
+    },
+    {
+      "id": "linear/threeDescending/named",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          8,
+          5,
+          2
+        ],
+        "range": {
+          "scheme": "blues"
+        }
+      },
+      "range": [
+        "rgb(207, 225, 242)",
+        "rgb(91, 163, 207)",
+        "rgb(10, 74, 144)"
+      ],
+      "mapped": [
+        "rgb(10, 74, 144)",
+        "rgb(56, 135, 192)",
+        "rgb(91, 163, 207)",
+        "rgb(207, 225, 242)"
+      ]
+    },
+    {
+      "id": "linear/threeDescending/extentReverse",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          8,
+          5,
+          2
+        ],
+        "range": {
+          "scheme": "blues",
+          "extent": [
+            0.2,
+            0.8
+          ]
+        },
+        "reverse": true
+      },
+      "range": [
+        "rgb(32, 111, 178)",
+        "rgb(91, 163, 207)",
+        "rgb(168, 206, 229)"
+      ],
+      "mapped": [
+        "rgb(168, 206, 229)",
+        "rgb(116, 178, 215)",
+        "rgb(91, 163, 207)",
+        "rgb(32, 111, 178)"
+      ]
+    },
+    {
+      "id": "linear/threeDescending/arrayScheme",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          8,
+          5,
+          2
+        ],
+        "range": {
+          "scheme": [
+            "red",
+            "yellow",
+            "green",
+            "blue"
+          ]
+        }
+      },
+      "range": [
+        "rgb(255, 0, 0)",
+        "rgb(128, 192, 0)",
+        "rgb(0, 0, 255)"
+      ],
+      "mapped": [
+        "rgb(0, 0, 255)",
+        "rgb(0, 128, 0)",
+        "rgb(128, 192, 0)",
+        "rgb(255, 0, 0)"
+      ]
+    },
+    {
+      "id": "linear/threeDescending/explicit",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          8,
+          5,
+          2
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ]
+      },
+      "range": [
+        "rgb(255, 0, 0)",
+        "rgb(255, 255, 0)",
+        "rgb(0, 0, 255)"
+      ],
+      "mapped": [
+        "rgb(0, 0, 255)",
+        "rgb(170, 170, 85)",
+        "rgb(255, 255, 0)",
+        "rgb(255, 0, 0)"
+      ]
+    },
+    {
+      "id": "linear/threeDescending/discrete",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          8,
+          5,
+          2
+        ],
+        "range": {
+          "scheme": "category10"
+        }
+      },
+      "range": [
+        "rgb(31, 119, 180)",
+        "rgb(144, 95, 132)",
+        "rgb(23, 190, 207)"
+      ],
+      "mapped": [
+        "rgb(23, 190, 207)",
+        "rgb(227, 119, 194)",
+        "rgb(144, 95, 132)",
+        "rgb(31, 119, 180)"
+      ]
+    },
+    {
+      "id": "linear/threeDescending/hsl",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          8,
+          5,
+          2
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "interpolate": "hsl"
+      },
+      "range": [
+        "rgb(255, 0, 0)",
+        "rgb(255, 255, 0)",
+        "rgb(0, 0, 255)"
+      ],
+      "mapped": [
+        "rgb(0, 0, 255)",
+        "rgb(0, 255, 0)",
+        "rgb(255, 255, 0)",
+        "rgb(255, 0, 0)"
+      ]
+    },
+    {
+      "id": "linear/threeCollapsed/named",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          4,
+          4,
+          4
+        ],
+        "range": {
+          "scheme": "blues"
+        }
+      },
+      "range": [
+        "rgb(207, 225, 242)",
+        "rgb(91, 163, 207)",
+        "rgb(10, 74, 144)"
+      ],
+      "mapped": [
+        "rgb(91, 163, 207)",
+        "rgb(91, 163, 207)",
+        "rgb(91, 163, 207)",
+        "rgb(91, 163, 207)"
+      ]
+    },
+    {
+      "id": "linear/threeCollapsed/extentReverse",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          4,
+          4,
+          4
+        ],
+        "range": {
+          "scheme": "blues",
+          "extent": [
+            0.2,
+            0.8
+          ]
+        },
+        "reverse": true
+      },
+      "range": [
+        "rgb(32, 111, 178)",
+        "rgb(91, 163, 207)",
+        "rgb(168, 206, 229)"
+      ],
+      "mapped": [
+        "rgb(91, 163, 207)",
+        "rgb(91, 163, 207)",
+        "rgb(91, 163, 207)",
+        "rgb(91, 163, 207)"
+      ]
+    },
+    {
+      "id": "linear/threeCollapsed/arrayScheme",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          4,
+          4,
+          4
+        ],
+        "range": {
+          "scheme": [
+            "red",
+            "yellow",
+            "green",
+            "blue"
+          ]
+        }
+      },
+      "range": [
+        "rgb(255, 0, 0)",
+        "rgb(128, 192, 0)",
+        "rgb(0, 0, 255)"
+      ],
+      "mapped": [
+        "rgb(128, 192, 0)",
+        "rgb(128, 192, 0)",
+        "rgb(128, 192, 0)",
+        "rgb(128, 192, 0)"
+      ]
+    },
+    {
+      "id": "linear/threeCollapsed/explicit",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          4,
+          4,
+          4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ]
+      },
+      "range": [
+        "rgb(255, 0, 0)",
+        "rgb(255, 255, 0)",
+        "rgb(0, 0, 255)"
+      ],
+      "mapped": [
+        "rgb(255, 255, 0)",
+        "rgb(255, 255, 0)",
+        "rgb(255, 255, 0)",
+        "rgb(255, 255, 0)"
+      ]
+    },
+    {
+      "id": "linear/threeCollapsed/discrete",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          4,
+          4,
+          4
+        ],
+        "range": {
+          "scheme": "category10"
+        }
+      },
+      "range": [
+        "rgb(31, 119, 180)",
+        "rgb(144, 95, 132)",
+        "rgb(23, 190, 207)"
+      ],
+      "mapped": [
+        "rgb(144, 95, 132)",
+        "rgb(144, 95, 132)",
+        "rgb(144, 95, 132)",
+        "rgb(144, 95, 132)"
+      ]
+    },
+    {
+      "id": "linear/threeCollapsed/hsl",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          4,
+          4,
+          4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "interpolate": "hsl"
+      },
+      "range": [
+        "rgb(255, 0, 0)",
+        "rgb(255, 255, 0)",
+        "rgb(0, 0, 255)"
+      ],
+      "mapped": [
+        "rgb(255, 255, 0)",
+        "rgb(255, 255, 0)",
+        "rgb(255, 255, 0)",
+        "rgb(255, 255, 0)"
+      ]
+    },
+    {
+      "id": "linear/duplicate/named",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          2,
+          2,
+          8
+        ],
+        "range": {
+          "scheme": "blues"
+        }
+      },
+      "range": [
+        "rgb(207, 225, 242)",
+        "rgb(91, 163, 207)",
+        "rgb(10, 74, 144)"
+      ],
+      "mapped": [
+        "rgb(91, 163, 207)",
+        "rgb(56, 135, 192)",
+        "rgb(41, 120, 184)",
+        "rgb(10, 74, 144)"
+      ]
+    },
+    {
+      "id": "linear/duplicate/extentReverse",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          2,
+          2,
+          8
+        ],
+        "range": {
+          "scheme": "blues",
+          "extent": [
+            0.2,
+            0.8
+          ]
+        },
+        "reverse": true
+      },
+      "range": [
+        "rgb(32, 111, 178)",
+        "rgb(91, 163, 207)",
+        "rgb(168, 206, 229)"
+      ],
+      "mapped": [
+        "rgb(91, 163, 207)",
+        "rgb(116, 178, 215)",
+        "rgb(130, 186, 219)",
+        "rgb(168, 206, 229)"
+      ]
+    },
+    {
+      "id": "linear/duplicate/arrayScheme",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          2,
+          2,
+          8
+        ],
+        "range": {
+          "scheme": [
+            "red",
+            "yellow",
+            "green",
+            "blue"
+          ]
+        }
+      },
+      "range": [
+        "rgb(255, 0, 0)",
+        "rgb(128, 192, 0)",
+        "rgb(0, 0, 255)"
+      ],
+      "mapped": [
+        "rgb(128, 192, 0)",
+        "rgb(0, 128, 0)",
+        "rgb(0, 96, 64)",
+        "rgb(0, 0, 255)"
+      ]
+    },
+    {
+      "id": "linear/duplicate/explicit",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          2,
+          2,
+          8
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ]
+      },
+      "range": [
+        "rgb(255, 0, 0)",
+        "rgb(255, 255, 0)",
+        "rgb(0, 0, 255)"
+      ],
+      "mapped": [
+        "rgb(255, 255, 0)",
+        "rgb(170, 170, 85)",
+        "rgb(128, 128, 128)",
+        "rgb(0, 0, 255)"
+      ]
+    },
+    {
+      "id": "linear/duplicate/discrete",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          2,
+          2,
+          8
+        ],
+        "range": {
+          "scheme": "category10"
+        }
+      },
+      "range": [
+        "rgb(31, 119, 180)",
+        "rgb(144, 95, 132)",
+        "rgb(23, 190, 207)"
+      ],
+      "mapped": [
+        "rgb(144, 95, 132)",
+        "rgb(227, 119, 194)",
+        "rgb(152, 125, 144)",
+        "rgb(23, 190, 207)"
+      ]
+    },
+    {
+      "id": "linear/duplicate/hsl",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          2,
+          2,
+          8
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "interpolate": "hsl"
+      },
+      "range": [
+        "rgb(255, 0, 0)",
+        "rgb(255, 255, 0)",
+        "rgb(0, 0, 255)"
+      ],
+      "mapped": [
+        "rgb(255, 255, 0)",
+        "rgb(0, 255, 0)",
+        "rgb(0, 255, 128)",
+        "rgb(0, 0, 255)"
+      ]
+    },
+    {
+      "id": "linear/nonmonotonic/named",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          2,
+          8,
+          4
+        ],
+        "range": {
+          "scheme": "blues"
+        }
+      },
+      "range": [
+        "rgb(207, 225, 242)",
+        "rgb(91, 163, 207)",
+        "rgb(10, 74, 144)"
+      ],
+      "mapped": [
+        "rgb(207, 225, 242)",
+        "rgb(175, 209, 231)",
+        "rgb(156, 200, 226)",
+        "rgb(91, 163, 207)"
+      ]
+    },
+    {
+      "id": "linear/nonmonotonic/extentReverse",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          2,
+          8,
+          4
+        ],
+        "range": {
+          "scheme": "blues",
+          "extent": [
+            0.2,
+            0.8
+          ]
+        },
+        "reverse": true
+      },
+      "range": [
+        "rgb(32, 111, 178)",
+        "rgb(91, 163, 207)",
+        "rgb(168, 206, 229)"
+      ],
+      "mapped": [
+        "rgb(32, 111, 178)",
+        "rgb(49, 129, 189)",
+        "rgb(59, 138, 194)",
+        "rgb(91, 163, 207)"
+      ]
+    },
+    {
+      "id": "linear/nonmonotonic/arrayScheme",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          2,
+          8,
+          4
+        ],
+        "range": {
+          "scheme": [
+            "red",
+            "yellow",
+            "green",
+            "blue"
+          ]
+        }
+      },
+      "range": [
+        "rgb(255, 0, 0)",
+        "rgb(128, 192, 0)",
+        "rgb(0, 0, 255)"
+      ],
+      "mapped": [
+        "rgb(255, 0, 0)",
+        "rgb(255, 128, 0)",
+        "rgb(255, 191, 0)",
+        "rgb(128, 192, 0)"
+      ]
+    },
+    {
+      "id": "linear/nonmonotonic/explicit",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          2,
+          8,
+          4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ]
+      },
+      "range": [
+        "rgb(255, 0, 0)",
+        "rgb(255, 255, 0)",
+        "rgb(0, 0, 255)"
+      ],
+      "mapped": [
+        "rgb(255, 0, 0)",
+        "rgb(255, 85, 0)",
+        "rgb(255, 128, 0)",
+        "rgb(255, 255, 0)"
+      ]
+    },
+    {
+      "id": "linear/nonmonotonic/discrete",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          2,
+          8,
+          4
+        ],
+        "range": {
+          "scheme": "category10"
+        }
+      },
+      "range": [
+        "rgb(31, 119, 180)",
+        "rgb(144, 95, 132)",
+        "rgb(23, 190, 207)"
+      ],
+      "mapped": [
+        "rgb(31, 119, 180)",
+        "rgb(149, 144, 29)",
+        "rgb(87, 130, 43)",
+        "rgb(144, 95, 132)"
+      ],
+      "mapExclusion": {
+        "index": 1,
+        "reason": "Existing nonmonotonic category10 interpolation arithmetic discrepancy; not part of range getter correction.",
+        "current": "rgb(150, 144, 29)",
+        "reference": "rgb(149, 144, 29)"
+      }
+    },
+    {
+      "id": "linear/nonmonotonic/hsl",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          2,
+          8,
+          4
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "interpolate": "hsl"
+      },
+      "range": [
+        "rgb(255, 0, 0)",
+        "rgb(255, 255, 0)",
+        "rgb(0, 0, 255)"
+      ],
+      "mapped": [
+        "rgb(255, 0, 0)",
+        "rgb(255, 85, 0)",
+        "rgb(255, 128, 0)",
+        "rgb(255, 255, 0)"
+      ]
+    },
+    {
+      "id": "log/ascending/named",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "log",
+        "domain": [
+          2,
+          8
+        ],
+        "range": {
+          "scheme": "blues"
+        }
+      },
+      "range": [
+        "rgb(207, 225, 242)",
+        "rgb(10, 74, 144)"
+      ],
+      "mapped": [
+        "rgb(207, 225, 242)",
+        "rgb(91, 163, 207)",
+        "rgb(57, 136, 193)",
+        "rgb(10, 74, 144)"
+      ]
+    },
+    {
+      "id": "log/collapsed/named",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "log",
+        "domain": [
+          4,
+          4
+        ],
+        "range": {
+          "scheme": "blues"
+        }
+      },
+      "range": [
+        "rgb(207, 225, 242)",
+        "rgb(10, 74, 144)"
+      ],
+      "mapped": [
+        "rgb(91, 163, 207)",
+        "rgb(91, 163, 207)",
+        "rgb(91, 163, 207)",
+        "rgb(91, 163, 207)"
+      ]
+    },
+    {
+      "id": "log/nonmonotonic/named",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "log",
+        "domain": [
+          2,
+          8,
+          4
+        ],
+        "range": {
+          "scheme": "blues"
+        }
+      },
+      "range": [
+        "rgb(207, 225, 242)",
+        "rgb(91, 163, 207)",
+        "rgb(10, 74, 144)"
+      ],
+      "mapped": [
+        "rgb(207, 225, 242)",
+        "rgb(156, 200, 226)",
+        "rgb(135, 188, 220)",
+        "rgb(91, 163, 207)"
+      ]
+    },
+    {
+      "id": "pow/ascending/named",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "pow",
+        "domain": [
+          2,
+          8
+        ],
+        "range": {
+          "scheme": "blues"
+        },
+        "exponent": 2
+      },
+      "range": [
+        "rgb(207, 225, 242)",
+        "rgb(10, 74, 144)"
+      ],
+      "mapped": [
+        "rgb(207, 225, 242)",
+        "rgb(168, 206, 229)",
+        "rgb(130, 186, 219)",
+        "rgb(10, 74, 144)"
+      ]
+    },
+    {
+      "id": "pow/collapsed/named",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "pow",
+        "domain": [
+          4,
+          4
+        ],
+        "range": {
+          "scheme": "blues"
+        },
+        "exponent": 2
+      },
+      "range": [
+        "rgb(207, 225, 242)",
+        "rgb(10, 74, 144)"
+      ],
+      "mapped": [
+        "rgb(91, 163, 207)",
+        "rgb(91, 163, 207)",
+        "rgb(91, 163, 207)",
+        "rgb(91, 163, 207)"
+      ]
+    },
+    {
+      "id": "pow/nonmonotonic/named",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "pow",
+        "domain": [
+          2,
+          8,
+          4
+        ],
+        "range": {
+          "scheme": "blues"
+        },
+        "exponent": 2
+      },
+      "range": [
+        "rgb(207, 225, 242)",
+        "rgb(91, 163, 207)",
+        "rgb(10, 74, 144)"
+      ],
+      "mapped": [
+        "rgb(207, 225, 242)",
+        "rgb(190, 216, 236)",
+        "rgb(174, 209, 231)",
+        "rgb(91, 163, 207)"
+      ]
+    },
+    {
+      "id": "sqrt/ascending/named",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "sqrt",
+        "domain": [
+          2,
+          8
+        ],
+        "range": {
+          "scheme": "blues"
+        }
+      },
+      "range": [
+        "rgb(207, 225, 242)",
+        "rgb(10, 74, 144)"
+      ],
+      "mapped": [
+        "rgb(207, 225, 242)",
+        "rgb(112, 176, 214)",
+        "rgb(73, 149, 200)",
+        "rgb(10, 74, 144)"
+      ]
+    },
+    {
+      "id": "sqrt/collapsed/named",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "sqrt",
+        "domain": [
+          4,
+          4
+        ],
+        "range": {
+          "scheme": "blues"
+        }
+      },
+      "range": [
+        "rgb(207, 225, 242)",
+        "rgb(10, 74, 144)"
+      ],
+      "mapped": [
+        "rgb(91, 163, 207)",
+        "rgb(91, 163, 207)",
+        "rgb(91, 163, 207)",
+        "rgb(91, 163, 207)"
+      ]
+    },
+    {
+      "id": "sqrt/nonmonotonic/named",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "sqrt",
+        "domain": [
+          2,
+          8,
+          4
+        ],
+        "range": {
+          "scheme": "blues"
+        }
+      },
+      "range": [
+        "rgb(207, 225, 242)",
+        "rgb(91, 163, 207)",
+        "rgb(10, 74, 144)"
+      ],
+      "mapped": [
+        "rgb(207, 225, 242)",
+        "rgb(166, 205, 229)",
+        "rgb(145, 194, 223)",
+        "rgb(91, 163, 207)"
+      ]
+    },
+    {
+      "id": "symlog/ascending/named",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "symlog",
+        "domain": [
+          2,
+          8
+        ],
+        "range": {
+          "scheme": "blues"
+        }
+      },
+      "range": [
+        "rgb(207, 225, 242)",
+        "rgb(10, 74, 144)"
+      ],
+      "mapped": [
+        "rgb(207, 225, 242)",
+        "rgb(100, 168, 210)",
+        "rgb(63, 141, 195)",
+        "rgb(10, 74, 144)"
+      ]
+    },
+    {
+      "id": "symlog/collapsed/named",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "symlog",
+        "domain": [
+          4,
+          4
+        ],
+        "range": {
+          "scheme": "blues"
+        }
+      },
+      "range": [
+        "rgb(207, 225, 242)",
+        "rgb(10, 74, 144)"
+      ],
+      "mapped": [
+        "rgb(91, 163, 207)",
+        "rgb(91, 163, 207)",
+        "rgb(91, 163, 207)",
+        "rgb(91, 163, 207)"
+      ]
+    },
+    {
+      "id": "symlog/nonmonotonic/named",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "symlog",
+        "domain": [
+          2,
+          8,
+          4
+        ],
+        "range": {
+          "scheme": "blues"
+        }
+      },
+      "range": [
+        "rgb(207, 225, 242)",
+        "rgb(91, 163, 207)",
+        "rgb(10, 74, 144)"
+      ],
+      "mapped": [
+        "rgb(207, 225, 242)",
+        "rgb(160, 202, 227)",
+        "rgb(139, 191, 221)",
+        "rgb(91, 163, 207)"
+      ]
+    },
+    {
+      "id": "control/numeric",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          2,
+          8
+        ],
+        "range": [
+          0,
+          100
+        ]
+      },
+      "range": [
+        0,
+        100
+      ],
+      "mapped": [
+        0,
+        33.33333333333333,
+        50,
+        100
+      ]
+    },
+    {
+      "id": "control/four",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          2,
+          4,
+          6,
+          8
+        ],
+        "range": [
+          "red",
+          "yellow",
+          "green",
+          "blue"
+        ]
+      },
+      "range": [
+        "red",
+        "yellow",
+        "green",
+        "blue"
+      ],
+      "mapped": [
+        "rgb(255, 0, 0)",
+        "rgb(255, 255, 0)",
+        "rgb(128, 192, 0)",
+        "rgb(0, 0, 255)"
+      ]
+    },
+    {
+      "id": "control/time",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "time",
+        "domain": [
+          2,
+          8
+        ],
+        "range": [
+          "red",
+          "blue"
+        ]
+      },
+      "range": [
+        "red",
+        "blue"
+      ],
+      "mapped": [
+        "rgb(255, 0, 0)",
+        "rgb(170, 0, 85)",
+        "rgb(128, 0, 128)",
+        "rgb(0, 0, 255)"
+      ]
+    },
+    {
+      "id": "control/utc",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "utc",
+        "domain": [
+          2,
+          8
+        ],
+        "range": [
+          "red",
+          "blue"
+        ]
+      },
+      "range": [
+        "red",
+        "blue"
+      ],
+      "mapped": [
+        "rgb(255, 0, 0)",
+        "rgb(170, 0, 85)",
+        "rgb(128, 0, 128)",
+        "rgb(0, 0, 255)"
+      ]
+    },
+    {
+      "id": "control/ordinal",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "ordinal",
+        "domain": [
+          "a",
+          "b"
+        ],
+        "range": [
+          "red",
+          "blue"
+        ]
+      },
+      "range": [
+        "red",
+        "blue"
+      ],
+      "mapped": [
+        {
+          "$undefined": true
+        },
+        {
+          "$undefined": true
+        },
+        {
+          "$undefined": true
+        },
+        {
+          "$undefined": true
+        }
+      ]
+    },
+    {
+      "id": "control/mid",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          2,
+          8
+        ],
+        "domainMid": 5,
+        "range": {
+          "scheme": "blues"
+        }
+      },
+      "range": [
+        "rgb(207, 225, 242)",
+        "rgb(91, 163, 207)",
+        "rgb(10, 74, 144)"
+      ],
+      "mapped": [
+        "rgb(207, 225, 242)",
+        "rgb(134, 188, 220)",
+        "rgb(91, 163, 207)",
+        "rgb(10, 74, 144)"
+      ]
+    },
+    {
+      "id": "control/gamma",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          2,
+          8
+        ],
+        "range": [
+          "red",
+          "blue"
+        ],
+        "interpolate": {
+          "type": "rgb",
+          "gamma": 2
+        }
+      },
+      "range": [
+        "rgb(255, 0, 0)",
+        "rgb(0, 0, 255)"
+      ],
+      "mapped": [
+        "rgb(255, 0, 0)",
+        "rgb(208, 0, 147)",
+        "rgb(180, 0, 180)",
+        "rgb(0, 0, 255)"
+      ]
+    },
+    {
+      "id": "control/raw",
+      "scale": {
+        "name": "s",
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          2,
+          8
+        ],
+        "domainRaw": {
+          "signal": "[4,4]"
+        },
+        "range": {
+          "scheme": "blues"
+        }
+      },
+      "range": [
+        "rgb(207, 225, 242)",
+        "rgb(10, 74, 144)"
+      ],
+      "mapped": [
+        "rgb(91, 163, 207)",
+        "rgb(91, 163, 207)",
+        "rgb(91, 163, 207)",
+        "rgb(91, 163, 207)"
+      ]
+    }
+  ],
+  "retained": [
+    {
+      "id": "retained/2/initial",
+      "spec": {
+        "signals": [
+          {
+            "name": "input",
+            "value": [
+              2,
+              8
+            ]
+          },
+          {
+            "name": "r",
+            "update": "range('s')"
+          }
+        ],
+        "scales": [
+          {
+            "name": "s",
+            "type": "linear",
+            "domain": {
+              "signal": "input"
+            },
+            "range": {
+              "scheme": "blues"
+            },
+            "zero": false
+          }
+        ]
+      },
+      "index": 0,
+      "step": {
+        "name": "initial"
+      },
+      "reference": [
+        "rgb(207, 225, 242)",
+        "rgb(10, 74, 144)"
+      ],
+      "referenceSame": null
+    },
+    {
+      "id": "retained/2/unchanged",
+      "spec": {
+        "signals": [
+          {
+            "name": "input",
+            "value": [
+              2,
+              8
+            ]
+          },
+          {
+            "name": "r",
+            "update": "range('s')"
+          }
+        ],
+        "scales": [
+          {
+            "name": "s",
+            "type": "linear",
+            "domain": {
+              "signal": "input"
+            },
+            "range": {
+              "scheme": "blues"
+            },
+            "zero": false
+          }
+        ]
+      },
+      "index": 1,
+      "step": {
+        "name": "unchanged"
+      },
+      "reference": [
+        "rgb(207, 225, 242)",
+        "rgb(10, 74, 144)"
+      ],
+      "referenceSame": true
+    },
+    {
+      "id": "retained/2/equal-new",
+      "spec": {
+        "signals": [
+          {
+            "name": "input",
+            "value": [
+              2,
+              8
+            ]
+          },
+          {
+            "name": "r",
+            "update": "range('s')"
+          }
+        ],
+        "scales": [
+          {
+            "name": "s",
+            "type": "linear",
+            "domain": {
+              "signal": "input"
+            },
+            "range": {
+              "scheme": "blues"
+            },
+            "zero": false
+          }
+        ]
+      },
+      "index": 2,
+      "step": {
+        "name": "equal-new",
+        "value": [
+          2,
+          8
+        ]
+      },
+      "reference": [
+        "rgb(207, 225, 242)",
+        "rgb(10, 74, 144)"
+      ],
+      "referenceSame": false
+    },
+    {
+      "id": "retained/2/forced-same",
+      "spec": {
+        "signals": [
+          {
+            "name": "input",
+            "value": [
+              2,
+              8
+            ]
+          },
+          {
+            "name": "r",
+            "update": "range('s')"
+          }
+        ],
+        "scales": [
+          {
+            "name": "s",
+            "type": "linear",
+            "domain": {
+              "signal": "input"
+            },
+            "range": {
+              "scheme": "blues"
+            },
+            "zero": false
+          }
+        ]
+      },
+      "index": 3,
+      "step": {
+        "name": "forced-same",
+        "force": true
+      },
+      "reference": [
+        "rgb(207, 225, 242)",
+        "rgb(10, 74, 144)"
+      ],
+      "referenceSame": false
+    },
+    {
+      "id": "retained/2/collapsed",
+      "spec": {
+        "signals": [
+          {
+            "name": "input",
+            "value": [
+              2,
+              8
+            ]
+          },
+          {
+            "name": "r",
+            "update": "range('s')"
+          }
+        ],
+        "scales": [
+          {
+            "name": "s",
+            "type": "linear",
+            "domain": {
+              "signal": "input"
+            },
+            "range": {
+              "scheme": "blues"
+            },
+            "zero": false
+          }
+        ]
+      },
+      "index": 4,
+      "step": {
+        "name": "collapsed",
+        "value": [
+          4,
+          4
+        ]
+      },
+      "reference": [
+        "rgb(207, 225, 242)",
+        "rgb(10, 74, 144)"
+      ],
+      "referenceSame": false
+    },
+    {
+      "id": "retained/2/restore",
+      "spec": {
+        "signals": [
+          {
+            "name": "input",
+            "value": [
+              2,
+              8
+            ]
+          },
+          {
+            "name": "r",
+            "update": "range('s')"
+          }
+        ],
+        "scales": [
+          {
+            "name": "s",
+            "type": "linear",
+            "domain": {
+              "signal": "input"
+            },
+            "range": {
+              "scheme": "blues"
+            },
+            "zero": false
+          }
+        ]
+      },
+      "index": 5,
+      "step": {
+        "name": "restore",
+        "value": [
+          2,
+          8
+        ]
+      },
+      "reference": [
+        "rgb(207, 225, 242)",
+        "rgb(10, 74, 144)"
+      ],
+      "referenceSame": false
+    },
+    {
+      "id": "retained/3/initial",
+      "spec": {
+        "signals": [
+          {
+            "name": "input",
+            "value": [
+              2,
+              5,
+              8
+            ]
+          },
+          {
+            "name": "r",
+            "update": "range('s')"
+          }
+        ],
+        "scales": [
+          {
+            "name": "s",
+            "type": "linear",
+            "domain": {
+              "signal": "input"
+            },
+            "range": {
+              "scheme": "blues"
+            },
+            "zero": false
+          }
+        ]
+      },
+      "index": 0,
+      "step": {
+        "name": "initial"
+      },
+      "reference": [
+        "rgb(207, 225, 242)",
+        "rgb(91, 163, 207)",
+        "rgb(10, 74, 144)"
+      ],
+      "referenceSame": null
+    },
+    {
+      "id": "retained/3/unchanged",
+      "spec": {
+        "signals": [
+          {
+            "name": "input",
+            "value": [
+              2,
+              5,
+              8
+            ]
+          },
+          {
+            "name": "r",
+            "update": "range('s')"
+          }
+        ],
+        "scales": [
+          {
+            "name": "s",
+            "type": "linear",
+            "domain": {
+              "signal": "input"
+            },
+            "range": {
+              "scheme": "blues"
+            },
+            "zero": false
+          }
+        ]
+      },
+      "index": 1,
+      "step": {
+        "name": "unchanged"
+      },
+      "reference": [
+        "rgb(207, 225, 242)",
+        "rgb(91, 163, 207)",
+        "rgb(10, 74, 144)"
+      ],
+      "referenceSame": true
+    },
+    {
+      "id": "retained/3/equal-new",
+      "spec": {
+        "signals": [
+          {
+            "name": "input",
+            "value": [
+              2,
+              5,
+              8
+            ]
+          },
+          {
+            "name": "r",
+            "update": "range('s')"
+          }
+        ],
+        "scales": [
+          {
+            "name": "s",
+            "type": "linear",
+            "domain": {
+              "signal": "input"
+            },
+            "range": {
+              "scheme": "blues"
+            },
+            "zero": false
+          }
+        ]
+      },
+      "index": 2,
+      "step": {
+        "name": "equal-new",
+        "value": [
+          2,
+          5,
+          8
+        ]
+      },
+      "reference": [
+        "rgb(207, 225, 242)",
+        "rgb(91, 163, 207)",
+        "rgb(10, 74, 144)"
+      ],
+      "referenceSame": false
+    },
+    {
+      "id": "retained/3/forced-same",
+      "spec": {
+        "signals": [
+          {
+            "name": "input",
+            "value": [
+              2,
+              5,
+              8
+            ]
+          },
+          {
+            "name": "r",
+            "update": "range('s')"
+          }
+        ],
+        "scales": [
+          {
+            "name": "s",
+            "type": "linear",
+            "domain": {
+              "signal": "input"
+            },
+            "range": {
+              "scheme": "blues"
+            },
+            "zero": false
+          }
+        ]
+      },
+      "index": 3,
+      "step": {
+        "name": "forced-same",
+        "force": true
+      },
+      "reference": [
+        "rgb(207, 225, 242)",
+        "rgb(91, 163, 207)",
+        "rgb(10, 74, 144)"
+      ],
+      "referenceSame": false
+    },
+    {
+      "id": "retained/3/collapsed",
+      "spec": {
+        "signals": [
+          {
+            "name": "input",
+            "value": [
+              2,
+              5,
+              8
+            ]
+          },
+          {
+            "name": "r",
+            "update": "range('s')"
+          }
+        ],
+        "scales": [
+          {
+            "name": "s",
+            "type": "linear",
+            "domain": {
+              "signal": "input"
+            },
+            "range": {
+              "scheme": "blues"
+            },
+            "zero": false
+          }
+        ]
+      },
+      "index": 4,
+      "step": {
+        "name": "collapsed",
+        "value": [
+          4,
+          4,
+          4
+        ]
+      },
+      "reference": [
+        "rgb(207, 225, 242)",
+        "rgb(91, 163, 207)",
+        "rgb(10, 74, 144)"
+      ],
+      "referenceSame": false
+    },
+    {
+      "id": "retained/3/restore",
+      "spec": {
+        "signals": [
+          {
+            "name": "input",
+            "value": [
+              2,
+              5,
+              8
+            ]
+          },
+          {
+            "name": "r",
+            "update": "range('s')"
+          }
+        ],
+        "scales": [
+          {
+            "name": "s",
+            "type": "linear",
+            "domain": {
+              "signal": "input"
+            },
+            "range": {
+              "scheme": "blues"
+            },
+            "zero": false
+          }
+        ]
+      },
+      "index": 5,
+      "step": {
+        "name": "restore",
+        "value": [
+          2,
+          5,
+          8
+        ]
+      },
+      "reference": [
+        "rgb(207, 225, 242)",
+        "rgb(91, 163, 207)",
+        "rgb(10, 74, 144)"
+      ],
+      "referenceSame": false
+    }
+  ],
+  "boundaries": [
+    {
+      "id": "boundary/singleColor",
+      "spec": {
+        "signals": [
+          {
+            "name": "d",
+            "update": "domain('s')"
+          },
+          {
+            "name": "r",
+            "update": "range('s')"
+          },
+          {
+            "name": "fresh",
+            "update": "range('s')!==range('s')"
+          },
+          {
+            "name": "m0",
+            "update": "scale('s',2)"
+          },
+          {
+            "name": "m1",
+            "update": "scale('s',4)"
+          },
+          {
+            "name": "m2",
+            "update": "scale('s',5)"
+          },
+          {
+            "name": "m3",
+            "update": "scale('s',8)"
+          }
+        ],
+        "scales": [
+          {
+            "name": "s",
+            "zero": false,
+            "type": "linear",
+            "domain": [
+              2,
+              8
+            ],
+            "range": [
+              "red"
+            ]
+          }
+        ]
+      },
+      "referenceDiagnostics": [
+        [
+          "TypeError: I[i] is not a function"
+        ]
+      ],
+      "reference": {
+        "domain": [
+          2,
+          8
+        ],
+        "range": {
+          "$undefined": true
+        },
+        "fresh": {
+          "$undefined": true
+        },
+        "mapped": [
+          {
+            "$undefined": true
+          },
+          {
+            "$undefined": true
+          },
+          {
+            "$undefined": true
+          },
+          {
+            "$undefined": true
+          }
+        ],
+        "type": "sequential-linear"
+      },
+      "referenceGetterError": "TypeError: I[i] is not a function",
+      "referenceMapDomainError": "TypeError: I[i] is not a function",
+      "current": {
+        "domain": [
+          2,
+          8
+        ],
+        "range": [
+          "red"
+        ],
+        "fresh": true,
+        "mapped": [
+          "red",
+          "red",
+          "red",
+          "red"
+        ]
+      },
+      "equal": {
+        "domain": true,
+        "range": false,
+        "fresh": false,
+        "mapped": false
+      },
+      "mapDomainEqualsGetter": true
+    },
+    {
+      "id": "boundary/singleColorThree",
+      "spec": {
+        "signals": [
+          {
+            "name": "d",
+            "update": "domain('s')"
+          },
+          {
+            "name": "r",
+            "update": "range('s')"
+          },
+          {
+            "name": "fresh",
+            "update": "range('s')!==range('s')"
+          },
+          {
+            "name": "m0",
+            "update": "scale('s',2)"
+          },
+          {
+            "name": "m1",
+            "update": "scale('s',4)"
+          },
+          {
+            "name": "m2",
+            "update": "scale('s',5)"
+          },
+          {
+            "name": "m3",
+            "update": "scale('s',8)"
+          }
+        ],
+        "scales": [
+          {
+            "name": "s",
+            "zero": false,
+            "type": "linear",
+            "domain": [
+              2,
+              5,
+              8
+            ],
+            "range": [
+              "red"
+            ]
+          }
+        ]
+      },
+      "referenceDiagnostics": [
+        [
+          "TypeError: I[i] is not a function"
+        ]
+      ],
+      "reference": {
+        "domain": [
+          2,
+          5,
+          8
+        ],
+        "range": {
+          "$undefined": true
+        },
+        "fresh": {
+          "$undefined": true
+        },
+        "mapped": [
+          {
+            "$undefined": true
+          },
+          {
+            "$undefined": true
+          },
+          {
+            "$undefined": true
+          },
+          {
+            "$undefined": true
+          }
+        ],
+        "type": "diverging-linear"
+      },
+      "referenceGetterError": "TypeError: I[i] is not a function",
+      "referenceMapDomainError": "TypeError: I[i] is not a function",
+      "current": {
+        "domain": [
+          2,
+          5,
+          8
+        ],
+        "range": [
+          "red"
+        ],
+        "fresh": true,
+        "mapped": [
+          "red",
+          "red",
+          "red",
+          "red"
+        ]
+      },
+      "equal": {
+        "domain": true,
+        "range": false,
+        "fresh": false,
+        "mapped": false
+      },
+      "mapDomainEqualsGetter": true
+    },
+    {
+      "id": "boundary/emptyColors",
+      "spec": {
+        "signals": [
+          {
+            "name": "d",
+            "update": "domain('s')"
+          },
+          {
+            "name": "r",
+            "update": "range('s')"
+          },
+          {
+            "name": "fresh",
+            "update": "range('s')!==range('s')"
+          },
+          {
+            "name": "m0",
+            "update": "scale('s',2)"
+          },
+          {
+            "name": "m1",
+            "update": "scale('s',4)"
+          },
+          {
+            "name": "m2",
+            "update": "scale('s',5)"
+          },
+          {
+            "name": "m3",
+            "update": "scale('s',8)"
+          }
+        ],
+        "scales": [
+          {
+            "name": "s",
+            "zero": false,
+            "type": "linear",
+            "domain": [
+              2,
+              8
+            ],
+            "range": []
+          }
+        ]
+      },
+      "referenceDiagnostics": [],
+      "reference": {
+        "domain": [
+          2,
+          8
+        ],
+        "range": [],
+        "fresh": true,
+        "mapped": [
+          {
+            "$undefined": true
+          },
+          {
+            "$undefined": true
+          },
+          {
+            "$undefined": true
+          },
+          {
+            "$undefined": true
+          }
+        ],
+        "type": "linear",
+        "directRange": [],
+        "interpolatorSamples": null,
+        "mapDomain": [
+          {
+            "$undefined": true
+          },
+          {
+            "$undefined": true
+          }
+        ]
+      },
+      "currentError": "Error: Scale range is empty"
+    },
+    {
+      "id": "boundary/nanDomain",
+      "spec": {
+        "signals": [
+          {
+            "name": "d",
+            "update": "domain('s')"
+          },
+          {
+            "name": "r",
+            "update": "range('s')"
+          },
+          {
+            "name": "fresh",
+            "update": "range('s')!==range('s')"
+          },
+          {
+            "name": "m0",
+            "update": "scale('s',2)"
+          },
+          {
+            "name": "m1",
+            "update": "scale('s',4)"
+          },
+          {
+            "name": "m2",
+            "update": "scale('s',5)"
+          },
+          {
+            "name": "m3",
+            "update": "scale('s',8)"
+          }
+        ],
+        "scales": [
+          {
+            "name": "s",
+            "zero": false,
+            "type": "linear",
+            "domain": {
+              "signal": "[NaN,NaN]"
+            },
+            "range": {
+              "scheme": "blues"
+            }
+          }
+        ]
+      },
+      "referenceDiagnostics": [
+        [
+          "TypeError: I[i] is not a function"
+        ]
+      ],
+      "reference": {
+        "domain": [
+          {
+            "$number": "NaN"
+          },
+          {
+            "$number": "NaN"
+          }
+        ],
+        "range": [
+          "rgb(207, 225, 242)",
+          "rgb(10, 74, 144)"
+        ],
+        "fresh": true,
+        "mapped": [
+          {
+            "$undefined": true
+          },
+          {
+            "$undefined": true
+          },
+          {
+            "$undefined": true
+          },
+          {
+            "$undefined": true
+          }
+        ],
+        "type": "sequential-linear",
+        "directRange": [
+          "rgb(207, 225, 242)",
+          "rgb(10, 74, 144)"
+        ],
+        "interpolatorSamples": [
+          "rgb(207, 225, 242)",
+          "rgb(10, 74, 144)"
+        ],
+        "mapDomain": [
+          {
+            "$undefined": true
+          },
+          {
+            "$undefined": true
+          }
+        ]
+      },
+      "current": {
+        "domain": [
+          {
+            "$number": "NaN"
+          },
+          {
+            "$number": "NaN"
+          }
+        ],
+        "range": [
+          "#cfe1f2",
+          "#bed8ec",
+          "#a8cee5",
+          "#8fc1de",
+          "#74b2d7",
+          "#5ba3cf",
+          "#4592c6",
+          "#3181bd",
+          "#206fb2",
+          "#125ca4",
+          "#0a4a90"
+        ],
+        "fresh": true,
+        "mapped": [
+          "rgb(0, 0, 0)",
+          "rgb(0, 0, 0)",
+          "rgb(0, 0, 0)",
+          "rgb(0, 0, 0)"
+        ]
+      },
+      "equal": {
+        "domain": true,
+        "range": false,
+        "fresh": true,
+        "mapped": false
+      },
+      "mapDomainEqualsGetter": false
+    },
+    {
+      "id": "boundary/infiniteDomain",
+      "spec": {
+        "signals": [
+          {
+            "name": "d",
+            "update": "domain('s')"
+          },
+          {
+            "name": "r",
+            "update": "range('s')"
+          },
+          {
+            "name": "fresh",
+            "update": "range('s')!==range('s')"
+          },
+          {
+            "name": "m0",
+            "update": "scale('s',2)"
+          },
+          {
+            "name": "m1",
+            "update": "scale('s',4)"
+          },
+          {
+            "name": "m2",
+            "update": "scale('s',5)"
+          },
+          {
+            "name": "m3",
+            "update": "scale('s',8)"
+          }
+        ],
+        "scales": [
+          {
+            "name": "s",
+            "zero": false,
+            "type": "linear",
+            "domain": {
+              "signal": "[-1/0,1/0]"
+            },
+            "range": {
+              "scheme": "blues"
+            }
+          }
+        ]
+      },
+      "referenceDiagnostics": [],
+      "reference": {
+        "domain": [
+          {
+            "$number": "-Infinity"
+          },
+          {
+            "$number": "Infinity"
+          }
+        ],
+        "range": [
+          "rgb(207, 225, 242)",
+          "rgb(10, 74, 144)"
+        ],
+        "fresh": true,
+        "mapped": [
+          "rgb(91, 163, 207)",
+          "rgb(91, 163, 207)",
+          "rgb(91, 163, 207)",
+          "rgb(91, 163, 207)"
+        ],
+        "type": "sequential-linear",
+        "directRange": [
+          "rgb(207, 225, 242)",
+          "rgb(10, 74, 144)"
+        ],
+        "interpolatorSamples": [
+          "rgb(207, 225, 242)",
+          "rgb(10, 74, 144)"
+        ],
+        "mapDomain": [
+          "rgb(91, 163, 207)",
+          "rgb(91, 163, 207)"
+        ]
+      },
+      "current": {
+        "domain": [
+          {
+            "$number": "-Infinity"
+          },
+          {
+            "$number": "Infinity"
+          }
+        ],
+        "range": [
+          "#cfe1f2",
+          "#bed8ec",
+          "#a8cee5",
+          "#8fc1de",
+          "#74b2d7",
+          "#5ba3cf",
+          "#4592c6",
+          "#3181bd",
+          "#206fb2",
+          "#125ca4",
+          "#0a4a90"
+        ],
+        "fresh": true,
+        "mapped": [
+          "rgb(0, 0, 0)",
+          "rgb(0, 0, 0)",
+          "rgb(0, 0, 0)",
+          "rgb(0, 0, 0)"
+        ]
+      },
+      "equal": {
+        "domain": true,
+        "range": false,
+        "fresh": true,
+        "mapped": false
+      },
+      "mapDomainEqualsGetter": false
+    },
+    {
+      "id": "boundary/clamped",
+      "spec": {
+        "signals": [
+          {
+            "name": "d",
+            "update": "domain('s')"
+          },
+          {
+            "name": "r",
+            "update": "range('s')"
+          },
+          {
+            "name": "fresh",
+            "update": "range('s')!==range('s')"
+          },
+          {
+            "name": "m0",
+            "update": "scale('s',2)"
+          },
+          {
+            "name": "m1",
+            "update": "scale('s',4)"
+          },
+          {
+            "name": "m2",
+            "update": "scale('s',5)"
+          },
+          {
+            "name": "m3",
+            "update": "scale('s',8)"
+          }
+        ],
+        "scales": [
+          {
+            "name": "s",
+            "zero": false,
+            "type": "linear",
+            "domain": [
+              4,
+              4
+            ],
+            "range": {
+              "scheme": "blues"
+            },
+            "clamp": true
+          }
+        ]
+      },
+      "referenceDiagnostics": [],
+      "reference": {
+        "domain": [
+          4,
+          4
+        ],
+        "range": [
+          "rgb(207, 225, 242)",
+          "rgb(10, 74, 144)"
+        ],
+        "fresh": true,
+        "mapped": [
+          "rgb(91, 163, 207)",
+          "rgb(91, 163, 207)",
+          "rgb(91, 163, 207)",
+          "rgb(91, 163, 207)"
+        ],
+        "type": "sequential-linear",
+        "directRange": [
+          "rgb(207, 225, 242)",
+          "rgb(10, 74, 144)"
+        ],
+        "interpolatorSamples": [
+          "rgb(207, 225, 242)",
+          "rgb(10, 74, 144)"
+        ],
+        "mapDomain": [
+          "rgb(91, 163, 207)",
+          "rgb(91, 163, 207)"
+        ]
+      },
+      "current": {
+        "domain": [
+          4,
+          4
+        ],
+        "range": [
+          "#cfe1f2",
+          "#bed8ec",
+          "#a8cee5",
+          "#8fc1de",
+          "#74b2d7",
+          "#5ba3cf",
+          "#4592c6",
+          "#3181bd",
+          "#206fb2",
+          "#125ca4",
+          "#0a4a90"
+        ],
+        "fresh": true,
+        "mapped": [
+          "rgb(91, 163, 207)",
+          "rgb(91, 163, 207)",
+          "rgb(91, 163, 207)",
+          "rgb(91, 163, 207)"
+        ]
+      },
+      "equal": {
+        "domain": true,
+        "range": false,
+        "fresh": true,
+        "mapped": true
+      },
+      "mapDomainEqualsGetter": false
+    },
+    {
+      "id": "boundary/rawTwoToThree",
+      "spec": {
+        "signals": [
+          {
+            "name": "d",
+            "update": "domain('s')"
+          },
+          {
+            "name": "r",
+            "update": "range('s')"
+          },
+          {
+            "name": "fresh",
+            "update": "range('s')!==range('s')"
+          },
+          {
+            "name": "m0",
+            "update": "scale('s',2)"
+          },
+          {
+            "name": "m1",
+            "update": "scale('s',4)"
+          },
+          {
+            "name": "m2",
+            "update": "scale('s',5)"
+          },
+          {
+            "name": "m3",
+            "update": "scale('s',8)"
+          }
+        ],
+        "scales": [
+          {
+            "name": "s",
+            "zero": false,
+            "type": "linear",
+            "domain": [
+              2,
+              8
+            ],
+            "domainRaw": {
+              "signal": "[2,5,8]"
+            },
+            "range": {
+              "scheme": "blues"
+            }
+          }
+        ]
+      },
+      "referenceDiagnostics": [],
+      "reference": {
+        "domain": [
+          2,
+          5
+        ],
+        "range": [
+          "rgb(207, 225, 242)",
+          "rgb(10, 74, 144)"
+        ],
+        "fresh": true,
+        "mapped": [
+          "rgb(207, 225, 242)",
+          "rgb(56, 135, 192)",
+          "rgb(10, 74, 144)",
+          "rgb(0, 0, 0)"
+        ],
+        "type": "sequential-linear",
+        "directRange": [
+          "rgb(207, 225, 242)",
+          "rgb(10, 74, 144)"
+        ],
+        "interpolatorSamples": [
+          "rgb(207, 225, 242)",
+          "rgb(10, 74, 144)"
+        ],
+        "mapDomain": [
+          "rgb(207, 225, 242)",
+          "rgb(10, 74, 144)"
+        ]
+      },
+      "current": {
+        "domain": [
+          2,
+          5,
+          8
+        ],
+        "range": [
+          "#cfe1f2",
+          "#bed8ec",
+          "#a8cee5",
+          "#8fc1de",
+          "#74b2d7",
+          "#5ba3cf",
+          "#4592c6",
+          "#3181bd",
+          "#206fb2",
+          "#125ca4",
+          "#0a4a90"
+        ],
+        "fresh": true,
+        "mapped": [
+          "rgb(207, 225, 242)",
+          "rgb(134, 188, 220)",
+          "rgb(91, 163, 207)",
+          "rgb(10, 74, 144)"
+        ]
+      },
+      "equal": {
+        "domain": false,
+        "range": false,
+        "fresh": true,
+        "mapped": false
+      },
+      "mapDomainEqualsGetter": true
+    },
+    {
+      "id": "boundary/rawThreeToTwo",
+      "spec": {
+        "signals": [
+          {
+            "name": "d",
+            "update": "domain('s')"
+          },
+          {
+            "name": "r",
+            "update": "range('s')"
+          },
+          {
+            "name": "fresh",
+            "update": "range('s')!==range('s')"
+          },
+          {
+            "name": "m0",
+            "update": "scale('s',2)"
+          },
+          {
+            "name": "m1",
+            "update": "scale('s',4)"
+          },
+          {
+            "name": "m2",
+            "update": "scale('s',5)"
+          },
+          {
+            "name": "m3",
+            "update": "scale('s',8)"
+          }
+        ],
+        "scales": [
+          {
+            "name": "s",
+            "zero": false,
+            "type": "linear",
+            "domain": [
+              2,
+              5,
+              8
+            ],
+            "domainRaw": {
+              "signal": "[2,8]"
+            },
+            "range": {
+              "scheme": "blues"
+            }
+          }
+        ]
+      },
+      "referenceDiagnostics": [
+        [
+          "TypeError: I[i] is not a function"
+        ]
+      ],
+      "reference": {
+        "domain": [
+          2,
+          8,
+          {
+            "$number": "NaN"
+          }
+        ],
+        "range": [
+          "rgb(207, 225, 242)",
+          "rgb(91, 163, 207)",
+          "rgb(10, 74, 144)"
+        ],
+        "fresh": true,
+        "mapped": [
+          "rgb(207, 225, 242)",
+          "rgb(175, 209, 231)",
+          "rgb(156, 200, 226)",
+          {
+            "$undefined": true
+          }
+        ],
+        "type": "diverging-linear",
+        "directRange": [
+          "rgb(207, 225, 242)",
+          "rgb(91, 163, 207)",
+          "rgb(10, 74, 144)"
+        ],
+        "interpolatorSamples": [
+          "rgb(207, 225, 242)",
+          "rgb(91, 163, 207)",
+          "rgb(10, 74, 144)"
+        ]
+      },
+      "referenceMapDomainError": "TypeError: I[i] is not a function",
+      "current": {
+        "domain": [
+          2,
+          8
+        ],
+        "range": [
+          "#cfe1f2",
+          "#bed8ec",
+          "#a8cee5",
+          "#8fc1de",
+          "#74b2d7",
+          "#5ba3cf",
+          "#4592c6",
+          "#3181bd",
+          "#206fb2",
+          "#125ca4",
+          "#0a4a90"
+        ],
+        "fresh": true,
+        "mapped": [
+          "rgb(207, 225, 242)",
+          "rgb(134, 188, 220)",
+          "rgb(91, 163, 207)",
+          "rgb(10, 74, 144)"
+        ]
+      },
+      "equal": {
+        "domain": false,
+        "range": false,
+        "fresh": true,
+        "mapped": false
+      },
+      "mapDomainEqualsGetter": false
+    },
+    {
+      "id": "boundary/nullRange",
+      "spec": {
+        "signals": [
+          {
+            "name": "d",
+            "update": "domain('s')"
+          },
+          {
+            "name": "r",
+            "update": "range('s')"
+          },
+          {
+            "name": "fresh",
+            "update": "range('s')!==range('s')"
+          },
+          {
+            "name": "m0",
+            "update": "scale('s',2)"
+          },
+          {
+            "name": "m1",
+            "update": "scale('s',4)"
+          },
+          {
+            "name": "m2",
+            "update": "scale('s',5)"
+          },
+          {
+            "name": "m3",
+            "update": "scale('s',8)"
+          }
+        ],
+        "scales": [
+          {
+            "name": "s",
+            "zero": false,
+            "type": "linear",
+            "domain": [
+              2,
+              8
+            ],
+            "range": [
+              null,
+              10
+            ]
+          }
+        ]
+      },
+      "referenceDiagnostics": [],
+      "reference": {
+        "domain": [
+          2,
+          8
+        ],
+        "range": [
+          null,
+          10
+        ],
+        "fresh": true,
+        "mapped": [
+          0,
+          3.333333333333333,
+          5,
+          10
+        ],
+        "type": "linear",
+        "directRange": [
+          null,
+          10
+        ],
+        "interpolatorSamples": null,
+        "mapDomain": [
+          0,
+          10
+        ]
+      },
+      "current": {
+        "domain": [
+          2,
+          8
+        ],
+        "range": [
+          null,
+          10
+        ],
+        "fresh": true,
+        "mapped": [
+          0,
+          3.333333333333333,
+          5,
+          10
+        ]
+      },
+      "equal": {
+        "domain": true,
+        "range": true,
+        "fresh": true,
+        "mapped": true
+      },
+      "mapDomainEqualsGetter": false
+    }
+  ]
+}

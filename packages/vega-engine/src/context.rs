@@ -623,7 +623,7 @@ impl RenderContext {
                     args.get(3).map(number).unwrap_or(0.),
                     budget,
                 )?,
-                _ => Value::Array(scale.range.clone()),
+                _ => scale.range(budget)?,
             }));
         }
         Ok(None)
@@ -772,6 +772,228 @@ mod tests {
     fn parse(source: &str) -> Value {
         mcp_protocol_rust::json::parse(source.as_bytes(), Default::default()).unwrap()
     }
+    #[test]
+    fn interpolating_range_getters_match_recorded_normalized_samples() {
+        let fixture = parse(include_str!("../test/interpolating-range-reference.json"));
+        let Value::Array(cases) = fixture.get("cases").unwrap() else {
+            panic!()
+        };
+        let Value::Array(inputs) = fixture.get("inputs").unwrap() else {
+            panic!()
+        };
+        let mut failures = Vec::new();
+        for case in cases {
+            let spec = crate::value::object([(
+                "scales".into(),
+                Value::Array(vec![case.get("scale").unwrap().clone()]),
+            )]);
+            let mut budget = Budget::new(1_000_000, 10_000);
+            let context =
+                crate::prepare::prepare(&spec, &Value::Null, &BTreeMap::new(), &mut budget)
+                    .unwrap();
+            let previous = context.scales["s"].clone();
+            let actual = context
+                .call("range", &[crate::value::string("s")], &mut budget)
+                .unwrap()
+                .unwrap();
+            if actual != *case.get("range").unwrap() {
+                failures.push(format!(
+                    "{} range {actual:?} != {:?}",
+                    text(case.get("id").unwrap()),
+                    case.get("range").unwrap()
+                ));
+            }
+            let runtime = context
+                .call_runtime("range", &[R::string("s")], &mut budget)
+                .unwrap()
+                .unwrap();
+            assert_eq!(runtime.clone().into_value(&mut budget, 0).unwrap(), actual);
+            let Value::Array(mapped) = case.get("mapped").unwrap() else {
+                panic!()
+            };
+            for (index, (input, expected)) in inputs.iter().zip(mapped).enumerate() {
+                let expected = if let Some(exclusion) = case.get("mapExclusion")
+                    && number(exclusion.get("index").unwrap()) as usize == index
+                {
+                    exclusion.get("current").unwrap()
+                } else {
+                    expected
+                };
+                let mapped = context.scales["s"]
+                    .map(&R::Number(number(input)), &mut budget)
+                    .unwrap();
+                if expected.get("$undefined").is_some() {
+                    assert!(matches!(mapped, R::Undefined));
+                } else {
+                    assert_eq!(
+                        mapped.into_value(&mut budget, 0).unwrap(),
+                        *expected,
+                        "{} map({input:?})",
+                        text(case.get("id").unwrap())
+                    );
+                }
+            }
+            let items = runtime.as_array().unwrap().len();
+            let mut measured = Budget::new(1_000_000, items);
+            let first = context
+                .call_runtime("range", &[R::string("s")], &mut measured)
+                .unwrap()
+                .unwrap();
+            let used = 1_000_000 - measured.remaining;
+            assert!(
+                context
+                    .call_runtime(
+                        "range",
+                        &[R::string("s")],
+                        &mut Budget::new(used - 1, items)
+                    )
+                    .unwrap_err()
+                    .contains("operation limit")
+            );
+            assert!(
+                context
+                    .call_runtime(
+                        "range",
+                        &[R::string("s")],
+                        &mut Budget::new(used, items - 1)
+                    )
+                    .unwrap_err()
+                    .contains("item limit")
+            );
+            let recovered = context
+                .call_runtime("range", &[R::string("s")], &mut Budget::new(used, items))
+                .unwrap()
+                .unwrap();
+            assert_ne!(
+                first, recovered,
+                "fresh getter arrays after budget failures"
+            );
+            assert_eq!(recovered.into_value(&mut budget, 0).unwrap(), actual);
+            assert_eq!(context.scales["s"], previous);
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn interpolating_range_retains_only_unchanged_cached_arrays() {
+        let fixture = parse(include_str!("../test/interpolating-range-reference.json"));
+        let Value::Array(frames) = fixture.get("retained").unwrap() else {
+            panic!()
+        };
+        let mut context = RenderContext::default();
+        let mut previous = R::Undefined;
+        let mut budget = Budget::new(10_000_000, 10_000);
+        for frame in frames {
+            let spec = frame.get("spec").unwrap();
+            let index = number(frame.get("index").unwrap());
+            if index == 0. {
+                context =
+                    crate::prepare::prepare(spec, &Value::Null, &BTreeMap::new(), &mut budget)
+                        .unwrap();
+            } else {
+                let step = frame.get("step").unwrap();
+                if let Some(value) = step.get("value") {
+                    context
+                        .state
+                        .as_ref()
+                        .unwrap()
+                        .borrow_mut()
+                        .signals
+                        .get_mut(&context.scope)
+                        .unwrap()
+                        .insert(
+                            "input".into(),
+                            R::from_value(value, &mut budget, 0).unwrap(),
+                        );
+                }
+                if step.get("force") == Some(&Value::Bool(true)) {
+                    context
+                        .state
+                        .as_ref()
+                        .unwrap()
+                        .borrow_mut()
+                        .force_signal(&context.scope, "input");
+                }
+                crate::prepare::refresh(&mut context, spec, &mut budget).unwrap();
+            }
+            let current = context.signals["r"].clone();
+            assert_eq!(
+                current.clone().into_value(&mut budget, 0).unwrap(),
+                *frame.get("reference").unwrap(),
+                "{}",
+                text(frame.get("id").unwrap())
+            );
+            if index != 0. {
+                assert_eq!(
+                    Value::Bool(previous == current),
+                    *frame.get("referenceSame").unwrap()
+                );
+            }
+            previous = current;
+        }
+    }
+
+    #[test]
+    fn interpolating_range_boundaries_keep_map_and_raw_cardinality_exclusions() {
+        let fixture = parse(include_str!("../test/interpolating-range-reference.json"));
+        let Value::Array(cases) = fixture.get("boundaries").unwrap() else {
+            panic!()
+        };
+        let Value::Array(inputs) = fixture.get("inputs").unwrap() else {
+            panic!()
+        };
+        for case in cases {
+            let mut budget = Budget::new(1_000_000, 10_000);
+            let id = text(case.get("id").unwrap());
+            let prepared = crate::prepare::prepare(
+                case.get("spec").unwrap(),
+                &Value::Null,
+                &BTreeMap::new(),
+                &mut budget,
+            );
+            if id == "boundary/emptyColors" {
+                assert!(prepared.unwrap_err().contains("Scale range is empty"));
+                continue;
+            }
+            let context = prepared.unwrap();
+            let scale = &context.scales["s"];
+            let stored = scale.range.clone();
+            let actual = scale.range(&mut budget).unwrap();
+            let reference = case.get("reference").unwrap().get("range").unwrap();
+            if id == "boundary/singleColor" || id == "boundary/singleColorThree" {
+                // Upstream throws for this construction; the getter fix does not change it.
+                assert_eq!(actual, Value::Array(stored.clone()));
+                assert!(case.get("referenceGetterError").is_some());
+            } else if id == "boundary/rawTwoToThree" || id == "boundary/rawThreeToTwo" {
+                // Current classification uses prepared raw cardinality, unlike upstream.
+                let expected = if id == "boundary/rawTwoToThree" {
+                    parse(r#"["rgb(207, 225, 242)","rgb(91, 163, 207)","rgb(10, 74, 144)"]"#)
+                } else {
+                    parse(r#"["rgb(207, 225, 242)","rgb(10, 74, 144)"]"#)
+                };
+                assert_eq!(actual, expected);
+                assert_ne!(actual, *reference);
+            } else {
+                assert_eq!(actual, *reference, "{id} getter");
+            }
+            let Value::Array(mapped) = case.get("current").unwrap().get("mapped").unwrap() else {
+                panic!()
+            };
+            for (input, expected) in inputs.iter().zip(mapped) {
+                assert_eq!(
+                    scale
+                        .map(&R::Number(number(input)), &mut budget)
+                        .unwrap()
+                        .into_value(&mut budget, 0)
+                        .unwrap(),
+                    *expected,
+                    "{id} unchanged map"
+                );
+            }
+            assert_eq!(scale.range, stored);
+        }
+    }
+
     #[test]
     fn temporal_context_matches_recorded_dates_and_inverse_pairs() {
         fn matches(value: &R, expected: &Value) -> bool {

@@ -486,6 +486,39 @@ impl Scale {
         }
     }
 
+    pub(crate) fn range(&self, budget: &mut Budget) -> Result<Value, String> {
+        if !self.interpolating || self.domain.len() < 2 || self.range.len() < 2 {
+            budget.items(self.range.len())?;
+            budget.charge(self.range.len())?;
+            return self
+                .range
+                .iter()
+                .map(|value| copy_value(value, budget, 0))
+                .collect::<Result<Vec<_>, _>>()
+                .map(Value::Array);
+        }
+        let count = if self.domain.len() == 3 { 3 } else { 2 };
+        budget.items(count)?;
+        budget.charge(count)?;
+        let mut values = Vec::with_capacity(count);
+        for i in 0..count {
+            let t = i as f64 / (count - 1) as f64;
+            let t = self.scheme_extent[0] + (self.scheme_extent[1] - self.scheme_extent[0]) * t;
+            let p = t * (self.range.len() - 1) as f64;
+            let index = (p.floor() as usize).min(self.range.len() - 2);
+            values.push(interpolate(
+                &self.range[index],
+                &self.range[index + 1],
+                p - index as f64,
+                &self.interpolation,
+                self.gamma,
+                budget,
+                0,
+            )?);
+        }
+        Ok(Value::Array(values))
+    }
+
     pub fn fraction(&self, value: f64) -> f64 {
         let start = self.domain.first().map(number).unwrap_or(f64::NAN);
         let stop = self.domain.last().map(number).unwrap_or(f64::NAN);

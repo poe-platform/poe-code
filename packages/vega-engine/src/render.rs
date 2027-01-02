@@ -3286,7 +3286,13 @@ impl Renderer<'_> {
         self.push(">")?;
         let value = p.get("text").unwrap_or(&Value::Null);
         let lines = if let Value::Array(values) = value {
-            values.iter().map(text).collect::<Vec<_>>()
+            values
+                .iter()
+                .map(|value| match value {
+                    Value::Null => String::new(),
+                    value => text(value),
+                })
+                .collect::<Vec<_>>()
         } else if let Some(delimiter) = p.get("lineBreak").filter(|delimiter| {
             matches!(delimiter, Value::String(chars) if !chars.is_empty())
                 && matches!(value, Value::String(chars) if !chars.is_empty())
@@ -6800,7 +6806,13 @@ impl Renderer<'_> {
                     // around the padded title anchor before layout translation.
                     let value = p.get("text").unwrap_or(&Value::Null);
                     let lines = if let Value::Array(lines) = value {
-                        lines.iter().map(text).collect::<Vec<_>>()
+                        lines
+                            .iter()
+                            .map(|value| match value {
+                                Value::Null => String::new(),
+                                value => text(value),
+                            })
+                            .collect::<Vec<_>>()
                     } else if let Some(delimiter) = p.get("lineBreak").filter(|delimiter| {
                         matches!(delimiter, Value::String(chars) if !chars.is_empty())
                             && matches!(value, Value::String(chars) if !chars.is_empty())
@@ -17041,10 +17053,6 @@ mod tests {
         let mut failures = Vec::new();
         let mut tested = 0;
         for case in cases {
-            // Array-null line conversion is recorded for its separate atomic correction.
-            if case.get("separateArrayNull") == Some(&Value::Bool(true)) {
-                continue;
-            }
             tested += 1;
             let name = text(case.get("id").unwrap());
             let row = runtime(case.clone());
@@ -17096,7 +17104,7 @@ mod tests {
                 first = Some(item);
             }
         }
-        assert_eq!(tested, 54);
+        assert_eq!(tested, 55);
         assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
 
@@ -17215,6 +17223,85 @@ mod tests {
                 assert_eq!(row.field("text"), E::string(raw));
             }
         }
+    }
+
+    #[test]
+    fn text_array_null_lines_preserve_empty_slots_and_literal_null() {
+        use svg_renderer_rust::xml::{Element, Node};
+        fn content(element: &Element) -> String {
+            element
+                .children
+                .iter()
+                .map(|node| match node {
+                    Node::Text(text) => text.clone(),
+                    Node::Element(child) => content(child),
+                })
+                .collect()
+        }
+        fn collect(element: &Element, rows: &mut Vec<Value>, titles_only: bool) {
+            if element.name == "text"
+                && (!titles_only || element.attribute("font-weight") == Some("bold"))
+            {
+                let mut lines = element
+                    .children
+                    .iter()
+                    .filter_map(|node| match node {
+                        Node::Element(child) => Some(literal(&content(child))),
+                        Node::Text(_) => None,
+                    })
+                    .collect::<Vec<_>>();
+                if lines.is_empty() {
+                    lines.push(literal(&content(element)));
+                }
+                rows.push(crate::value::object([
+                    ("text".into(), literal(&content(element))),
+                    ("lines".into(), Value::Array(lines)),
+                ]));
+            }
+            for node in &element.children {
+                if let Node::Element(child) = node {
+                    collect(child, rows, titles_only);
+                }
+            }
+        }
+        let fixture = spec(include_str!("../test/text-array-null-reference.json"));
+        let Value::Array(cases) = fixture.get("cases").unwrap() else {
+            panic!()
+        };
+        let mut failures = Vec::new();
+        for case in cases {
+            let source = case.get("spec").unwrap();
+            let mut budget = Budget::new(1_000_000, 10_000);
+            let mut context =
+                crate::prepare::prepare(source, &Value::Null, &BTreeMap::new(), &mut budget)
+                    .unwrap();
+            let output = render(source, &mut context, &mut budget).unwrap();
+            let empty_source = case.get("emptySpec").unwrap();
+            assert_eq!(
+                case.get("upstreamNullEmptyGeometryEqual"),
+                Some(&Value::Bool(true))
+            );
+            let mut empty_context =
+                crate::prepare::prepare(empty_source, &Value::Null, &BTreeMap::new(), &mut budget)
+                    .unwrap();
+            let empty_output = render(empty_source, &mut empty_context, &mut budget).unwrap();
+            assert_eq!(
+                output,
+                empty_output,
+                "{}: null/empty layout",
+                text(case.get("id").unwrap())
+            );
+            let mut rows = Vec::new();
+            collect(
+                &svg_renderer_rust::xml::parse(&output).unwrap(),
+                &mut rows,
+                case.get("legendTitleOnly") == Some(&Value::Bool(true)),
+            );
+            if Value::Array(rows) != *case.get("expected").unwrap() {
+                failures.push(format!("{}: {output}", text(case.get("id").unwrap())));
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
 
     #[test]

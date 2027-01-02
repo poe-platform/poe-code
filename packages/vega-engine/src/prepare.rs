@@ -1691,9 +1691,20 @@ fn initialize_pass(
                 .get("type")
                 .map(text)
                 .unwrap_or_else(|| "linear".into());
+            let continuous_domain = matches!(
+                kind.as_str(),
+                "linear" | "log" | "pow" | "sqrt" | "symlog" | "time" | "utc"
+            );
             let mut resolved = spec.clone();
             if let Value::Object(properties) = &mut resolved {
                 for (key, value) in properties {
+                    if continuous_domain
+                        && ["domainMin", "domainMax", "domainMid"]
+                            .iter()
+                            .any(|name| key.iter().copied().eq(name.encode_utf16()))
+                    {
+                        continue;
+                    }
                     if !["domain", "range"]
                         .iter()
                         .any(|name| key.iter().copied().eq(name.encode_utf16()))
@@ -1768,31 +1779,13 @@ fn initialize_pass(
                         budget,
                         numeric.then_some(extent_name.as_str()),
                     )
-                    .and_then(|values| {
-                        values
-                            .into_iter()
-                            .map(|value| {
-                                if matches!(
-                                    kind.as_str(),
-                                    "linear" | "log" | "pow" | "sqrt" | "symlog" | "time" | "utc"
-                                ) && (matches!(domain, Value::Array(_))
-                                    || domain.get("signal").is_some())
-                                {
-                                    value.coercion_work(budget)?;
-                                    Ok(Value::Number(value.number()))
-                                } else {
-                                    value.into_value(budget, 0)
-                                }
-                            })
-                            .collect()
-                    })
                 })
                 .transpose()?
                 .unwrap_or_else(|| {
                     if spec.get("type").map(text).as_deref() == Some("bin-ordinal") {
                         vec![]
                     } else {
-                        vec![Value::Number(0.), Value::Number(1.)]
+                        vec![R::Number(0.), R::Number(1.)]
                     }
                 });
             let domain = if spec
@@ -1800,6 +1793,10 @@ fn initialize_pass(
                 .is_some_and(|d| d.get("data").is_some() || d.get("fields").is_some())
                 && numeric
             {
+                let domain = domain
+                    .into_iter()
+                    .map(|value| value.into_value(budget, 0))
+                    .collect::<Result<Vec<_>, _>>()?;
                 let values = domain
                     .iter()
                     .filter(|v| !matches!(v, Value::Null))
@@ -1807,22 +1804,52 @@ fn initialize_pass(
                     .filter(|n| n.is_finite())
                     .collect::<Vec<_>>();
                 if values.is_empty() {
-                    vec![Value::Number(0.), Value::Number(0.)]
+                    vec![R::Number(0.), R::Number(0.)]
                 } else {
                     vec![
-                        Value::Number(values.iter().copied().fold(f64::INFINITY, f64::min)),
-                        Value::Number(values.iter().copied().fold(f64::NEG_INFINITY, f64::max)),
+                        R::Number(values.iter().copied().fold(f64::INFINITY, f64::min)),
+                        R::Number(values.iter().copied().fold(f64::NEG_INFINITY, f64::max)),
                     ]
                 }
             } else {
                 domain
             };
             let domain = match resolved.get("domainRaw") {
-                Some(Value::Array(values)) => values.clone(),
+                Some(Value::Array(values)) => {
+                    budget.items(values.len())?;
+                    values
+                        .iter()
+                        .map(|value| R::from_value(value, budget, 0))
+                        .collect::<Result<Vec<_>, _>>()?
+                }
                 Some(Value::Null) | None => domain,
                 _ => return Err("Scale domainRaw must resolve to an array or null".into()),
             };
-            set_field(&mut resolved, "domain", Value::Array(domain))?;
+            let domain = if continuous_domain && domain.len() >= 2 {
+                Some(domain)
+            } else {
+                for name in ["domainMin", "domainMax", "domainMid"] {
+                    if continuous_domain && let Some(value) = spec.get(name) {
+                        let value = context
+                            .encode(value, &R::Undefined, budget)?
+                            .into_value(budget, 0)?;
+                        set_field(&mut resolved, name, value)?;
+                    }
+                }
+                let values = domain
+                    .into_iter()
+                    .map(|value| {
+                        if continuous_domain {
+                            value.coercion_work(budget)?;
+                            Ok(Value::Number(value.number()))
+                        } else {
+                            value.into_value(budget, 0)
+                        }
+                    })
+                    .collect::<Result<Vec<_>, String>>()?;
+                set_field(&mut resolved, "domain", Value::Array(values))?;
+                None
+            };
             let bins_definition = resolved.get("bins").filter(|v| **v != Value::Null).cloned();
             if let Value::Object(properties) = &mut resolved {
                 properties.retain(|(key, _)| !key.iter().copied().eq("bins".encode_utf16()));
@@ -2015,21 +2042,36 @@ fn initialize_pass(
                             .encode(value.get("step").unwrap(), &R::Undefined, budget)
                             .and_then(|value| value.into_value(budget, 0))?,
                     );
-                    let count = resolved
-                        .get("domain")
-                        .and_then(|v| {
-                            if let Value::Array(v) = v {
-                                Some(
-                                    v.iter()
-                                        .map(mcp_protocol_rust::json::stringify)
-                                        .collect::<BTreeSet<_>>()
-                                        .len(),
-                                )
-                            } else {
-                                None
-                            }
-                        })
-                        .unwrap_or(0);
+                    let count = if let Some(domain) = &domain {
+                        budget.items(domain.len())?;
+                        let mut values = BTreeSet::new();
+                        for value in domain {
+                            value.coercion_work(budget)?;
+                            let value = Value::Number(value.number());
+                            crate::value::work(&value, budget, 0)?;
+                            let key = mcp_protocol_rust::json::stringify(&value);
+                            budget
+                                .charge(values.len().saturating_mul(key.len().saturating_add(1)))?;
+                            values.insert(key);
+                        }
+                        values.len()
+                    } else {
+                        resolved
+                            .get("domain")
+                            .and_then(|v| {
+                                if let Value::Array(v) = v {
+                                    Some(
+                                        v.iter()
+                                            .map(mcp_protocol_rust::json::stringify)
+                                            .collect::<BTreeSet<_>>()
+                                            .len(),
+                                    )
+                                } else {
+                                    None
+                                }
+                            })
+                            .unwrap_or(0)
+                    };
                     let padding = resolved.get("padding").map(number).unwrap_or(0.);
                     let inner = if kind == "point" {
                         1.
@@ -2099,6 +2141,100 @@ fn initialize_pass(
                 },
                 None => vec![Value::Number(0.), Value::Number(1.)],
             };
+            if let Some(mut domain) = domain {
+                if !matches!(resolved.get("domainRaw"), Some(Value::Array(_))) {
+                    let mut bounds = [R::Undefined, R::Undefined, R::Undefined];
+                    for (name, value) in ["domainMin", "domainMax", "domainMid"]
+                        .into_iter()
+                        .zip(&mut bounds)
+                    {
+                        if let Some(definition) = spec.get(name) {
+                            *value = context.encode(definition, &R::Undefined, budget)?;
+                        }
+                    }
+                    let [min, max, mid] = bounds;
+                    let has_mid = !matches!(mid, R::Null | R::Undefined);
+                    let domain_len = domain.len().saturating_add(usize::from(has_mid));
+                    let interpolating = !matches!(kind.as_str(), "time" | "utc")
+                        && (domain_len == 2 || domain_len == 3)
+                        && (resolved.get("scheme").is_some()
+                            || range.iter().all(|v| matches!(v, Value::String(_))));
+                    let last = domain.len() - 1;
+                    if resolved.get("zero") == Some(&Value::Bool(true))
+                        || resolved.get("zero").is_none()
+                            && matches!(kind.as_str(), "linear" | "pow" | "sqrt")
+                            && !interpolating
+                    {
+                        for (index, op) in [(0, ">"), (last, "<")] {
+                            budget.charge(
+                                1 + if let R::String(v) = &domain[index] {
+                                    v.len()
+                                } else {
+                                    0
+                                },
+                            )?;
+                            if crate::expression::binary(
+                                op,
+                                domain[index].clone(),
+                                R::Number(0.),
+                                budget,
+                            )?
+                            .truthy()
+                            {
+                                domain[index] = R::Number(0.);
+                            }
+                        }
+                    }
+                    if !matches!(min, R::Null | R::Undefined) {
+                        domain[0] = min;
+                    }
+                    if !matches!(max, R::Null | R::Undefined) {
+                        domain[last] = max;
+                    }
+                    if has_mid {
+                        let mut index = last;
+                        for (endpoint, op, insertion) in [(last, ">", last + 1), (0, "<", 0)] {
+                            for value in [&mid, &domain[endpoint]] {
+                                budget.charge(
+                                    1 + if let R::String(v) = value { v.len() } else { 0 },
+                                )?;
+                            }
+                            if crate::expression::binary(
+                                op,
+                                mid.clone(),
+                                domain[endpoint].clone(),
+                                budget,
+                            )?
+                            .truthy()
+                            {
+                                index = insertion;
+                                break;
+                            }
+                        }
+                        budget.items(domain_len)?;
+                        budget.charge(domain.len().saturating_sub(index).saturating_add(1))?;
+                        domain.insert(index, mid);
+                    }
+                    if let Value::Object(properties) = &mut resolved {
+                        properties.retain(|(key, _)| {
+                            !["domainMin", "domainMax", "domainMid"]
+                                .iter()
+                                .any(|name| key.iter().copied().eq(name.encode_utf16()))
+                        });
+                    }
+                    set_field(&mut resolved, "zero", Value::Bool(false))?;
+                }
+                budget.items(domain.len())?;
+                budget.charge(domain.len())?;
+                let values = domain
+                    .into_iter()
+                    .map(|value| {
+                        value.coercion_work(budget)?;
+                        Ok(Value::Number(value.number()))
+                    })
+                    .collect::<Result<Vec<_>, String>>()?;
+                set_field(&mut resolved, "domain", Value::Array(values))?;
+            }
             set_field(&mut resolved, "range", Value::Array(range))?;
             let mut scale = Scale::new(&resolved)?;
             if kind != "bin-ordinal"
@@ -4982,6 +5118,193 @@ mod raw_domain_tests {
                 .unwrap_err()
                 .contains("domainRaw must resolve to an array or null")
             );
+        }
+    }
+}
+
+#[cfg(test)]
+mod domain_option_tests {
+    use super::*;
+
+    fn parse(source: &str) -> Value {
+        mcp_protocol_rust::json::parse(source.as_bytes(), Default::default()).unwrap()
+    }
+
+    fn input(id: &str, budget: &mut Budget) -> R {
+        match id {
+            "undefined" => R::Undefined,
+            "null" => R::Null,
+            "string" => R::string("2"),
+            "nested-null" => R::array(vec![R::array(vec![R::Null])]),
+            "date" => R::Date(std::rc::Rc::new(std::cell::Cell::new(2.))),
+            "bool" => R::Bool(true),
+            "false" => R::Bool(false),
+            "negative-zero" => R::Number(-0.),
+            "nan" => R::Number(f64::NAN),
+            "empty-string" => R::string(""),
+            "empty-array" => R::array(vec![]),
+            "hole" => {
+                let mut value = R::array(vec![]);
+                value.set_field("length", R::Number(1.), budget).unwrap();
+                value
+            }
+            "shared" => {
+                let value = R::array(vec![R::string("2")]);
+                R::array(vec![value.clone(), value])
+            }
+            "cyclic-object" | "cyclic-array" => {
+                let mut value = if id == "cyclic-object" {
+                    R::object([])
+                } else {
+                    R::array(vec![])
+                };
+                value
+                    .set_field(
+                        if id == "cyclic-object" { "self" } else { "0" },
+                        value.clone(),
+                        budget,
+                    )
+                    .unwrap();
+                value
+            }
+            "recovery" => R::Number(2.),
+            _ => panic!("unknown input {id}"),
+        }
+    }
+
+    fn expected(value: &Value) -> Value {
+        if value.get("type").map(text).as_deref() == Some("number") {
+            Value::Number(number(value.get("value").unwrap()))
+        } else {
+            value.clone()
+        }
+    }
+
+    fn equal(a: &Value, b: &Value) -> bool {
+        match (a, b) {
+            (Value::Number(a), Value::Number(b)) => {
+                a.to_bits() == b.to_bits() || a.is_nan() && b.is_nan()
+            }
+            _ => a == b,
+        }
+    }
+
+    #[test]
+    fn domain_options_order_original_values_before_numeric_setter() {
+        let fixture = parse(include_str!("../test/domain-options-reference.json"));
+        let Value::Array(cases) = fixture.get("cases").unwrap() else {
+            panic!()
+        };
+        let mut failures = Vec::new();
+        for case in cases {
+            let id = text(case.get("id").unwrap());
+            let mut budget = Budget::new(1_000_000, 10_000);
+            let held = input(&text(case.get("input").unwrap()), &mut budget);
+            let mut context = RenderContext::default();
+            context.signals.insert("input".into(), held.clone());
+            if let Err(error) = initialize(
+                &mut context,
+                case.get("spec").unwrap(),
+                &BTreeMap::new(),
+                &mut budget,
+            ) {
+                failures.push(format!("{id}: {error}"));
+                continue;
+            }
+            let Value::Array(want) = case.get("domain").unwrap() else {
+                panic!()
+            };
+            let actual = &context.scales["s"].domain;
+            if actual.len() != want.len()
+                || !actual.iter().zip(want).all(|(a, b)| equal(a, &expected(b)))
+            {
+                failures.push(format!("{id}: domain {actual:?} != {want:?}"));
+            }
+            let mapped = context.scale("s", &R::Number(4.), &mut budget).unwrap();
+            let want = case.get("mapped").unwrap();
+            if want.get("type").map(text).as_deref() == Some("undefined") {
+                if !matches!(mapped, R::Undefined) {
+                    failures.push(format!("{id}: expected undefined map, {mapped:?}"));
+                }
+            } else {
+                let want = expected(want);
+                let actual = mapped.into_value(&mut budget, 0).unwrap();
+                if !equal(&actual, &want) && case.get("mappedExclusion").is_none() {
+                    failures.push(format!("{id}: map {actual:?} != {want:?}"));
+                }
+            }
+            if !matches!(held, R::Number(n) if n.is_nan()) {
+                assert_eq!(context.signals["input"], held, "{id} retained input");
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn domain_option_comparisons_coercion_and_insertion_prepay_and_recover() {
+        for option in ["domainMin", "domainMax", "domainMid"] {
+            let spec = parse(&format!(
+                r#"{{"scales":[{{"name":"s","domain":["2","10"],"{option}":{{"signal":"input"}},"range":[0,100],"zero":false}}]}}"#
+            ));
+            for nested in [false, true] {
+                let held = R::string(format!("{}3", " ".repeat(512)));
+                let held = if nested {
+                    R::array(vec![R::array(vec![held])])
+                } else {
+                    held
+                };
+                let run = |budget: &mut Budget| {
+                    let mut context = RenderContext::default();
+                    context.signals.insert("input".into(), held.clone());
+                    initialize(&mut context, &spec, &BTreeMap::new(), budget)?;
+                    Ok::<_, String>(context)
+                };
+                let mut budget = Budget::new(1_000_000, 1000);
+                let context = run(&mut budget).unwrap();
+                let used = 1_000_000 - budget.remaining;
+                assert!(used > 512);
+                assert!(
+                    run(&mut Budget::new(used - 1, 1000))
+                        .unwrap_err()
+                        .contains("operation limit")
+                );
+                assert_eq!(
+                    run(&mut Budget::new(used, 1000)).unwrap().scales["s"],
+                    context.scales["s"]
+                );
+                let mut minimum = 1;
+                while run(&mut Budget::new(1_000_000, minimum)).is_err() {
+                    minimum += 1;
+                    assert!(minimum < 100);
+                }
+                assert!(
+                    run(&mut Budget::new(1_000_000, minimum - 1))
+                        .unwrap_err()
+                        .contains("item limit")
+                );
+                let mut recovered = context;
+                let scale = recovered.scales["s"].clone();
+                recovered.signals.insert("input".into(), R::Number(4.));
+                assert!(
+                    initialize(
+                        &mut recovered,
+                        &spec,
+                        &BTreeMap::new(),
+                        &mut Budget::new(1, 1000)
+                    )
+                    .is_err()
+                );
+                assert_eq!(recovered.scales["s"], scale);
+                initialize(
+                    &mut recovered,
+                    &spec,
+                    &BTreeMap::new(),
+                    &mut Budget::new(1_000_000, 1000),
+                )
+                .unwrap();
+                assert!(recovered.scales["s"].domain.contains(&Value::Number(4.)));
+                eprintln!("{option} nested={nested} exact operations={used} items={minimum}");
+            }
         }
     }
 }

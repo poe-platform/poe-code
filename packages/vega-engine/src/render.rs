@@ -962,31 +962,36 @@ impl Renderer<'_> {
                     }
                 }
             }
-            if let (Some(id), Some(state)) = (id, &self.context.state)
-                && let Some(values) = state.borrow_mut().hover_values.remove(id)
-                && entered
-            {
-                for (key, value) in values {
-                    if matches!(value, E::Undefined) {
-                        result.remove(&key);
-                    } else {
-                        result.insert(key, value);
-                    }
-                }
-            }
             if let Some(id) = id {
                 self.scene_item(mark, datum, &result, kind, id)?;
             }
-            let hover = id.is_some_and(|id| {
-                self.context
-                    .state
-                    .as_ref()
-                    .is_some_and(|state| state.borrow().hover.as_deref() == Some(id))
+            let event_item = self.context.event.field("item");
+            let event_type = self.context.event.field("type").text();
+            let same_mark = item.as_ref().is_some_and(|item| {
+                event_item.get("mark").is_some() && item.field("mark") == event_item.field("mark")
             });
+            let directive = if same_mark {
+                match event_type.as_str() {
+                    "pointerover" | "mouseover" => Some("hover"),
+                    "pointerout" | "mouseout" => Some("update"),
+                    _ => None,
+                }
+            } else {
+                None
+            };
+            let selected = if let Some(directive) = directive {
+                // View.hover's array directive requires a hover encoder. Its
+                // parameter reflow applies the selected set to the owning mark.
+                (encoding.and_then(|e| e.get("hover")).is_some()
+                    && (update || item.as_ref() == Some(&event_item)))
+                .then_some(directive)
+            } else {
+                update.then_some("update")
+            };
             for set in ["enter", "update", "hover"] {
                 if (set == "enter" && entered)
-                    || (set == "update" && entered && !update)
-                    || (set == "hover" && !hover)
+                    || (set == "update" && entered && selected != Some("update"))
+                    || (set == "hover" && selected != Some("hover"))
                 {
                     continue;
                 }
@@ -994,19 +999,6 @@ impl Renderer<'_> {
                     for (key, value) in entries {
                         self.budget.charge(1)?;
                         let name = String::from_utf16_lossy(key);
-                        if set == "hover"
-                            && let (Some(id), Some(state)) = (id, &self.context.state)
-                        {
-                            state
-                                .borrow_mut()
-                                .hover_values
-                                .entry(id.into())
-                                .or_default()
-                                .insert(
-                                    name.clone(),
-                                    result.get(&name).cloned().unwrap_or(E::Undefined),
-                                );
-                        }
                         let value = self.context.encode(value, datum, self.budget)?;
                         if let Some(item) = &mut item {
                             item.set_field(&name, value.clone(), self.budget)?;
@@ -1731,7 +1723,7 @@ impl Renderer<'_> {
             let mut rows = if resume_force.is_some() {
                 Vec::new()
             } else {
-                joined
+                let encoded = joined
                     .iter()
                     .map(|(item, entered, _)| {
                         let datum = item.field("datum");
@@ -1739,7 +1731,17 @@ impl Renderer<'_> {
                             self.properties(mark, &datum, &kind, Some((item, *entered)), update)?;
                         self.scene_item(mark, &datum, &p, &kind, &item.field("id").text())
                     })
-                    .collect::<Result<Vec<_>, String>>()?
+                    .collect::<Result<Vec<_>, String>>();
+                match encoded {
+                    Ok(rows) => rows,
+                    Err(error) => {
+                        self.context
+                            .mark_membership
+                            .borrow_mut()
+                            .insert(membership_id, membership);
+                        return Err(error);
+                    }
+                }
             };
             let indices = joined
                 .iter()
@@ -4225,38 +4227,25 @@ impl Renderer<'_> {
                 }
             }
         }
-        let baseline = self
-            .context
-            .state
-            .as_ref()
-            .and_then(|state| state.borrow_mut().hover_values.remove(&id));
-        let was_hovered = baseline.is_some();
-        let baseline = baseline.unwrap_or_default();
-        let hover = self
-            .context
-            .state
-            .as_ref()
-            .is_some_and(|state| state.borrow().hover.as_deref() == Some(&id));
-        let target = self.context.event.field("item.id").text() == id;
+        let event_id = self.context.event.field("item.id").text();
         let event_type = self.context.event.field("type").text();
-        let hover_enter = hover
-            && (!was_hovered
-                || (target && matches!(event_type.as_str(), "pointerover" | "mouseover")));
-        if retained && encode.and_then(|encode| encode.get("hover")).is_some() {
-            if (!hover && was_hovered)
-                || (target && matches!(event_type.as_str(), "pointerout" | "mouseout"))
-            {
-                update = true;
-            } else if hover_enter && previous.is_some() {
-                update = false;
+        let owner = format!("{}/{part}:", self.guide_id);
+        self.budget.charge(owner.len() + event_id.len())?;
+        let directive = if event_id.starts_with(&owner) {
+            match event_type.as_str() {
+                "pointerover" | "mouseover" => Some("hover"),
+                "pointerout" | "mouseout" => Some("update"),
+                _ => None,
             }
-            if hover && let Some(state) = &self.context.state {
-                // Retain the existing hover marker without replaying its encoder.
-                state
-                    .borrow_mut()
-                    .hover_values
-                    .insert(id.clone(), baseline.clone());
-            }
+        } else {
+            None
+        };
+        let mut hover = false;
+        if let Some(directive) = directive {
+            let touched = update || event_id == id;
+            let enabled = encode.and_then(|e| e.get("hover")).is_some();
+            hover = enabled && touched && directive == "hover";
+            update = enabled && touched && directive == "update";
         }
         let mut entered = RuntimeProperties::new();
         if let Some(Value::Object(entries)) = encode.and_then(|encode| encode.get("enter")) {
@@ -4302,7 +4291,7 @@ impl Renderer<'_> {
                 }
             }
             for set in ["enter", "update", "hover"] {
-                if (set == "hover" && (!hover || (retained && !hover_enter)))
+                if (set == "hover" && !hover)
                     || (retained && previous.is_some() && set == "enter")
                     || (retained && !update && set == "update")
                 {
@@ -4313,27 +4302,10 @@ impl Renderer<'_> {
                         self.budget.charge(1)?;
                         let name = String::from_utf16_lossy(name);
                         let value = if set == "enter" && previous.is_some() {
-                            baseline
-                                .get(&name)
-                                .cloned()
-                                .or_else(|| entered.get(&name).cloned())
-                                .unwrap_or(E::Undefined)
+                            entered.get(&name).cloned().unwrap_or(E::Undefined)
                         } else {
                             self.context.encode(value, &runtime_datum, self.budget)?
                         };
-                        if set == "hover"
-                            && let Some(state) = &self.context.state
-                        {
-                            state
-                                .borrow_mut()
-                                .hover_values
-                                .entry(id.clone())
-                                .or_default()
-                                .insert(
-                                    name.clone(),
-                                    properties.get(&name).cloned().unwrap_or(E::Undefined),
-                                );
-                        }
                         if let Some(item) = &mut item {
                             item.set_field(&name, value.clone(), self.budget)?;
                         }
@@ -4386,9 +4358,7 @@ impl Renderer<'_> {
                 self.context.signals.remove("item");
             }
         }
-        if result.is_ok()
-            && let Some(membership) = membership
-        {
+        if let Some(membership) = membership {
             self.context
                 .mark_membership
                 .borrow_mut()
@@ -9309,6 +9279,7 @@ mod tests {
                     context.signals.insert(name.into(), E::Number(value));
                 }
                 render(&source, &mut context, &mut budget).unwrap();
+                context.event = E::Null;
                 let item = guide_items(&context, "tracked")[0].clone();
                 assert_eq!(item, *first.get_or_insert_with(|| item.clone()));
                 assert_eq!(item.field("selfRef"), item);
@@ -9330,12 +9301,23 @@ mod tests {
             let id = item.field("id").text();
             assert!(context.mark_membership.borrow().contains_key(&id));
             context.state.as_ref().unwrap().borrow_mut().hover = Some(id.clone());
+            context.event = E::object([
+                ("type".into(), E::string("pointerover")),
+                ("item".into(), item.clone()),
+            ]);
             render(&source, &mut context, &mut budget).unwrap();
+            context.event = E::Null;
             assert_eq!(item.field("fill").text(), "red");
             render(&source, &mut context, &mut budget).unwrap();
+            context.event = E::Null;
             assert_eq!(item.field("counter").number(), 3.);
             context.state.as_ref().unwrap().borrow_mut().hover = None;
+            context.event = E::object([
+                ("type".into(), E::string("pointerout")),
+                ("item".into(), item.clone()),
+            ]);
             render(&source, &mut context, &mut budget).unwrap();
+            context.event = E::Null;
             assert_eq!(item.field("counter").number(), 5.);
             render(&spec("{}"), &mut context, &mut budget).unwrap();
             assert!(!context.mark_membership.borrow().contains_key(&id));
@@ -9770,6 +9752,7 @@ mod tests {
                         context.signals.insert(name.into(), E::Number(value));
                     }
                     render(&source, &mut context, &mut budget).unwrap();
+                    context.event = E::Null;
                     let item = guide_items(&context, "tracked")[0].clone();
                     assert_eq!(item, *first.get_or_insert_with(|| item.clone()));
                     assert_eq!(item.field("selfRef"), item);
@@ -9832,10 +9815,20 @@ mod tests {
                 let id = item.field("id").text();
                 assert!(context.mark_membership.borrow().contains_key(&id));
                 context.state.as_ref().unwrap().borrow_mut().hover = Some(id.clone());
+                context.event = E::object([
+                    ("type".into(), E::string("pointerover")),
+                    ("item".into(), item.clone()),
+                ]);
                 render(&source, &mut context, &mut budget).unwrap();
+                context.event = E::Null;
                 assert_eq!(item.field("fill").text(), "red");
                 context.state.as_ref().unwrap().borrow_mut().hover = None;
+                context.event = E::object([
+                    ("type".into(), E::string("pointerout")),
+                    ("item".into(), item.clone()),
+                ]);
                 render(&source, &mut context, &mut budget).unwrap();
+                context.event = E::Null;
                 assert_eq!(item.field("fill").text(), "red");
                 assert_eq!(
                     item.field("counter").number(),
@@ -10108,14 +10101,25 @@ mod tests {
         let mut context =
             crate::prepare::prepare(&source, &Value::Null, &BTreeMap::new(), &mut budget).unwrap();
         render(&source, &mut context, &mut budget).unwrap();
+        context.event = E::Null;
         let item = guide_items(&context, "titleBox")[0].clone();
         let id = item.field("id").text();
         assert!(context.mark_membership.borrow().contains_key(&id));
         context.state.as_ref().unwrap().borrow_mut().hover = Some(id.clone());
+        context.event = E::object([
+            ("type".into(), E::string("pointerover")),
+            ("item".into(), item.clone()),
+        ]);
         render(&source, &mut context, &mut budget).unwrap();
+        context.event = E::Null;
         assert_eq!(item.field("fill").text(), "blue");
         context.state.as_ref().unwrap().borrow_mut().hover = None;
+        context.event = E::object([
+            ("type".into(), E::string("pointerout")),
+            ("item".into(), item.clone()),
+        ]);
         render(&source, &mut context, &mut budget).unwrap();
+        context.event = E::Null;
         assert_eq!(item.field("fill").text(), "blue");
         assert_eq!(guide_items(&context, "titleBox")[0], item);
         render(&spec("{}"), &mut context, &mut budget).unwrap();
@@ -10743,7 +10747,7 @@ mod tests {
     }
 
     #[test]
-    fn enter_runs_once_updates_run_each_frame_and_hover_restores_original_values() {
+    fn enter_runs_once_and_hover_directives_preserve_enter_only_properties() {
         let source = spec(
             r#"{"signals":[{"name":"position","value":10},{"name":"color","value":"blue"}],"marks":[{"type":"symbol","encode":{"enter":{"x":{"signal":"position"},"fill":{"signal":"color"}},"update":{"y":{"signal":"position"}},"hover":{"fill":{"value":"red"}}}}]}"#,
         );
@@ -10756,15 +10760,358 @@ mod tests {
         )
         .unwrap();
         render(&source, &mut context, &mut budget).unwrap();
+        context.event = E::Null;
         context.signals.insert("position".into(), E::Number(20.));
         context.signals.insert("color".into(), E::string("green"));
+        render(&source, &mut context, &mut budget).unwrap();
+        let item = context.scene.borrow()["$/0:0"].clone();
         context.state.as_ref().unwrap().borrow_mut().hover = Some("$/0:0".into());
+        context.event = E::object([
+            ("type".into(), E::string("pointerover")),
+            ("item".into(), item.clone()),
+        ]);
         let output = render(&source, &mut context, &mut budget).unwrap();
+        context.event = E::Null;
         assert!(output.contains("translate(10,20)"), "{output}");
         assert!(output.contains("fill=\"red\""));
         context.state.as_ref().unwrap().borrow_mut().hover = None;
+        context.event = E::object([
+            ("type".into(), E::string("pointerout")),
+            ("item".into(), item.clone()),
+        ]);
         let output = render(&source, &mut context, &mut budget).unwrap();
-        assert!(output.contains("fill=\"blue\""), "{output}");
+        context.event = E::Null;
+        assert!(output.contains("fill=\"red\""), "{output}");
+    }
+
+    #[test]
+    fn hover_directives_match_recorded_mark_and_guide_scopes() {
+        let fixture = spec(include_str!("../test/hover-encoding-reference.json"));
+        let Value::Array(cases) = fixture.get("cases").unwrap() else {
+            panic!()
+        };
+        let Value::Array(actions) = fixture.get("actions").unwrap() else {
+            panic!()
+        };
+        let mut failures = Vec::new();
+        for case in cases {
+            let source = case.get("spec").unwrap();
+            let kind = text(case.get("kind").unwrap());
+            let Value::Array(states) = case.get("states").unwrap() else {
+                panic!()
+            };
+            let mut budget = Budget::new(20_000_000, 100_000);
+            let mut context =
+                crate::prepare::prepare(source, &Value::Null, &BTreeMap::new(), &mut budget)
+                    .unwrap();
+            let mut first = Vec::new();
+            let mut stamps = Vec::new();
+            let mut counts = Vec::new();
+            for (step, (action, expected)) in actions.iter().zip(states).enumerate() {
+                if let Some(name) = action.get("signal") {
+                    let name = text(name);
+                    let value = runtime(action.get("value").unwrap().clone());
+                    context.signals.insert(name.clone(), value.clone());
+                    if action.get("force") == Some(&Value::Bool(true)) {
+                        context
+                            .state
+                            .as_ref()
+                            .unwrap()
+                            .borrow_mut()
+                            .force_signal("$", &name);
+                    }
+                    if name == "rowValues" && context.datasets.contains_key("rows") {
+                        context
+                            .datasets
+                            .insert("rows".into(), value.as_array().unwrap().to_vec());
+                        *context.revisions.entry("rows".into()).or_default() += 1;
+                    }
+                }
+                context.event = if let Some(event) = action.get("event") {
+                    let items = guide_items(&context, "tracked");
+                    let index = if matches!(kind.as_str(), "line" | "area" | "trail") {
+                        0
+                    } else {
+                        number(action.get("target").unwrap()).min((items.len() - 1) as f64) as usize
+                    };
+                    let item = items[index].clone();
+                    let event = text(event);
+                    if event == "pointerover" {
+                        context.state.as_ref().unwrap().borrow_mut().hover =
+                            Some(item.field("id").text());
+                    }
+                    if event == "pointerout" {
+                        context.state.as_ref().unwrap().borrow_mut().hover = None;
+                    }
+                    E::object([("type".into(), E::string(event)), ("item".into(), item)])
+                } else {
+                    E::Null
+                };
+                render(source, &mut context, &mut budget).unwrap();
+                let items = guide_items(&context, "tracked");
+                if step == 0 {
+                    first = items.clone();
+                    stamps = vec![[E::Undefined, E::Undefined]; items.len()];
+                    counts = vec![[0usize; 2]; items.len()];
+                }
+                let Value::Array(expected) = expected else {
+                    panic!()
+                };
+                for (index, (item, expected)) in items.iter().zip(expected).enumerate() {
+                    for (j, field) in ["stamp", "hoverStamp"].iter().enumerate() {
+                        let value = item.field(field);
+                        if value != E::Undefined && value != stamps[index][j] {
+                            counts[index][j] += 1;
+                        }
+                        stamps[index][j] = value;
+                    }
+                    let datum = item.field("datum");
+                    let key = datum
+                        .get("k")
+                        .or_else(|| datum.get("value"))
+                        .unwrap_or(E::Null);
+                    let actual = E::array(vec![
+                        E::Bool(item == &first[index]),
+                        E::Bool(item.field("selfRef") == *item),
+                        key,
+                        item.field("counter"),
+                        item.field("hoverCount"),
+                        item.get("hoverOnly").unwrap_or(E::Null),
+                        item.field("opacity"),
+                        item.get("fill").unwrap_or(E::Null),
+                        E::Number(counts[index][0] as f64),
+                        E::Number(counts[index][1] as f64),
+                    ])
+                    .into_value(&mut budget, 0)
+                    .unwrap();
+                    if &actual != expected {
+                        failures.push(format!(
+                            "{kind} step{step} row{index}: {actual:?} != {expected:?}"
+                        ));
+                    }
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn hover_missing_sets_and_error_recovery_match_recorded_upstream() {
+        let fixture = spec(include_str!("../test/hover-edge-reference.json"));
+        let Value::Array(cases) = fixture.get("cases").unwrap() else {
+            panic!()
+        };
+        let mut failures = Vec::new();
+        for case in cases {
+            let source = case.get("spec").unwrap();
+            let mode = text(case.get("mode").unwrap());
+            let Value::Array(actions) = case.get("actions").unwrap() else {
+                panic!()
+            };
+            let Value::Array(states) = case.get("states").unwrap() else {
+                panic!()
+            };
+            let mut budget = Budget::new(5_000_000, 10_000);
+            let mut context =
+                crate::prepare::prepare(source, &Value::Null, &BTreeMap::new(), &mut budget)
+                    .unwrap();
+            let authored = context.signals.get("item").cloned();
+            let mut error_count = 0.;
+            let mut first = Vec::new();
+            for (step, (action, expected)) in actions.iter().zip(states).enumerate() {
+                if let Some(signal) = action.get("signal") {
+                    let (name, value) = if matches!(signal, Value::Number(_)) {
+                        ("tick".into(), signal)
+                    } else {
+                        (text(signal), action.get("value").unwrap())
+                    };
+                    context.signals.insert(name, runtime(value.clone()));
+                }
+                context.event = if let Some(event) = action.get("event") {
+                    let items = guide_items(&context, "tracked");
+                    let item =
+                        items[action.get("target").map(number).unwrap_or(0.) as usize].clone();
+                    let event = text(event);
+                    context.state.as_ref().unwrap().borrow_mut().hover =
+                        (event == "pointerover").then(|| item.field("id").text());
+                    E::object([("type".into(), E::string(event)), ("item".into(), item)])
+                } else {
+                    E::Null
+                };
+                if let Err(error) = render(source, &mut context, &mut budget) {
+                    assert!(error.contains("Cannot access property"), "{error}");
+                    error_count += 1.;
+                }
+                assert_eq!(context.signals.get("item"), authored.as_ref());
+                let items = guide_items(&context, "tracked");
+                if step == 0 {
+                    first = items.clone();
+                }
+                let expected_items = if let Some(Value::Array(items)) = expected.get("items") {
+                    items.as_slice()
+                } else {
+                    std::slice::from_ref(expected)
+                };
+                for (index, (item, expected)) in items.iter().zip(expected_items).enumerate() {
+                    assert_eq!(item, &first[index]);
+                    assert_eq!(item.field("self"), *item);
+                    for field in [
+                        "counter",
+                        "hoverCount",
+                        "hoverOnly",
+                        "afterUpdate",
+                        "afterHover",
+                        "badUpdate",
+                        "badHover",
+                        "opacity",
+                        "fill",
+                    ] {
+                        if let Some(expected) = expected.get(field) {
+                            let actual = item
+                                .get(field)
+                                .unwrap_or(E::Null)
+                                .into_value(&mut budget, 0)
+                                .unwrap();
+                            if &actual != expected {
+                                failures.push(format!("{mode} step{step} row{index} {field}: {actual:?} != {expected:?}"));
+                            }
+                        }
+                    }
+                    if let Some(errors) = expected.get("errors")
+                        && number(errors) != error_count
+                    {
+                        failures.push(format!("{mode} step{step} errors {error_count}"));
+                    }
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn hover_directives_restore_item_binding_at_every_operation_cutoff() {
+        let fixture = spec(include_str!("../test/hover-edge-reference.json"));
+        let Value::Array(cases) = fixture.get("cases").unwrap() else {
+            panic!()
+        };
+        for case in cases.iter().filter(|case| {
+            case.get("mode")
+                .is_some_and(|mode| text(mode).starts_with("failure"))
+        }) {
+            let source = case.get("spec").unwrap();
+            for event in ["pointerover", "pointerout"] {
+                let mut measured = 0;
+                for pass in 0..2 {
+                    let limits = if pass == 0 {
+                        vec![100_000]
+                    } else {
+                        (0..=measured).collect()
+                    };
+                    for operations in limits {
+                        let mut budget = Budget::new(100_000, 10_000);
+                        let context = crate::prepare::prepare(
+                            source,
+                            &Value::Null,
+                            &BTreeMap::new(),
+                            &mut budget,
+                        )
+                        .unwrap();
+                        let authored = context.signals.get("item").cloned();
+                        let mut renderer = Renderer {
+                            context,
+                            budget: &mut budget,
+                            config: &Value::Null,
+                            style: Style::new("default").unwrap(),
+                            output: String::new(),
+                            next_id: 0,
+                            gradients: Vec::new(),
+                            layers: Vec::new(),
+                            fonts: &[],
+                            bounds: [0.; 4],
+                            layout_bounds: [[0.; 4]; 2],
+                            offset: [0.; 2],
+                            interaction: None,
+                            active_items: BTreeSet::new(),
+                            active_marks: BTreeSet::new(),
+                            guide_id: "$/title".into(),
+                            group: E::object([]),
+                        };
+                        let guide = source.get("title").map(|title| {
+                            let mut p = Properties::new();
+                            merge(&mut p, Some(title));
+                            p
+                        });
+                        let mark = source.get("marks").and_then(|v| {
+                            if let Value::Array(v) = v {
+                                v.first()
+                            } else {
+                                None
+                            }
+                        });
+                        let mut paint = Properties::new();
+                        let item = if let Some(guide) = &guide {
+                            renderer
+                                .guide_encode(&mut paint, guide, "group", &E::Null)
+                                .unwrap()
+                                .unwrap()
+                        } else {
+                            let mark = mark.unwrap();
+                            let item = renderer
+                                .scene_item(
+                                    mark,
+                                    &E::Null,
+                                    &RuntimeProperties::new(),
+                                    "rect",
+                                    "$/0:0",
+                                )
+                                .unwrap();
+                            renderer
+                                .properties(mark, &E::Null, "rect", Some((&item, false)), true)
+                                .unwrap();
+                            item
+                        };
+                        renderer.context.event = E::object([
+                            ("type".into(), E::string(event)),
+                            ("item".into(), item.clone()),
+                        ]);
+                        renderer.budget.remaining = operations;
+                        let result = if let Some(guide) = &guide {
+                            renderer
+                                .guide_encode(&mut paint, guide, "group", &E::Null)
+                                .map(|_| ())
+                        } else {
+                            renderer
+                                .properties(
+                                    mark.unwrap(),
+                                    &E::Null,
+                                    "rect",
+                                    Some((&item, true)),
+                                    false,
+                                )
+                                .map(|_| ())
+                        };
+                        assert_eq!(
+                            renderer.context.signals.get("item"),
+                            authored.as_ref(),
+                            "{} {event} budget {operations}",
+                            text(case.get("mode").unwrap())
+                        );
+                        if pass == 0 {
+                            result.unwrap();
+                            measured = operations - renderer.budget.remaining;
+                        } else if operations == measured {
+                            result.unwrap();
+                            assert_eq!(renderer.budget.remaining, 0);
+                        } else {
+                            assert!(
+                                result.unwrap_err().contains("operation limit exceeded"),
+                                "{event} budget {operations}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
     }
 
     #[test]
@@ -11205,21 +11552,34 @@ mod tests {
         let mut context =
             crate::prepare::prepare(&source, &Value::Null, &BTreeMap::new(), &mut budget).unwrap();
         render(&source, &mut context, &mut budget).unwrap();
+        context.event = E::Null;
         let item = context.datasets["points"][0].clone();
         let mut input = context.signals["input"].clone();
         input.set_field("x", E::Number(20.), &mut budget).unwrap();
         render(&source, &mut context, &mut budget).unwrap();
+        context.event = E::Null;
         assert_eq!(item.field("x"), E::Number(10.));
         context.state.as_ref().unwrap().borrow_mut().hover = Some(item.field("id").text());
+        context.event = E::object([
+            ("type".into(), E::string("pointerover")),
+            ("item".into(), item.clone()),
+        ]);
         render(&source, &mut context, &mut budget).unwrap();
+        context.event = E::Null;
         assert_eq!(item.field("fill"), E::string("red"));
         context.state.as_ref().unwrap().borrow_mut().hover = None;
+        context.event = E::object([
+            ("type".into(), E::string("pointerout")),
+            ("item".into(), item.clone()),
+        ]);
         render(&source, &mut context, &mut budget).unwrap();
+        context.event = E::Null;
         assert_eq!(item.field("fill"), E::string("blue"));
         let mut datum = context.datasets["source"][0].clone();
         datum.set_field("y", E::Number(2.), &mut budget).unwrap();
         context.revisions.insert("source".into(), 2);
         render(&source, &mut context, &mut budget).unwrap();
+        context.event = E::Null;
         assert_eq!(item.field("x"), E::Number(20.));
         assert_eq!(item.field("y"), E::Number(2.));
         context
@@ -11228,6 +11588,7 @@ mod tests {
             .unwrap()
             .push(E::object([("y".into(), E::Number(3.))]));
         render(&source, &mut context, &mut budget).unwrap();
+        context.event = E::Null;
         assert_eq!(context.datasets["points"][0], item);
         assert_eq!(context.datasets["points"][1].field("x"), E::Number(20.));
         assert_eq!(context.datasets["points"][1].field("y"), E::Number(3.));
@@ -11647,10 +12008,16 @@ mod tests {
         let mut context =
             crate::prepare::prepare(&source, &Value::Null, &BTreeMap::new(), &mut budget).unwrap();
         render(&source, &mut context, &mut budget).unwrap();
+        context.event = E::Null;
         let item = context.datasets["box"][0].clone();
         context.signals.insert("d".into(), E::Number(9.));
         context.state.as_ref().unwrap().borrow_mut().hover = Some(item.field("id").text());
+        context.event = E::object([
+            ("type".into(), E::string("pointerover")),
+            ("item".into(), item.clone()),
+        ]);
         let output = render(&source, &mut context, &mut budget).unwrap();
+        context.event = E::Null;
         assert_eq!(context.datasets["box"][0], item);
         assert_eq!(item.field("padding"), E::Number(3.));
         assert_eq!(item.field("fill"), E::string("blue"));
@@ -11660,7 +12027,12 @@ mod tests {
             "{output}"
         );
         context.state.as_ref().unwrap().borrow_mut().hover = None;
+        context.event = E::object([
+            ("type".into(), E::string("pointerout")),
+            ("item".into(), item.clone()),
+        ]);
         render(&source, &mut context, &mut budget).unwrap();
+        context.event = E::Null;
         assert_eq!(item.field("fill"), E::string("white"));
     }
 
@@ -11834,11 +12206,17 @@ mod tests {
         let mut context =
             crate::prepare::prepare(&source, &Value::Null, &BTreeMap::new(), &mut budget).unwrap();
         render(&source, &mut context, &mut budget).unwrap();
+        context.event = E::Null;
         let item = guide_items(&context, "entryBox")[0].clone();
         let datum = guide_items(&context, "entryLabel")[0].field("datum");
         context.signals.insert("color".into(), E::string("green"));
         context.state.as_ref().unwrap().borrow_mut().hover = Some(item.field("id").text());
+        context.event = E::object([
+            ("type".into(), E::string("pointerover")),
+            ("item".into(), item.clone()),
+        ]);
         let output = render(&source, &mut context, &mut budget).unwrap();
+        context.event = E::Null;
         assert_eq!(guide_items(&context, "entryBox")[0], item);
         assert_eq!(guide_items(&context, "entryLabel")[0].field("datum"), datum);
         assert_eq!(item.field("fill"), E::string("blue"));
@@ -11848,7 +12226,12 @@ mod tests {
             "{output}"
         );
         context.state.as_ref().unwrap().borrow_mut().hover = None;
+        context.event = E::object([
+            ("type".into(), E::string("pointerout")),
+            ("item".into(), item.clone()),
+        ]);
         let output = render(&source, &mut context, &mut budget).unwrap();
+        context.event = E::Null;
         assert_eq!(item.field("fill"), E::string("blue"));
         assert!(output.contains(r#"fill="blue" opacity="0.25""#), "{output}");
     }
@@ -15027,10 +15410,16 @@ mod tests {
             crate::prepare::prepare(&source, &Value::Null, &BTreeMap::new(), &mut budget).unwrap();
         context.emit_interaction_metadata = true;
         render(&source, &mut context, &mut budget).unwrap();
+        context.event = E::Null;
         let title = context.data("titleText").unwrap()[0].clone();
         context.signals.insert("d".into(), E::Number(9.));
         context.state.as_ref().unwrap().borrow_mut().hover = Some(title.field("id").text());
+        context.event = E::object([
+            ("type".into(), E::string("pointerover")),
+            ("item".into(), title.clone()),
+        ]);
         let output = render(&source, &mut context, &mut budget).unwrap();
+        context.event = E::Null;
         assert_eq!(context.data("titleText").unwrap()[0], title);
         assert_eq!(title.field("dx"), E::Number(3.));
         assert_eq!(title.field("fill"), E::string("blue"));
@@ -15040,7 +15429,12 @@ mod tests {
             context.data("titleGroup").unwrap()[0]
         );
         context.state.as_ref().unwrap().borrow_mut().hover = None;
+        context.event = E::object([
+            ("type".into(), E::string("pointerout")),
+            ("item".into(), title.clone()),
+        ]);
         render(&source, &mut context, &mut budget).unwrap();
+        context.event = E::Null;
         assert_eq!(title.field("fill"), E::string("red"));
     }
 
@@ -15228,16 +15622,28 @@ mod tests {
         let state = std::rc::Rc::new(std::cell::RefCell::new(crate::events::State::default()));
         context.state = Some(state.clone());
         let output = render(&source, &mut context, &mut Budget::new(100_000, 1000)).unwrap();
+        context.event = E::Null;
         assert!(output.contains("fill=\"blue\""));
+        let item = context.scene.borrow()["$/0:0"].clone();
         state.borrow_mut().hover = Some("$/0:0".into());
+        context.event = E::object([
+            ("type".into(), E::string("pointerover")),
+            ("item".into(), item.clone()),
+        ]);
         let output = render(&source, &mut context, &mut Budget::new(100_000, 1000)).unwrap();
+        context.event = E::Null;
         assert!(output.contains("fill=\"red\""));
         for event in ["pointerover", "pointerout"] {
             assert_eq!(state.borrow().listeners.get(event), Some(&false));
         }
         state.borrow_mut().hover = None;
+        context.event = E::object([
+            ("type".into(), E::string("pointerout")),
+            ("item".into(), item.clone()),
+        ]);
         let output = render(&source, &mut context, &mut Budget::new(100_000, 1000)).unwrap();
-        assert!(output.contains("fill=\"blue\""));
+        context.event = E::Null;
+        assert!(output.contains("fill=\"red\""));
     }
     #[test]
     fn text_baselines_use_recorded_pixel_offsets_and_default_line_height() {

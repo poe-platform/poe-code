@@ -9,7 +9,11 @@ export interface Builtin {
 }
 
 const unaryMath: Readonly<Record<string, (value: number) => number>> = {
-  abs: Math.abs, sign: value => value < 0 ? -1 : value > 0 ? 1 : 0, floor: Math.floor, ceil: Math.ceil, round: value => Math.sign(value) * Math.floor(Math.abs(value) + 0.5),
+  abs: Math.abs, sign: value => value < 0 ? -1 : value > 0 ? 1 : 0, floor: Math.floor, ceil: Math.ceil,
+  round: value => {
+    const integral = Math.trunc(value);
+    return Math.abs(value - integral) >= 0.5 ? integral + Math.sign(value) : integral;
+  },
   sqrt: Math.sqrt, exp: Math.exp, ln: Math.log,
   sin: sinDegrees, cos: cosDegrees, tan: tanDegrees,
   asin: value => inverseDegrees(Math.asin(value)), acos: value => inverseDegrees(Math.acos(value)), atan: value => inverseDegrees(Math.atan(value))

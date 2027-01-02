@@ -1,0 +1,146 @@
+[
+  {
+    "expression": "round(0)-(0)",
+    "result": "0"
+  },
+  {
+    "expression": "1/round(0)",
+    "result": "inf"
+  },
+  {
+    "expression": "round(-0)-(-0)",
+    "result": "0"
+  },
+  {
+    "expression": "1/round(-0)",
+    "result": "-inf"
+  },
+  {
+    "expression": "round(0.49999999999999994)-(0.49999999999999994)",
+    "result": "-0.5"
+  },
+  {
+    "expression": "1/round(0.49999999999999994)",
+    "result": "inf"
+  },
+  {
+    "expression": "round(-0.49999999999999994)-(-0.49999999999999994)",
+    "result": "0.5"
+  },
+  {
+    "expression": "1/round(-0.49999999999999994)",
+    "result": "-inf"
+  },
+  {
+    "expression": "round(.5)-(.5)",
+    "result": "0.5"
+  },
+  {
+    "expression": "1/round(.5)",
+    "result": "1"
+  },
+  {
+    "expression": "round(-.5)-(-.5)",
+    "result": "-0.5"
+  },
+  {
+    "expression": "1/round(-.5)",
+    "result": "-1"
+  },
+  {
+    "expression": "round(1.4999999999999998)-(1.4999999999999998)",
+    "result": "-0.5"
+  },
+  {
+    "expression": "1/round(1.4999999999999998)",
+    "result": "1"
+  },
+  {
+    "expression": "round(-1.4999999999999998)-(-1.4999999999999998)",
+    "result": "0.5"
+  },
+  {
+    "expression": "1/round(-1.4999999999999998)",
+    "result": "-1"
+  },
+  {
+    "expression": "round(4503599627370495)-(4503599627370495)",
+    "result": "0"
+  },
+  {
+    "expression": "1/round(4503599627370495)",
+    "result": "2.22045e-16"
+  },
+  {
+    "expression": "round(4503599627370495.5)-(4503599627370495.5)",
+    "result": "0.5"
+  },
+  {
+    "expression": "1/round(4503599627370495.5)",
+    "result": "2.22045e-16"
+  },
+  {
+    "expression": "round(4503599627370496)-(4503599627370496)",
+    "result": "0"
+  },
+  {
+    "expression": "1/round(4503599627370496)",
+    "result": "2.22045e-16"
+  },
+  {
+    "expression": "round(4503599627370497)-(4503599627370497)",
+    "result": "0"
+  },
+  {
+    "expression": "1/round(4503599627370497)",
+    "result": "2.22045e-16"
+  },
+  {
+    "expression": "round(-4503599627370497)-(-4503599627370497)",
+    "result": "0"
+  },
+  {
+    "expression": "1/round(-4503599627370497)",
+    "result": "-2.22045e-16"
+  },
+  {
+    "expression": "round(9007199254740991)-(9007199254740991)",
+    "result": "0"
+  },
+  {
+    "expression": "1/round(9007199254740991)",
+    "result": "1.11022e-16"
+  },
+  {
+    "expression": "round(-9007199254740991)-(-9007199254740991)",
+    "result": "0"
+  },
+  {
+    "expression": "1/round(-9007199254740991)",
+    "result": "-1.11022e-16"
+  },
+  {
+    "expression": "round(1e300)-(1e300)",
+    "result": "0"
+  },
+  {
+    "expression": "1/round(1e300)",
+    "result": "1e-300"
+  },
+  {
+    "expression": "round(1/0)-(1/0)",
+    "result": "nan"
+  },
+  {
+    "expression": "1/round(1/0)",
+    "result": "0"
+  },
+  {
+    "expression": "round(0/0)-(0/0)",
+    "result": "nan"
+  },
+  {
+    "expression": "1/round(0/0)",
+    "result": "nan"
+  }
+]

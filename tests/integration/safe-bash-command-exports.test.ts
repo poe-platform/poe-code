@@ -20,7 +20,7 @@ const documentEngines: Record<string, { replace?: boolean; engine: { execute(): 
 describe.each(commands)("$name public command contract", ({ name, api }) => {
   const stem = name.slice("safe-bash-command-".length).replace(/-wasm$/, "");
   const words = stem.split("-");
-  const title = words.map(word => word[0]!.toUpperCase() + word.slice(1)).join("");
+  const title = stem === "openscad" ? "OpenScad" : words.map(word => word[0]!.toUpperCase() + word.slice(1)).join("");
   const pluginName = title[0]!.toLowerCase() + title.slice(1);
 
   const requiredOptions = documentEngines[name];

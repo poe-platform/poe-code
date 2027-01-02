@@ -120,6 +120,11 @@ automatically subdivide their nonplanar sides using `$fn` or `$fs`; an explicit
 `slices` value takes precedence. Fine tessellation of large models can require
 higher geometry limits supplied by the caller. Unsupported modeling operations
 throw an explicit error. `meshBounds` and `meshVolume` inspect a generated solid.
+`await summarizeGeometry(geometry)` returns dimensions, bounds and contour or
+mesh counts using the same geometry limits and cancellation contract. Mesh
+counts describe the independent engine's actual faces and vertices; `convex`
+for a solid is its construction hint, not a separate convexity proof. Empty
+geometry has no bounding box, and preview layers do not enter the summary.
 `onDiagnostic` receives source-located geometry warnings and errors. A revolution
 whose profile crosses the rotation axis reports an error and contributes empty
 geometry, preserving the remaining model. Solid Boolean operations repair

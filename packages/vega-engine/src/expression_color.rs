@@ -1,5 +1,6 @@
 use super::{E, Result, Value};
 use std::rc::Rc;
+
 const CUBEHELIX: [f64; 5] = [-0.14861, 1.78277, -0.29227, -0.90649, 1.97294];
 #[derive(Clone, Debug)]
 pub struct Color {
@@ -66,23 +67,26 @@ impl Color {
             }
             "hsl" => {
                 let [h, s, l] = self.channels;
-                let h = if h.is_nan() {
-                    0.
-                } else {
-                    h.rem_euclid(360.) / 60.
-                };
-                let s = if s.is_nan() { 0. } else { s };
-                let chroma = (1. - (2. * l - 1.).abs()) * s;
-                let x = chroma * (1. - (h % 2. - 1.).abs());
-                let rgb = match h as usize {
-                    0 => [chroma, x, 0.],
-                    1 => [x, chroma, 0.],
-                    2 => [0., chroma, x],
-                    3 => [0., x, chroma],
-                    4 => [x, 0., chroma],
-                    _ => [chroma, 0., x],
-                };
-                rgb.map(|v| (v + l - chroma / 2.) * 255.)
+                let h = h % 360. + if h < 0. { 360. } else { 0. };
+                let s = if h.is_nan() || s.is_nan() { 0. } else { s };
+                let m2 = l + if l < 0.5 { l } else { 1. - l } * s;
+                let m1 = 2. * l - m2;
+                [
+                    if h >= 240. { h - 240. } else { h + 120. },
+                    h,
+                    if h < 120. { h + 240. } else { h - 120. },
+                ]
+                .map(|h| {
+                    255. * if h < 60. {
+                        m1 + (m2 - m1) * h / 60.
+                    } else if h < 180. {
+                        m2
+                    } else if h < 240. {
+                        m1 + (m2 - m1) * (240. - h) / 60.
+                    } else {
+                        m1
+                    }
+                })
             }
             "lab" | "hcl" => {
                 let [l, a, b] = if self.space == "hcl" {
@@ -498,4 +502,75 @@ fn named(source: &str) -> Option<&'static str> {
         "yellowgreen" => "#9acd32",
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hsl_conversion_matches_recorded_finite_and_nonfinite_channels() {
+        let fixture = mcp_protocol_rust::json::parse(
+            include_bytes!("../test/hsl-conversion-reference.json"),
+            Default::default(),
+        )
+        .unwrap();
+        let Value::Array(cases) = fixture.get("cases").unwrap() else {
+            panic!()
+        };
+        let number = |v: &Value| match v {
+            Value::Number(n) => *n,
+            Value::String(s) => match String::from_utf16_lossy(s).as_str() {
+                "NaN" => f64::NAN,
+                "Infinity" => f64::INFINITY,
+                "-Infinity" => f64::NEG_INFINITY,
+                "-0" => -0.,
+                _ => panic!(),
+            },
+            _ => panic!(),
+        };
+        let mut failures = Vec::new();
+        for case in cases {
+            let Value::Array(input) = case.get("input").unwrap() else {
+                panic!()
+            };
+            let Value::Array(expected) = case.get("rgb").unwrap() else {
+                panic!()
+            };
+            let color = Color {
+                space: "hsl",
+                channels: [number(&input[0]), number(&input[1]), number(&input[2])],
+                opacity: number(&input[3]),
+            };
+            let actual = color.rgb();
+            let rgb_exact = actual.iter().zip(expected).all(|(a, b)| {
+                let b = number(b);
+                (a.is_nan() && b.is_nan()) || a.to_bits() == b.to_bits()
+            });
+            let Value::String(css) = case.get("css").unwrap() else {
+                panic!()
+            };
+            let css_exact = if color.opacity.to_bits() == (-0_f64).to_bits() {
+                // Existing formatter boundary, separate from HSL conversion.
+                assert_eq!(String::from_utf16_lossy(css), "rgba(128, 128, 128, 0)");
+                color.css() == "rgba(128, 128, 128, -0)"
+            } else {
+                color.css() == String::from_utf16_lossy(css)
+            };
+            if !rgb_exact || !css_exact {
+                failures.push(format!(
+                    "{:?}: rgb {actual:?}, expected {expected:?}; css {:?}, expected {:?}",
+                    case.get("id").unwrap(),
+                    color.css(),
+                    String::from_utf16_lossy(css)
+                ));
+            }
+        }
+        assert!(
+            failures.is_empty(),
+            "{} mismatches:\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
+    }
 }

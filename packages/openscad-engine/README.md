@@ -180,6 +180,8 @@ Vertical text applies mark anchors using its vertical glyph origins and advances
 Arabic text selects joining forms, required ligatures and contextual substitutions,
 respects join controls, and places vowel marks after shadda. Cursive anchors
 connect adjacent letters, including chained baselines and interleaved marks.
+Hebrew text orders vowel points, dagesh and shin/sin dots for composition and
+positioning, with kerning applied in the script's reading direction.
 Devanagari text reorders vowel signs and reph, selects conjuncts and half forms
 from the supplied font, respects join controls, and positions Vedic marks.
 Metrics and outlines share these rules in horizontal and vertical text.

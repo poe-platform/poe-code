@@ -1,6 +1,8 @@
 import classes from "./combining-classes.json" with { type: "json" };
 import type { OpenTypeFont } from "./opentype.js";
 
+const hebrewMarkOrder = [22, 15, 16, 17, 23, 18, 19, 20, 21, 14, 24, 12, 25, 13, 10, 11];
+
 // Canonical combining classes from Unicode 17 UnicodeData.txt.
 function combiningClass(character: string): number {
   const code = character.codePointAt(0)!;
@@ -9,7 +11,12 @@ function combiningClass(character: string): number {
     const mid = (lower + upper) >>> 1, range = classes[mid]!;
     if (code < range[0]!) upper = mid;
     else if (code > range[1]!) lower = mid + 1;
-    else return range[2]!;
+    else {
+      const order = range[2]!;
+      // Hebrew typography orders shin/sin dots, dagesh and rafe before
+      // vowels so composition and mark anchors see their adjacent bases.
+      return hebrewMarkOrder[order - 10] ?? order;
+    }
   }
   return 0;
 }

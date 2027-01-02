@@ -89,7 +89,7 @@ export function* layoutText(parameters: TextParameters, font: OpenTypeFont, step
   let characters = [...parameters.text];
   const [script, language] = yield* textLanguage(characters, parameters.script, parameters.language, step);
   const vertical = parameters.direction === "ttb" || parameters.direction === "btt";
-  const rightToLeft = !vertical && script === 0x61726162;
+  const rightToLeft = !vertical && (script === 0x61726162 || script === 0x68656272);
   if ((parameters.direction === "rtl") !== rightToLeft || parameters.direction === "btt") {
     const clusters: string[] = [];
     if (rightToLeft || script === 0x64657661) for (const character of characters) {
@@ -117,7 +117,7 @@ export function* layoutText(parameters: TextParameters, font: OpenTypeFont, step
     if (code === 0x200c || code === 0x200d) glyph.joinControl = code;
     positioned.push(glyph);
   }
-  if (rightToLeft) yield* joinArabic(characters, positioned, step);
+  if (rightToLeft && script === 0x61726162) yield* joinArabic(characters, positioned, step);
   yield* font.position(positioned, step, allocate, vertical, script, language, rightToLeft);
   let advance = 0, crossAdvance = 0, minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   let ascent = -Infinity, descent = Infinity;

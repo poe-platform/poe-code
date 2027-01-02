@@ -290,7 +290,7 @@ export class OpenTypeFont {
         glyph.y += parent.y + attachment.y + origin[1] - current[1];
       }
     }
-    // Arabic substitutions and attachments use logical order. The completed
+    // Right-to-left substitutions and attachments use logical order. The completed
     // placements are consumed in visual order by both metrics and outlines.
     if (rightToLeft) for (let i = 0; i < Math.floor(glyphs.length / 2); i++) {
       if (step()) yield;

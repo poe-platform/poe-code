@@ -668,8 +668,8 @@ impl Scale {
         }
         let descending = numeric(&self.domain[0], budget)? > numeric(&self.domain[n - 1], budget)?;
         let mut boundary = n - 1;
-        for i in 1..n {
-            let endpoint = numeric(&self.domain[i], budget)?;
+        for (i, endpoint) in self.domain.iter().enumerate().take(n).skip(1) {
+            let endpoint = numeric(endpoint, budget)?;
             if if descending {
                 x >= endpoint
             } else {
@@ -725,8 +725,8 @@ impl Scale {
         let n = self.domain.len().min(self.range.len());
         let descending = numeric(&self.range[0], budget)? > numeric(&self.range[n - 1], budget)?;
         let mut boundary = n - 1;
-        for i in 1..n {
-            let endpoint = numeric(&self.range[i], budget)?;
+        for (i, endpoint) in self.range.iter().enumerate().take(n).skip(1) {
+            let endpoint = numeric(endpoint, budget)?;
             if if descending {
                 value >= endpoint
             } else {

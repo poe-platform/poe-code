@@ -18,14 +18,20 @@ function overlap(a: Bounds, b: Bounds): Bounds | undefined {
 /** Normalize Boolean expressions to a union of intersections, retaining whole
  * operands for the debugging renderer. Bounding boxes prune absent products;
  * no surface Boolean is needed outside geometry-producing nodes like render(). */
-export function* thrownTogether(scene: readonly SceneNode[], budget: GeometryBudget,
-  build: (node: SceneNode) => Generator<void, Operand | undefined>,
-  onDiagnostic?: (diagnostic: Diagnostic) => void): Generator<void, { dimension: 2 | 3 | undefined; mesh: Mesh; highlights: Mesh }> {
+export function* previewProducts(scene: readonly SceneNode[], budget: GeometryBudget,
+  build: (node: SceneNode, source: SceneNode) => Generator<void, Operand | undefined>,
+  onDiagnostic?: (diagnostic: Diagnostic) => void, csgLimit?: number, onLimit = onDiagnostic): Generator<void, { dimension: 2 | 3 | undefined; products: Product[]; limited: boolean }> {
   let dimension: 2 | 3 | undefined;
+  const detached: Term[] = [];
+  const maxElements = csgLimit === undefined ? Infinity : csgLimit + 1;
   const boundsByOperand = new WeakMap<Operand, Bounds>();
   function combine(operation: "union" | "intersection" | "difference", left: Term | undefined, right: Term | undefined): Term | undefined {
     if (!left) return operation === "union" ? right : undefined;
     if (!right) return operation === "intersection" ? undefined : left;
+    if (operation === "union" && left.highlight !== right.highlight) {
+      detached.push(left.highlight ? left : right);
+      return left.highlight ? right : left;
+    }
     const intersection = overlap(left.bounds, right.bounds);
     if (!intersection && operation !== "union") return operation === "difference" ? left : undefined;
     const bounds = operation === "union" ? {
@@ -33,18 +39,15 @@ export function* thrownTogether(scene: readonly SceneNode[], budget: GeometryBud
       max: left.bounds.max.map((value, axis) => Math.max(value, right.bounds.max[axis]!)) as Vec3,
     } : operation === "intersection" ? intersection! : left.bounds;
     budget.allocate(1, 0);
-    return { operation, left, right, bounds, highlight: operation === "difference" && left.highlight };
+    return { operation, left, right, bounds, highlight: operation === "difference" ? left.highlight : left.highlight && right.highlight };
   }
   function* join(terms: (Term | undefined)[], operation: "union" | "intersection"): Generator<void, Term | undefined> {
-    while (terms.length > 1) {
-      const next: (Term | undefined)[] = [];
-      for (let i = 0; i < terms.length; i += 2) {
-        if (budget.step()) yield;
-        next.push(i + 1 < terms.length ? combine(operation, terms[i], terms[i + 1]) : terms[i]);
-      }
-      terms = next;
+    let result = terms[0];
+    for (let i = 1; i < terms.length; i++) {
+      if (budget.step()) yield;
+      result = combine(operation, result, terms[i]);
     }
-    return terms[0];
+    return result;
   }
   function* visit(node: SceneNode, wrappers: SceneNode[], depth: number): Generator<void, Term | undefined> {
     if (budget.step()) yield;
@@ -57,7 +60,7 @@ export function* thrownTogether(scene: readonly SceneNode[], budget: GeometryBud
         if (budget.step()) yield;
         wrapped = { ...wrappers[i]!, modifiers: [], children: [wrapped] };
       }
-      const operand = yield* build(wrapped);
+      const operand = yield* build(wrapped, node);
       if (!operand) return undefined;
       dimension ??= operand.dimension;
       if (operand.dimension !== dimension) {
@@ -82,8 +85,9 @@ export function* thrownTogether(scene: readonly SceneNode[], budget: GeometryBud
       : yield* join(children, operation);
     return result && node.modifiers.includes("#") ? { ...result, highlight: true } : result;
   }
-  function* intersect(left: Product[], right: Product[]): Generator<void, Product[]> {
+  function* intersect(left: Product[], right: Product[]): Generator<void, { products: Product[]; elements: number } | undefined> {
     const result: Product[] = [];
+    let elements = 0;
     for (const a of left) for (const b of right) {
       if (budget.step()) yield;
       const bounds = a.bounds && b.bounds ? overlap(a.bounds, b.bounds) : a.bounds ?? b.bounds;
@@ -101,14 +105,16 @@ export function* thrownTogether(scene: readonly SceneNode[], budget: GeometryBud
           budget.allocate(1, 0); negative.push(operand); included.add(operand);
         }
       }
+      elements += positive.length + negative.length;
+      if (elements > maxElements) return undefined;
       budget.allocate(1, 0); result.push({ positive, negative, ...(bounds ? { bounds } : {}) });
     }
-    return result;
+    return { products: result, elements };
   }
-  function* products(root: Term): Generator<void, Product[]> {
+  function* products(root: Term): Generator<void, Product[] | undefined> {
     const pending: { term: Term; negative: boolean; expanded: boolean; highlight: boolean }[] = [{ term: root, negative: false, expanded: false, highlight: false }];
     const highlighted = new WeakMap<Operand, Operand>();
-    const results: Product[][] = [];
+    const results: { products: Product[]; elements: number }[] = [];
     while (pending.length) {
       if (budget.step()) yield;
       const entry = pending.pop()!, { term, negative, expanded } = entry;
@@ -124,7 +130,7 @@ export function* thrownTogether(scene: readonly SceneNode[], budget: GeometryBud
             highlighted.set(operand, selected); boundsByOperand.set(selected, term.bounds); operand = selected;
           }
         }
-        results.push([{ positive: negative ? [] : [operand], negative: negative ? [operand] : [], ...(negative ? {} : { bounds: term.bounds }) }]);
+        results.push({ products: [{ positive: negative ? [] : [operand], negative: negative ? [operand] : [], ...(negative ? {} : { bounds: term.bounds }) }], elements: 1 });
       } else if (!expanded) {
         budget.allocate(3, 0);
         pending.push({ term, negative, expanded: true, highlight },
@@ -134,19 +140,49 @@ export function* thrownTogether(scene: readonly SceneNode[], budget: GeometryBud
         const right = results.pop()!, left = results.pop()!;
         const union = (term.operation === "union") !== negative;
         if (union) {
-          if (budget.step(left.length + right.length)) yield;
-          budget.allocate(left.length + right.length, 0);
-          results.push([...left, ...right]);
-        } else results.push(yield* intersect(left, right));
+          const elements = left.elements + right.elements;
+          if (elements > maxElements) return undefined;
+          budget.allocate(right.products.length, 0);
+          for (const product of right.products) {
+            if (budget.step()) yield;
+            left.products.push(product);
+          }
+          results.push({ products: left.products, elements });
+        } else {
+          const result = yield* intersect(left.products, right.products);
+          if (!result) return undefined;
+          results.push(result);
+        }
       }
     }
-    return results[0]!;
+    return results[0]!.products;
   }
   const roots: (Term | undefined)[] = [];
   for (const node of scene) roots.push(yield* visit(node, [], 0));
   const root = yield* join(roots, "union");
+  let limited = false;
+  const normalized: Product[] = [];
+  for (const [index, tree] of [root, ...detached].entries()) {
+    if (!tree) continue;
+    const result = yield* products(tree);
+    if (result) {
+      if (budget.step(result.length)) yield;
+      budget.allocate(result.length, 0);
+      for (const product of result) normalized.push(product);
+    } else {
+      limited ||= index === 0;
+      onLimit?.({ severity: "warning", message: `Normalized tree is growing past ${csgLimit} elements. Aborting normalization.`, location: scene[0]!.location });
+      if (index === 0) onLimit?.({ severity: "warning", message: "CSG normalization resulted in an empty tree", location: scene[0]!.location });
+    }
+  }
+  return { dimension, products: normalized, limited };
+}
+
+/** Assemble whole operands only for the debugging renderer. Normal previews
+ * use the same product normalization to check limits, then evaluate the solid. */
+export function* thrownTogether(products: readonly Product[], budget: GeometryBudget): Generator<void, { mesh: Mesh; highlights: Mesh }> {
   const positive = new Set<Operand>(), negative = new Set<Operand>();
-  for (const product of root ? yield* products(root) : []) {
+  for (const product of products) {
     for (const operand of product.positive) { if (budget.step()) yield; positive.add(operand); }
     for (const operand of product.negative) { if (budget.step()) yield; negative.add(operand); }
   }
@@ -160,5 +196,5 @@ export function* thrownTogether(scene: readonly SceneNode[], budget: GeometryBud
       target.faces.push({ ...face, vertices: face.vertices.map(index => index + offset), ...(cut ? { cut: true } : {}) });
     }
   }
-  return { dimension, mesh, highlights };
+  return { mesh, highlights };
 }

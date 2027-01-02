@@ -1,0 +1,880 @@
+[
+  {
+    "source": "intersection(){union(){cube(4);translate([2,0,0])cube(4);}union(){cube(3);translate([1,0,0])cube(3);}}",
+    "limit": 0,
+    "limited": true
+  },
+  {
+    "source": "intersection(){union(){cube(4);translate([2,0,0])cube(4);}union(){cube(3);translate([1,0,0])cube(3);}}",
+    "limit": 1,
+    "limited": true
+  },
+  {
+    "source": "intersection(){union(){cube(4);translate([2,0,0])cube(4);}union(){cube(3);translate([1,0,0])cube(3);}}",
+    "limit": 2,
+    "limited": true
+  },
+  {
+    "source": "intersection(){union(){cube(4);translate([2,0,0])cube(4);}union(){cube(3);translate([1,0,0])cube(3);}}",
+    "limit": 3,
+    "limited": true
+  },
+  {
+    "source": "intersection(){union(){cube(4);translate([2,0,0])cube(4);}union(){cube(3);translate([1,0,0])cube(3);}}",
+    "limit": 4,
+    "limited": true
+  },
+  {
+    "source": "intersection(){union(){cube(4);translate([2,0,0])cube(4);}union(){cube(3);translate([1,0,0])cube(3);}}",
+    "limit": 5,
+    "limited": true
+  },
+  {
+    "source": "intersection(){union(){cube(4);translate([2,0,0])cube(4);}union(){cube(3);translate([1,0,0])cube(3);}}",
+    "limit": 6,
+    "limited": true
+  },
+  {
+    "source": "intersection(){union(){cube(4);translate([2,0,0])cube(4);}union(){cube(3);translate([1,0,0])cube(3);}}",
+    "limit": 7,
+    "limited": false
+  },
+  {
+    "source": "difference(){cube(5);cube(3);cube(2);}",
+    "limit": 0,
+    "limited": true
+  },
+  {
+    "source": "difference(){cube(5);cube(3);cube(2);}",
+    "limit": 1,
+    "limited": true
+  },
+  {
+    "source": "difference(){cube(5);cube(3);cube(2);}",
+    "limit": 2,
+    "limited": false
+  },
+  {
+    "source": "for(i=[0:12])translate([i/10,0,0])cube();",
+    "limit": 0,
+    "limited": true
+  },
+  {
+    "source": "for(i=[0:12])translate([i/10,0,0])cube();",
+    "limit": 1,
+    "limited": true
+  },
+  {
+    "source": "for(i=[0:12])translate([i/10,0,0])cube();",
+    "limit": 2,
+    "limited": true
+  },
+  {
+    "source": "for(i=[0:12])translate([i/10,0,0])cube();",
+    "limit": 3,
+    "limited": true
+  },
+  {
+    "source": "for(i=[0:12])translate([i/10,0,0])cube();",
+    "limit": 4,
+    "limited": true
+  },
+  {
+    "source": "for(i=[0:12])translate([i/10,0,0])cube();",
+    "limit": 5,
+    "limited": true
+  },
+  {
+    "source": "for(i=[0:12])translate([i/10,0,0])cube();",
+    "limit": 6,
+    "limited": true
+  },
+  {
+    "source": "for(i=[0:12])translate([i/10,0,0])cube();",
+    "limit": 7,
+    "limited": true
+  },
+  {
+    "source": "for(i=[0:12])translate([i/10,0,0])cube();",
+    "limit": 8,
+    "limited": true
+  },
+  {
+    "source": "for(i=[0:12])translate([i/10,0,0])cube();",
+    "limit": 9,
+    "limited": true
+  },
+  {
+    "source": "for(i=[0:12])translate([i/10,0,0])cube();",
+    "limit": 10,
+    "limited": true
+  },
+  {
+    "source": "for(i=[0:12])translate([i/10,0,0])cube();",
+    "limit": 11,
+    "limited": true
+  },
+  {
+    "source": "for(i=[0:12])translate([i/10,0,0])cube();",
+    "limit": 12,
+    "limited": false
+  },
+  {
+    "source": "union(){cube();cube();cube();}",
+    "limit": 0,
+    "limited": true
+  },
+  {
+    "source": "union(){cube();cube();cube();}",
+    "limit": 1,
+    "limited": true
+  },
+  {
+    "source": "union(){cube();cube();cube();}",
+    "limit": 2,
+    "limited": false
+  },
+  {
+    "source": "difference(){cube(5);difference(){cube(4);cube(3);}}",
+    "limit": 0,
+    "limited": true
+  },
+  {
+    "source": "difference(){cube(5);difference(){cube(4);cube(3);}}",
+    "limit": 1,
+    "limited": true
+  },
+  {
+    "source": "difference(){cube(5);difference(){cube(4);cube(3);}}",
+    "limit": 2,
+    "limited": true
+  },
+  {
+    "source": "difference(){cube(5);difference(){cube(4);cube(3);}}",
+    "limit": 3,
+    "limited": false
+  },
+  {
+    "source": "intersection(){intersection(){cube(5);cube(4);}cube(3);}",
+    "limit": 0,
+    "limited": true
+  },
+  {
+    "source": "intersection(){intersection(){cube(5);cube(4);}cube(3);}",
+    "limit": 1,
+    "limited": true
+  },
+  {
+    "source": "intersection(){intersection(){cube(5);cube(4);}cube(3);}",
+    "limit": 2,
+    "limited": false
+  },
+  {
+    "source": "intersection(){cube(5);intersection(){cube(4);cube(3);}}",
+    "limit": 0,
+    "limited": true
+  },
+  {
+    "source": "intersection(){cube(5);intersection(){cube(4);cube(3);}}",
+    "limit": 1,
+    "limited": true
+  },
+  {
+    "source": "intersection(){cube(5);intersection(){cube(4);cube(3);}}",
+    "limit": 2,
+    "limited": false
+  },
+  {
+    "source": "difference(){cube(5);union(){cube(4);cube(3);}}",
+    "limit": 0,
+    "limited": true
+  },
+  {
+    "source": "difference(){cube(5);union(){cube(4);cube(3);}}",
+    "limit": 1,
+    "limited": true
+  },
+  {
+    "source": "difference(){cube(5);union(){cube(4);cube(3);}}",
+    "limit": 2,
+    "limited": false
+  },
+  {
+    "source": "intersection(){cube();translate([5,0,0])cube();}",
+    "limit": 0,
+    "limited": false
+  },
+  {
+    "source": "render()union(){cube();translate([2,0,0])cube();}",
+    "limit": 0,
+    "limited": false
+  },
+  {
+    "source": "union(){#cube(4);translate([2,0,0])cube(4);}",
+    "limit": 0,
+    "limited": false
+  },
+  {
+    "source": "union(){%cube(4);translate([2,0,0])cube(4);}",
+    "limit": 0,
+    "limited": false
+  },
+  {
+    "source": "union(){cube();intersection(){cube(1);translate([5,0,0])cube(1);}}",
+    "limit": 0,
+    "limited": false
+  },
+  {
+    "source": "difference(){cube(5);union(){cube(6);difference(){cube(3);cube(2);}}}",
+    "limit": 0,
+    "limited": true
+  },
+  {
+    "source": "difference(){cube(5);union(){cube(6);difference(){cube(3);cube(2);}}}",
+    "limit": 1,
+    "limited": true
+  },
+  {
+    "source": "difference(){cube(5);union(){cube(6);difference(){cube(3);cube(2);}}}",
+    "limit": 2,
+    "limited": true
+  },
+  {
+    "source": "difference(){cube(5);union(){cube(6);difference(){cube(3);cube(2);}}}",
+    "limit": 3,
+    "limited": true
+  },
+  {
+    "source": "difference(){cube(5);union(){cube(6);difference(){cube(3);cube(2);}}}",
+    "limit": 4,
+    "limited": true
+  },
+  {
+    "source": "difference(){cube(5);union(){cube(6);difference(){cube(3);cube(2);}}}",
+    "limit": 5,
+    "limited": false
+  },
+  {
+    "source": "intersection(){cube(5);union(){cube(4);cube(4);}}",
+    "limit": 0,
+    "limited": true
+  },
+  {
+    "source": "intersection(){cube(5);union(){cube(4);cube(4);}}",
+    "limit": 1,
+    "limited": true
+  },
+  {
+    "source": "intersection(){cube(5);union(){cube(4);cube(4);}}",
+    "limit": 2,
+    "limited": true
+  },
+  {
+    "source": "intersection(){cube(5);union(){cube(4);cube(4);}}",
+    "limit": 3,
+    "limited": false
+  },
+  {
+    "source": "union(){#cube(5);cube(3);}",
+    "limit": 0,
+    "limited": false
+  },
+  {
+    "source": "union(){#cube(5);cube(3);}",
+    "limit": 1,
+    "limited": false
+  },
+  {
+    "source": "union(){cube(5);#cube(3);}",
+    "limit": 0,
+    "limited": false
+  },
+  {
+    "source": "union(){cube(5);#cube(3);}",
+    "limit": 1,
+    "limited": false
+  },
+  {
+    "source": "union(){#cube(5);#cube(3);}",
+    "limit": 1,
+    "limited": false
+  },
+  {
+    "source": "#union(){cube(5);cube(3);}",
+    "limit": 1,
+    "limited": false
+  },
+  {
+    "source": "difference(){#cube(5);cube(3);}",
+    "limit": 1,
+    "limited": false
+  },
+  {
+    "source": "difference(){cube(5);#cube(3);}",
+    "limit": 0,
+    "limited": true
+  },
+  {
+    "source": "difference(){cube(5);#cube(3);}",
+    "limit": 1,
+    "limited": false
+  },
+  {
+    "source": "difference(){#cube(5);#cube(3);}",
+    "limit": 1,
+    "limited": false
+  },
+  {
+    "source": "#difference(){cube(5);cube(3);}",
+    "limit": 1,
+    "limited": false
+  },
+  {
+    "source": "intersection(){#cube(5);cube(3);}",
+    "limit": 0,
+    "limited": true
+  },
+  {
+    "source": "intersection(){#cube(5);cube(3);}",
+    "limit": 1,
+    "limited": false
+  },
+  {
+    "source": "intersection(){cube(5);#cube(3);}",
+    "limit": 0,
+    "limited": true
+  },
+  {
+    "source": "intersection(){cube(5);#cube(3);}",
+    "limit": 1,
+    "limited": false
+  },
+  {
+    "source": "intersection(){#cube(5);#cube(3);}",
+    "limit": 1,
+    "limited": false
+  },
+  {
+    "source": "#intersection(){cube(5);cube(3);}",
+    "limit": 1,
+    "limited": false
+  },
+  {
+    "source": "union(){cube(5);#cube(4);#cube(3);#cube(2);}",
+    "limit": 0,
+    "limited": false
+  },
+  {
+    "source": "union(){cube(5);#cube(4);#cube(3);#cube(2);}",
+    "limit": 1,
+    "limited": false
+  },
+  {
+    "source": "union(){cube(5);#cube(4);#cube(3);#cube(2);}",
+    "limit": 2,
+    "limited": false
+  },
+  {
+    "source": "union(){cube(5);#cube(4);#cube(3);#cube(2);}",
+    "limit": 3,
+    "limited": false
+  },
+  {
+    "source": "union(){#cube(5);cube(4);#cube(3);#cube(2);}",
+    "limit": 0,
+    "limited": false
+  },
+  {
+    "source": "union(){#cube(5);cube(4);#cube(3);#cube(2);}",
+    "limit": 1,
+    "limited": false
+  },
+  {
+    "source": "union(){#cube(5);cube(4);#cube(3);#cube(2);}",
+    "limit": 2,
+    "limited": false
+  },
+  {
+    "source": "union(){#cube(5);cube(4);#cube(3);#cube(2);}",
+    "limit": 3,
+    "limited": false
+  },
+  {
+    "source": "union(){#cube(5);#cube(4);cube(3);#cube(2);}",
+    "limit": 1,
+    "limited": false
+  },
+  {
+    "source": "union(){#cube(5);#cube(4);cube(3);#cube(2);}",
+    "limit": 2,
+    "limited": false
+  },
+  {
+    "source": "union(){#cube(5);#cube(4);cube(3);#cube(2);}",
+    "limit": 3,
+    "limited": false
+  },
+  {
+    "source": "union(){cube(5);union(){#cube(4);#cube(3);}}",
+    "limit": 1,
+    "limited": false
+  },
+  {
+    "source": "union(){cube(5);union(){#cube(4);#cube(3);}}",
+    "limit": 2,
+    "limited": false
+  },
+  {
+    "source": "union(){cube(5);union(){#cube(4);#cube(3);}}",
+    "limit": 3,
+    "limited": false
+  },
+  {
+    "source": "union(){cube(5);cube(3);}",
+    "limit": 0,
+    "limited": true
+  },
+  {
+    "source": "union(){cube(5);cube(3);}",
+    "limit": 1,
+    "limited": false
+  },
+  {
+    "source": "union(){cube(5);cube(3);}",
+    "limit": 2,
+    "limited": false
+  },
+  {
+    "source": "union(){cube(5);cube(3);}",
+    "limit": 3,
+    "limited": false
+  },
+  {
+    "source": "intersection(){union(){cube();translate([2,0,0])cube();}translate([4,0,0])cube();}",
+    "limit": 0,
+    "limited": false
+  },
+  {
+    "source": "intersection(){union(){cube();translate([2,0,0])cube();}translate([4,0,0])cube();}",
+    "limit": 1,
+    "limited": false
+  },
+  {
+    "source": "intersection(){union(){cube();translate([2,0,0])cube();}translate([4,0,0])cube();}",
+    "limit": 2,
+    "limited": false
+  },
+  {
+    "source": "intersection(){union(){cube();translate([2,0,0])cube();}translate([4,0,0])cube();}",
+    "limit": 3,
+    "limited": false
+  },
+  {
+    "source": "union(){union(){cube(5);translate([1,0,0])cube(4);}union(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 0,
+    "limited": true
+  },
+  {
+    "source": "union(){union(){cube(5);translate([1,0,0])cube(4);}union(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 2,
+    "limited": true
+  },
+  {
+    "source": "union(){union(){cube(5);translate([1,0,0])cube(4);}union(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 3,
+    "limited": false
+  },
+  {
+    "source": "union(){union(){cube(5);translate([1,0,0])cube(4);}difference(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 0,
+    "limited": true
+  },
+  {
+    "source": "union(){union(){cube(5);translate([1,0,0])cube(4);}difference(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 2,
+    "limited": true
+  },
+  {
+    "source": "union(){union(){cube(5);translate([1,0,0])cube(4);}difference(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 3,
+    "limited": false
+  },
+  {
+    "source": "union(){union(){cube(5);translate([1,0,0])cube(4);}intersection(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 0,
+    "limited": true
+  },
+  {
+    "source": "union(){union(){cube(5);translate([1,0,0])cube(4);}intersection(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 2,
+    "limited": true
+  },
+  {
+    "source": "union(){union(){cube(5);translate([1,0,0])cube(4);}intersection(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 3,
+    "limited": false
+  },
+  {
+    "source": "union(){difference(){cube(5);translate([1,0,0])cube(4);}union(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 0,
+    "limited": true
+  },
+  {
+    "source": "union(){difference(){cube(5);translate([1,0,0])cube(4);}union(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 2,
+    "limited": true
+  },
+  {
+    "source": "union(){difference(){cube(5);translate([1,0,0])cube(4);}union(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 3,
+    "limited": false
+  },
+  {
+    "source": "union(){difference(){cube(5);translate([1,0,0])cube(4);}difference(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 0,
+    "limited": true
+  },
+  {
+    "source": "union(){difference(){cube(5);translate([1,0,0])cube(4);}difference(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 2,
+    "limited": true
+  },
+  {
+    "source": "union(){difference(){cube(5);translate([1,0,0])cube(4);}difference(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 3,
+    "limited": false
+  },
+  {
+    "source": "union(){difference(){cube(5);translate([1,0,0])cube(4);}intersection(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 0,
+    "limited": true
+  },
+  {
+    "source": "union(){difference(){cube(5);translate([1,0,0])cube(4);}intersection(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 2,
+    "limited": true
+  },
+  {
+    "source": "union(){difference(){cube(5);translate([1,0,0])cube(4);}intersection(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 3,
+    "limited": false
+  },
+  {
+    "source": "union(){intersection(){cube(5);translate([1,0,0])cube(4);}union(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 0,
+    "limited": true
+  },
+  {
+    "source": "union(){intersection(){cube(5);translate([1,0,0])cube(4);}union(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 2,
+    "limited": true
+  },
+  {
+    "source": "union(){intersection(){cube(5);translate([1,0,0])cube(4);}union(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 3,
+    "limited": false
+  },
+  {
+    "source": "union(){intersection(){cube(5);translate([1,0,0])cube(4);}difference(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 0,
+    "limited": true
+  },
+  {
+    "source": "union(){intersection(){cube(5);translate([1,0,0])cube(4);}difference(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 2,
+    "limited": true
+  },
+  {
+    "source": "union(){intersection(){cube(5);translate([1,0,0])cube(4);}difference(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 3,
+    "limited": false
+  },
+  {
+    "source": "union(){intersection(){cube(5);translate([1,0,0])cube(4);}intersection(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 0,
+    "limited": true
+  },
+  {
+    "source": "union(){intersection(){cube(5);translate([1,0,0])cube(4);}intersection(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 2,
+    "limited": true
+  },
+  {
+    "source": "union(){intersection(){cube(5);translate([1,0,0])cube(4);}intersection(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 3,
+    "limited": false
+  },
+  {
+    "source": "difference(){union(){cube(5);translate([1,0,0])cube(4);}union(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 0,
+    "limited": true
+  },
+  {
+    "source": "difference(){union(){cube(5);translate([1,0,0])cube(4);}union(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 4,
+    "limited": true
+  },
+  {
+    "source": "difference(){union(){cube(5);translate([1,0,0])cube(4);}union(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 5,
+    "limited": true,
+    "independentLimited": false
+  },
+  {
+    "source": "difference(){union(){cube(5);translate([1,0,0])cube(4);}difference(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 0,
+    "limited": true
+  },
+  {
+    "source": "difference(){union(){cube(5);translate([1,0,0])cube(4);}difference(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 6,
+    "limited": true
+  },
+  {
+    "source": "difference(){union(){cube(5);translate([1,0,0])cube(4);}difference(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 7,
+    "limited": false
+  },
+  {
+    "source": "difference(){union(){cube(5);translate([1,0,0])cube(4);}intersection(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 0,
+    "limited": true
+  },
+  {
+    "source": "difference(){union(){cube(5);translate([1,0,0])cube(4);}intersection(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 6,
+    "limited": true
+  },
+  {
+    "source": "difference(){union(){cube(5);translate([1,0,0])cube(4);}intersection(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 7,
+    "limited": false
+  },
+  {
+    "source": "difference(){difference(){cube(5);translate([1,0,0])cube(4);}union(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 0,
+    "limited": true
+  },
+  {
+    "source": "difference(){difference(){cube(5);translate([1,0,0])cube(4);}union(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 2,
+    "limited": true
+  },
+  {
+    "source": "difference(){difference(){cube(5);translate([1,0,0])cube(4);}union(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 3,
+    "limited": false
+  },
+  {
+    "source": "difference(){difference(){cube(5);translate([1,0,0])cube(4);}difference(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 0,
+    "limited": true
+  },
+  {
+    "source": "difference(){difference(){cube(5);translate([1,0,0])cube(4);}difference(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 4,
+    "limited": true
+  },
+  {
+    "source": "difference(){difference(){cube(5);translate([1,0,0])cube(4);}difference(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 5,
+    "limited": false
+  },
+  {
+    "source": "difference(){difference(){cube(5);translate([1,0,0])cube(4);}intersection(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 0,
+    "limited": true
+  },
+  {
+    "source": "difference(){difference(){cube(5);translate([1,0,0])cube(4);}intersection(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 4,
+    "limited": true
+  },
+  {
+    "source": "difference(){difference(){cube(5);translate([1,0,0])cube(4);}intersection(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 5,
+    "limited": false
+  },
+  {
+    "source": "difference(){intersection(){cube(5);translate([1,0,0])cube(4);}union(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 0,
+    "limited": true
+  },
+  {
+    "source": "difference(){intersection(){cube(5);translate([1,0,0])cube(4);}union(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 2,
+    "limited": true
+  },
+  {
+    "source": "difference(){intersection(){cube(5);translate([1,0,0])cube(4);}union(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 3,
+    "limited": false
+  },
+  {
+    "source": "difference(){intersection(){cube(5);translate([1,0,0])cube(4);}difference(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 0,
+    "limited": true
+  },
+  {
+    "source": "difference(){intersection(){cube(5);translate([1,0,0])cube(4);}difference(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 4,
+    "limited": true
+  },
+  {
+    "source": "difference(){intersection(){cube(5);translate([1,0,0])cube(4);}difference(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 5,
+    "limited": false
+  },
+  {
+    "source": "difference(){intersection(){cube(5);translate([1,0,0])cube(4);}intersection(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 0,
+    "limited": true
+  },
+  {
+    "source": "difference(){intersection(){cube(5);translate([1,0,0])cube(4);}intersection(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 4,
+    "limited": true
+  },
+  {
+    "source": "difference(){intersection(){cube(5);translate([1,0,0])cube(4);}intersection(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 5,
+    "limited": false
+  },
+  {
+    "source": "intersection(){union(){cube(5);translate([1,0,0])cube(4);}union(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 0,
+    "limited": true
+  },
+  {
+    "source": "intersection(){union(){cube(5);translate([1,0,0])cube(4);}union(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 6,
+    "limited": true
+  },
+  {
+    "source": "intersection(){union(){cube(5);translate([1,0,0])cube(4);}union(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 7,
+    "limited": false
+  },
+  {
+    "source": "intersection(){union(){cube(5);translate([1,0,0])cube(4);}difference(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 0,
+    "limited": true
+  },
+  {
+    "source": "intersection(){union(){cube(5);translate([1,0,0])cube(4);}difference(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 4,
+    "limited": true
+  },
+  {
+    "source": "intersection(){union(){cube(5);translate([1,0,0])cube(4);}difference(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 5,
+    "limited": true,
+    "independentLimited": false
+  },
+  {
+    "source": "intersection(){union(){cube(5);translate([1,0,0])cube(4);}intersection(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 0,
+    "limited": true
+  },
+  {
+    "source": "intersection(){union(){cube(5);translate([1,0,0])cube(4);}intersection(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 4,
+    "limited": true
+  },
+  {
+    "source": "intersection(){union(){cube(5);translate([1,0,0])cube(4);}intersection(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 5,
+    "limited": true,
+    "independentLimited": false
+  },
+  {
+    "source": "intersection(){difference(){cube(5);translate([1,0,0])cube(4);}union(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 0,
+    "limited": true
+  },
+  {
+    "source": "intersection(){difference(){cube(5);translate([1,0,0])cube(4);}union(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 4,
+    "limited": true
+  },
+  {
+    "source": "intersection(){difference(){cube(5);translate([1,0,0])cube(4);}union(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 5,
+    "limited": false
+  },
+  {
+    "source": "intersection(){difference(){cube(5);translate([1,0,0])cube(4);}difference(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 0,
+    "limited": true
+  },
+  {
+    "source": "intersection(){difference(){cube(5);translate([1,0,0])cube(4);}difference(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 2,
+    "limited": true
+  },
+  {
+    "source": "intersection(){difference(){cube(5);translate([1,0,0])cube(4);}difference(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 3,
+    "limited": false
+  },
+  {
+    "source": "intersection(){difference(){cube(5);translate([1,0,0])cube(4);}intersection(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 0,
+    "limited": true
+  },
+  {
+    "source": "intersection(){difference(){cube(5);translate([1,0,0])cube(4);}intersection(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 2,
+    "limited": true
+  },
+  {
+    "source": "intersection(){difference(){cube(5);translate([1,0,0])cube(4);}intersection(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 3,
+    "limited": false
+  },
+  {
+    "source": "intersection(){intersection(){cube(5);translate([1,0,0])cube(4);}union(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 0,
+    "limited": true
+  },
+  {
+    "source": "intersection(){intersection(){cube(5);translate([1,0,0])cube(4);}union(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 4,
+    "limited": true
+  },
+  {
+    "source": "intersection(){intersection(){cube(5);translate([1,0,0])cube(4);}union(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 5,
+    "limited": false
+  },
+  {
+    "source": "intersection(){intersection(){cube(5);translate([1,0,0])cube(4);}difference(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 0,
+    "limited": true
+  },
+  {
+    "source": "intersection(){intersection(){cube(5);translate([1,0,0])cube(4);}difference(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 2,
+    "limited": true
+  },
+  {
+    "source": "intersection(){intersection(){cube(5);translate([1,0,0])cube(4);}difference(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 3,
+    "limited": false
+  },
+  {
+    "source": "intersection(){intersection(){cube(5);translate([1,0,0])cube(4);}intersection(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 0,
+    "limited": true
+  },
+  {
+    "source": "intersection(){intersection(){cube(5);translate([1,0,0])cube(4);}intersection(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 2,
+    "limited": true
+  },
+  {
+    "source": "intersection(){intersection(){cube(5);translate([1,0,0])cube(4);}intersection(){translate([2,0,0])cube(3);translate([3,0,0])cube(2);}}",
+    "limit": 3,
+    "limited": false
+  }
+]

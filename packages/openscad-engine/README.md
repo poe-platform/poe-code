@@ -66,6 +66,14 @@ Unlike native OpenSCAD's debug AST dump, this export retains duplicate declarati
 and display modifiers instead of normalizing them away. Set `maxOutputBytes`,
 `maxOperations` and `signal` to bound output or cancel serialization.
 
+Set `csgLimit` on `buildGeometry` to bound the number of Boolean operations in
+expanded preview products. It applies to ordinary and Thrown Together previews;
+solid exports ignore it. Exceeding it reports warnings and omits the affected
+preview tree. Background and highlighted trees are checked separately.
+The independent engine expands products directly, so exact low cutoffs can
+differ from native OpenSCAD's repeated rewrite passes. Geometry and operation
+budgets remain enforced independently of this preview setting.
+
 `evaluateScad` returns the evaluated scene, echo messages and diagnostics.
 Set `checkParameters: false` to suppress warnings about undeclared named or
 excess positional arguments to user functions and modules. Duplicate arguments

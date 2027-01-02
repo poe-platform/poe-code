@@ -1,4 +1,4 @@
-import { thrownTogether } from "./thrown-together.js";
+import { thrownTogether, previewProducts } from "./thrown-together.js";
 import { previewScenes, previewKind, type PreviewScene } from "./preview.js";
 import { loadAssets, type AssetOptions, type GeometryAsset } from "./assets.js";
 import { importMesh } from "./import.js";
@@ -31,6 +31,8 @@ import type { Diagnostic } from "./ast.js";
 export type { GeometryOptions } from "./geometry-budget.js";
 export interface BuildGeometryOptions extends GeometryOptions, AssetOptions {
   preview?: boolean | "throwntogether";
+  /** Maximum Boolean operations after preview normalization; solid exports ignore it. */
+  csgLimit?: number;
   onDiagnostic?: (diagnostic: Diagnostic) => void;
 }
 interface BuildContext { cache: WeakMap<SceneNode, Map<number, CachedGeometry>>; display?: boolean; budget: GeometryBudget; assets: Map<SceneNode, GeometryAsset>; fonts: OpenTypeFont[]; onDiagnostic: BuildGeometryOptions["onDiagnostic"] }
@@ -553,6 +555,7 @@ export function buildGeometry(scene: readonly SceneNode[], options?: BuildGeomet
 export function buildGeometry(scene: readonly SceneNode[], options: BuildGeometryOptions): Promise<Geometry | PreviewGeometry | undefined>;
 export async function buildGeometry(scene: readonly SceneNode[], options: BuildGeometryOptions = {}): Promise<Geometry | PreviewGeometry | undefined> {
   const budget = new GeometryBudget(options);
+  if (options.csgLimit !== undefined && (!Number.isSafeInteger(options.csgLimit) || options.csgLimit < 0)) throw new RangeError("csgLimit must be a nonnegative safe integer");
   if (options.preview !== undefined && options.preview !== "throwntogether" && typeof options.preview !== "boolean") throw new TypeError('preview must be a boolean or "throwntogether"');
   const pending = [...scene].reverse();
   while (pending.length) {
@@ -576,27 +579,55 @@ export async function buildGeometry(scene: readonly SceneNode[], options: BuildG
   const execution = (function* (): Generator<void, Geometry | PreviewGeometry | undefined> {
     const cache = yield* geometryCache([...scene, ...preview.map(layer => layer.node)], budget);
     const context = { budget, assets, fonts, cache, onDiagnostic: options.onDiagnostic };
-    if (options.preview === "throwntogether") {
-      function* operand(node: SceneNode): Generator<void, { dimension: 2 | 3; mesh: Mesh } | undefined> {
-        const geometry = yield* build(node, context, 0);
-        if (!geometry) return undefined;
-        const display = geometry.dimension === 3 ? geometry : yield* build(node, { ...context, display: true, onDiagnostic: undefined }, 0);
-        if (display?.dimension !== 3) return undefined;
-        return { dimension: geometry.dimension, mesh: yield* finalizeMesh(display, budget) };
+    function* operand(node: SceneNode, source = node, onDiagnostic = context.onDiagnostic): Generator<void, { dimension: 2 | 3; mesh: Mesh } | undefined> {
+      // Normal preview checks precede solid construction. Retain the expensive
+      // geometry-producing leaf so the second pass reuses its geometry.
+      if (options.preview === true && options.csgLimit !== undefined && !cache.has(source)) {
+        budget.allocate(1, 0); cache.set(source, new Map());
       }
-      const main = yield* thrownTogether(scene, budget, operand, options.onDiagnostic);
+      const geometry = yield* build(node, { ...context, onDiagnostic }, 0);
+      if (!geometry) return undefined;
+      const display = geometry.dimension === 3 ? geometry : yield* build(node, { ...context, display: true, onDiagnostic: undefined }, 0);
+      if (display?.dimension !== 3) return undefined;
+      return { dimension: geometry.dimension, mesh: yield* finalizeMesh(display, budget) };
+    }
+    if (options.preview === "throwntogether") {
+      const normalized = yield* previewProducts(scene, budget, operand, options.onDiagnostic, options.csgLimit);
+      const main = yield* thrownTogether(normalized.products, budget);
       const backgrounds: Geometry[] = [], highlights: Geometry[] = main.highlights.faces.length ? [main.highlights] : [];
-      let dimension = main.dimension;
+      let dimension = normalized.dimension;
       for (const layer of preview) {
         if (!layer.background) continue;
-        const display = yield* thrownTogether([layer.node], budget, operand, options.onDiagnostic);
-        dimension ??= display.dimension;
+        const normalized = yield* previewProducts([layer.node], budget, operand, options.onDiagnostic, options.csgLimit);
+        const display = yield* thrownTogether(normalized.products, budget);
+        dimension ??= normalized.dimension;
         if (display.mesh.faces.length) backgrounds.push(display.mesh);
         if (display.highlights.faces.length) highlights.push(display.highlights);
       }
       return { dimension: dimension ?? 3, preview: { mesh: main.mesh, thrownTogether: true, backgrounds, highlights } };
     }
-    let result = yield* combine(scene, "union", context, 0);
+    function* checkPreviewLimit(nodes: readonly SceneNode[], reportGeometryDiagnostics: boolean): Generator<void, boolean> {
+      if (options.csgLimit === undefined) return false;
+      const geometryDiagnostics: Diagnostic[] = [], normalizationDiagnostics: Diagnostic[] = [];
+      const geometryDiagnostic = (diagnostic: Diagnostic): void => {
+        budget.allocate(1, 0); geometryDiagnostics.push(diagnostic);
+      };
+      const result = yield* previewProducts(nodes, budget, (node, source) => operand(node, source, geometryDiagnostic), geometryDiagnostic,
+        options.csgLimit, diagnostic => { budget.allocate(1, 0); normalizationDiagnostics.push(diagnostic); });
+      // Successful solid construction reports its own geometry diagnostics.
+      // Failed normalization still reports the operand warnings that preceded it.
+      if (result.limited && reportGeometryDiagnostics) for (const diagnostic of geometryDiagnostics) {
+        if (budget.step()) yield;
+        options.onDiagnostic?.(diagnostic);
+      }
+      for (const diagnostic of normalizationDiagnostics) {
+        if (budget.step()) yield;
+        options.onDiagnostic?.(diagnostic);
+      }
+      return result.limited;
+    }
+    const limited = options.preview && (yield* checkPreviewLimit(scene, true));
+    let result = limited ? undefined : yield* combine(scene, "union", context, 0);
     if (result?.dimension === 3) result = yield* finalizeMesh(result, budget);
     const backgrounds: Geometry[] = [], highlights: Geometry[] = [];
     const displayContext = { ...context, display: true, onDiagnostic: undefined };
@@ -607,6 +638,7 @@ export async function buildGeometry(scene: readonly SceneNode[], options: BuildG
       if (display?.dimension === 3) display = yield* finalizeMesh(display, budget);
     }
     for (const layer of preview) {
+      if (yield* checkPreviewLimit([layer.node], layer.background)) continue;
       let geometry = yield* build(layer.node, layer.background ? context : { ...context, onDiagnostic: undefined }, 0);
       if (!geometry) continue;
       dimension ??= geometry.dimension;

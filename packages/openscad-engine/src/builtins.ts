@@ -1,5 +1,5 @@
 import { compare, formatValue, rangeValues, valueType, type ScadValue } from "./values.js";
-import { sinDegrees, cosDegrees, tanDegrees, inverseDegrees, fragments, power } from "./math.js";
+import { sinDegrees, cosDegrees, tanDegrees, asinDegrees, acosDegrees, atanDegrees, inverseDegrees, fragments, power } from "./math.js";
 import { randomNumbers } from "./random.js";
 
 export interface Builtin {
@@ -16,7 +16,7 @@ const unaryMath: Readonly<Record<string, (value: number) => number>> = {
   },
   sqrt: Math.sqrt, exp: Math.exp, ln: Math.log,
   sin: sinDegrees, cos: cosDegrees, tan: tanDegrees,
-  asin: value => inverseDegrees(Math.asin(value)), acos: value => inverseDegrees(Math.acos(value)), atan: value => inverseDegrees(Math.atan(value))
+  asin: asinDegrees, acos: acosDegrees, atan: atanDegrees
 };
 
 export const builtins: Readonly<Record<string, Builtin>> = {

@@ -29,6 +29,24 @@ export function tanDegrees(value: number): number {
   return sign * result;
 }
 
+export function asinDegrees(value: number): number {
+  const magnitude = Math.abs(value);
+  const angle = magnitude === 0.5 ? 30 : magnitude === Math.SQRT1_2 ? 45 : magnitude === Math.sqrt(3) / 2 ? 60 : Math.asin(magnitude) * 180 / Math.PI;
+  return Math.sign(value) * angle;
+}
+
+export function acosDegrees(value: number): number {
+  const magnitude = Math.abs(value);
+  const angle = magnitude === 0.5 ? 60 : magnitude === Math.SQRT1_2 ? 45 : magnitude === Math.sqrt(3) / 2 ? 30 : undefined;
+  return angle === undefined ? Math.acos(value) * 180 / Math.PI : value < 0 ? 180 - angle : angle;
+}
+
+export function atanDegrees(value: number): number {
+  const magnitude = Math.abs(value);
+  const angle = magnitude === Math.sqrt(3) / 3 ? 30 : magnitude === Math.sqrt(3) ? 60 : Math.atan(magnitude) * 180 / Math.PI;
+  return Math.sign(value) * angle;
+}
+
 export function inverseDegrees(radians: number): number {
   const degrees = radians * 180 / Math.PI;
   const integral = Math.round(degrees);

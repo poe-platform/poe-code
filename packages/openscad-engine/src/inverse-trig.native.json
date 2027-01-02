@@ -1,0 +1,486 @@
+[
+  {
+    "expression": "asin(0)",
+    "result": "0"
+  },
+  {
+    "expression": "asin(-0)",
+    "result": "0"
+  },
+  {
+    "expression": "asin(1e-300)",
+    "result": "5.72958e-299"
+  },
+  {
+    "expression": "asin(-1e-300)",
+    "result": "-5.72958e-299"
+  },
+  {
+    "expression": "asin(1e-16)",
+    "result": "5.72958e-15"
+  },
+  {
+    "expression": "asin(-1e-16)",
+    "result": "-5.72958e-15"
+  },
+  {
+    "expression": "asin(1e-14)",
+    "result": "5.72958e-13"
+  },
+  {
+    "expression": "asin(-1e-14)",
+    "result": "-5.72958e-13"
+  },
+  {
+    "expression": "asin(1e-12)",
+    "result": "5.72958e-11"
+  },
+  {
+    "expression": "asin(-1e-12)",
+    "result": "-5.72958e-11"
+  },
+  {
+    "expression": "asin(.49999999999999994)",
+    "result": "30"
+  },
+  {
+    "expression": "asin(.5)",
+    "result": "30"
+  },
+  {
+    "expression": "asin(.5000000000000001)",
+    "result": "30"
+  },
+  {
+    "expression": "asin(-.5)",
+    "result": "-30"
+  },
+  {
+    "expression": "asin(sqrt(2)/2)",
+    "result": "45"
+  },
+  {
+    "expression": "asin(-sqrt(2)/2)",
+    "result": "-45"
+  },
+  {
+    "expression": "asin(sqrt(3)/2)",
+    "result": "60"
+  },
+  {
+    "expression": "asin(-sqrt(3)/2)",
+    "result": "-60"
+  },
+  {
+    "expression": "asin(sqrt(3)/3)",
+    "result": "35.2644"
+  },
+  {
+    "expression": "asin(-sqrt(3)/3)",
+    "result": "-35.2644"
+  },
+  {
+    "expression": "asin(1/sqrt(3))",
+    "result": "35.2644"
+  },
+  {
+    "expression": "asin(-1/sqrt(3))",
+    "result": "-35.2644"
+  },
+  {
+    "expression": "asin(sqrt(3))",
+    "result": "nan"
+  },
+  {
+    "expression": "asin(-sqrt(3))",
+    "result": "nan"
+  },
+  {
+    "expression": "asin(1)",
+    "result": "90"
+  },
+  {
+    "expression": "asin(-1)",
+    "result": "-90"
+  },
+  {
+    "expression": "asin(1/0)",
+    "result": "nan"
+  },
+  {
+    "expression": "asin(-1/0)",
+    "result": "nan"
+  },
+  {
+    "expression": "asin(0/0)",
+    "result": "nan"
+  },
+  {
+    "expression": "acos(0)",
+    "result": "90"
+  },
+  {
+    "expression": "acos(-0)",
+    "result": "90"
+  },
+  {
+    "expression": "acos(1e-300)",
+    "result": "90"
+  },
+  {
+    "expression": "acos(-1e-300)",
+    "result": "90"
+  },
+  {
+    "expression": "acos(1e-16)",
+    "result": "90"
+  },
+  {
+    "expression": "acos(-1e-16)",
+    "result": "90"
+  },
+  {
+    "expression": "acos(1e-14)",
+    "result": "90"
+  },
+  {
+    "expression": "acos(-1e-14)",
+    "result": "90"
+  },
+  {
+    "expression": "acos(1e-12)",
+    "result": "90"
+  },
+  {
+    "expression": "acos(-1e-12)",
+    "result": "90"
+  },
+  {
+    "expression": "acos(.49999999999999994)",
+    "result": "60"
+  },
+  {
+    "expression": "acos(.5)",
+    "result": "60"
+  },
+  {
+    "expression": "acos(.5000000000000001)",
+    "result": "60"
+  },
+  {
+    "expression": "acos(-.5)",
+    "result": "120"
+  },
+  {
+    "expression": "acos(sqrt(2)/2)",
+    "result": "45"
+  },
+  {
+    "expression": "acos(-sqrt(2)/2)",
+    "result": "135"
+  },
+  {
+    "expression": "acos(sqrt(3)/2)",
+    "result": "30"
+  },
+  {
+    "expression": "acos(-sqrt(3)/2)",
+    "result": "150"
+  },
+  {
+    "expression": "acos(sqrt(3)/3)",
+    "result": "54.7356"
+  },
+  {
+    "expression": "acos(-sqrt(3)/3)",
+    "result": "125.264"
+  },
+  {
+    "expression": "acos(1/sqrt(3))",
+    "result": "54.7356"
+  },
+  {
+    "expression": "acos(-1/sqrt(3))",
+    "result": "125.264"
+  },
+  {
+    "expression": "acos(sqrt(3))",
+    "result": "nan"
+  },
+  {
+    "expression": "acos(-sqrt(3))",
+    "result": "nan"
+  },
+  {
+    "expression": "acos(1)",
+    "result": "0"
+  },
+  {
+    "expression": "acos(-1)",
+    "result": "180"
+  },
+  {
+    "expression": "acos(1/0)",
+    "result": "nan"
+  },
+  {
+    "expression": "acos(-1/0)",
+    "result": "nan"
+  },
+  {
+    "expression": "acos(0/0)",
+    "result": "nan"
+  },
+  {
+    "expression": "atan(0)",
+    "result": "0"
+  },
+  {
+    "expression": "atan(-0)",
+    "result": "0"
+  },
+  {
+    "expression": "atan(1e-300)",
+    "result": "5.72958e-299"
+  },
+  {
+    "expression": "atan(-1e-300)",
+    "result": "-5.72958e-299"
+  },
+  {
+    "expression": "atan(1e-16)",
+    "result": "5.72958e-15"
+  },
+  {
+    "expression": "atan(-1e-16)",
+    "result": "-5.72958e-15"
+  },
+  {
+    "expression": "atan(1e-14)",
+    "result": "5.72958e-13"
+  },
+  {
+    "expression": "atan(-1e-14)",
+    "result": "-5.72958e-13"
+  },
+  {
+    "expression": "atan(1e-12)",
+    "result": "5.72958e-11"
+  },
+  {
+    "expression": "atan(-1e-12)",
+    "result": "-5.72958e-11"
+  },
+  {
+    "expression": "atan(.49999999999999994)",
+    "result": "26.5651"
+  },
+  {
+    "expression": "atan(.5)",
+    "result": "26.5651"
+  },
+  {
+    "expression": "atan(.5000000000000001)",
+    "result": "26.5651"
+  },
+  {
+    "expression": "atan(-.5)",
+    "result": "-26.5651"
+  },
+  {
+    "expression": "atan(sqrt(2)/2)",
+    "result": "35.2644"
+  },
+  {
+    "expression": "atan(-sqrt(2)/2)",
+    "result": "-35.2644"
+  },
+  {
+    "expression": "atan(sqrt(3)/2)",
+    "result": "40.8934"
+  },
+  {
+    "expression": "atan(-sqrt(3)/2)",
+    "result": "-40.8934"
+  },
+  {
+    "expression": "atan(sqrt(3)/3)",
+    "result": "30"
+  },
+  {
+    "expression": "atan(-sqrt(3)/3)",
+    "result": "-30"
+  },
+  {
+    "expression": "atan(1/sqrt(3))",
+    "result": "30"
+  },
+  {
+    "expression": "atan(-1/sqrt(3))",
+    "result": "-30"
+  },
+  {
+    "expression": "atan(sqrt(3))",
+    "result": "60"
+  },
+  {
+    "expression": "atan(-sqrt(3))",
+    "result": "-60"
+  },
+  {
+    "expression": "atan(1)",
+    "result": "45"
+  },
+  {
+    "expression": "atan(-1)",
+    "result": "-45"
+  },
+  {
+    "expression": "atan(1/0)",
+    "result": "90"
+  },
+  {
+    "expression": "atan(-1/0)",
+    "result": "-90"
+  },
+  {
+    "expression": "atan(0/0)",
+    "result": "nan"
+  },
+  {
+    "expression": "asin(.5)==30",
+    "result": "true"
+  },
+  {
+    "expression": "asin(-(.5))==-30",
+    "result": "true"
+  },
+  {
+    "expression": "asin(sqrt(2)/2)==45",
+    "result": "true"
+  },
+  {
+    "expression": "asin(-(sqrt(2)/2))==-45",
+    "result": "true"
+  },
+  {
+    "expression": "asin(sqrt(3)/2)==60",
+    "result": "true"
+  },
+  {
+    "expression": "asin(-(sqrt(3)/2))==-60",
+    "result": "true"
+  },
+  {
+    "expression": "asin(1)==90",
+    "result": "true"
+  },
+  {
+    "expression": "asin(-(1))==-90",
+    "result": "true"
+  },
+  {
+    "expression": "acos(0)==90",
+    "result": "true"
+  },
+  {
+    "expression": "acos(-(0))==90",
+    "result": "true"
+  },
+  {
+    "expression": "acos(.5)==60",
+    "result": "true"
+  },
+  {
+    "expression": "acos(-(.5))==120",
+    "result": "true"
+  },
+  {
+    "expression": "acos(sqrt(2)/2)==45",
+    "result": "true"
+  },
+  {
+    "expression": "acos(-(sqrt(2)/2))==135",
+    "result": "true"
+  },
+  {
+    "expression": "acos(sqrt(3)/2)==30",
+    "result": "true"
+  },
+  {
+    "expression": "acos(-(sqrt(3)/2))==150",
+    "result": "true"
+  },
+  {
+    "expression": "acos(1)==0",
+    "result": "true"
+  },
+  {
+    "expression": "acos(-(1))==180",
+    "result": "true"
+  },
+  {
+    "expression": "atan(sqrt(3)/3)==30",
+    "result": "true"
+  },
+  {
+    "expression": "atan(-(sqrt(3)/3))==-30",
+    "result": "true"
+  },
+  {
+    "expression": "atan(1/sqrt(3))==30",
+    "result": "false"
+  },
+  {
+    "expression": "atan(-(1/sqrt(3)))==-30",
+    "result": "false"
+  },
+  {
+    "expression": "atan(1)==45",
+    "result": "true"
+  },
+  {
+    "expression": "atan(-(1))==-45",
+    "result": "true"
+  },
+  {
+    "expression": "atan(sqrt(3))==60",
+    "result": "true"
+  },
+  {
+    "expression": "atan(-(sqrt(3)))==-60",
+    "result": "true"
+  },
+  {
+    "expression": "asin(.49999999999999994)<30",
+    "result": "true"
+  },
+  {
+    "expression": "asin(.5000000000000001)>30",
+    "result": "true"
+  },
+  {
+    "expression": "acos(.49999999999999994)>60",
+    "result": "true"
+  },
+  {
+    "expression": "acos(.5000000000000001)<60",
+    "result": "true"
+  },
+  {
+    "expression": "acos(1e-14)<90",
+    "result": "true"
+  },
+  {
+    "expression": "acos(-1e-14)>90",
+    "result": "true"
+  },
+  {
+    "expression": "1/asin(-0)",
+    "result": "-inf"
+  },
+  {
+    "expression": "1/atan(-0)",
+    "result": "-inf"
+  }
+]

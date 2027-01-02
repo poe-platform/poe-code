@@ -1,6 +1,8 @@
 //! Portable SVG rasterization with caller-owned fonts and bounded image output.
 pub mod font;
 mod path;
+pub use path::bounds_transformed as path_bounds_transformed;
+pub use path::{Segment as PathSegment, visit as visit_path};
 pub mod pdf;
 pub mod png;
 pub mod raster;

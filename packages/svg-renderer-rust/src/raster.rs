@@ -183,6 +183,8 @@ pub(crate) struct Paint {
     stroke: Option<[u8; 4]>,
     stroke_gradient: Option<String>,
     stroke_width: f64,
+    non_scaling_stroke: bool,
+    export_scale: f64,
     stroke_opacity: f64,
     dash: Vec<f64>,
     dash_offset: f64,
@@ -218,6 +220,8 @@ impl Default for Paint {
             stroke: None,
             stroke_gradient: None,
             stroke_width: 1.0,
+            non_scaling_stroke: false,
+            export_scale: 1.0,
             stroke_opacity: 1.0,
             dash: Vec::new(),
             dash_offset: 0.0,
@@ -473,6 +477,7 @@ impl Paint {
         out.opacity = 1.0;
         out.displayed = true;
         out.clip = None;
+        out.non_scaling_stroke = false;
         let mut attrs = e
             .attributes
             .iter()
@@ -539,6 +544,10 @@ impl Paint {
                 }
                 "stroke-linecap" => out.linecap = value.to_owned(),
                 "stroke-linejoin" => out.linejoin = value.to_owned(),
+                "vector-effect" => {
+                    out.non_scaling_stroke = value == "non-scaling-stroke"
+                        || (value == "inherit" && self.non_scaling_stroke);
+                }
                 "stroke-miterlimit" => {
                     out.miterlimit = number(value)
                         .filter(|v| *v >= 1.0)
@@ -920,6 +929,14 @@ impl Canvas<'_> {
     fn paths(&mut self, paths: &[crate::path::Subpath], paint: &Paint) -> Result<(), &'static str> {
         let mut fill = Vec::new();
         let mut stroke = Vec::new();
+        let mut geometry_paint = paint.clone();
+        if paint.non_scaling_stroke {
+            geometry_paint.matrix = Matrix {
+                a: paint.export_scale,
+                d: paint.export_scale,
+                ..Matrix::identity()
+            };
+        }
         for path in paths {
             self.charge(path.points.len())?;
             if path.points.len() > 2 {
@@ -928,11 +945,37 @@ impl Canvas<'_> {
             if (paint.stroke.is_some() || paint.stroke_gradient.is_some())
                 && paint.stroke_width > 0.0
             {
+                let transformed;
+                let path = if paint.non_scaling_stroke {
+                    self.charge(path.points.len().saturating_add(2))?;
+                    let matrix = paint.matrix;
+                    let scale = paint.export_scale;
+                    transformed = crate::path::Subpath {
+                        points: path
+                            .points
+                            .iter()
+                            .map(|&(x, y)| {
+                                let (x, y) = matrix.point(x, y);
+                                (x / scale, y / scale)
+                            })
+                            .collect(),
+                        tangents: path.tangents.map(|(x, y)| {
+                            (
+                                (matrix.a * x + matrix.c * y) / scale,
+                                (matrix.b * x + matrix.d * y) / scale,
+                            )
+                        }),
+                        closed: path.closed,
+                    };
+                    &transformed
+                } else {
+                    path
+                };
                 if paint.dash.is_empty() {
-                    stroke_path(&mut stroke, path, paint);
+                    stroke_path(&mut stroke, path, &geometry_paint);
                 } else {
                     for segment in dashed(path, &paint.dash, paint.dash_offset, &mut self.work)? {
-                        stroke_path(&mut stroke, &segment, paint);
+                        stroke_path(&mut stroke, &segment, &geometry_paint);
                     }
                 }
             }
@@ -1139,6 +1182,7 @@ impl Canvas<'_> {
                                     crate::path::Subpath {
                                         points: edges.into_iter().map(|edge| edge.0).collect(),
                                         closed: true,
+                                        ..crate::path::Subpath::default()
                                     }
                                 })
                                 .collect::<Vec<_>>();
@@ -1520,6 +1564,7 @@ pub(crate) fn render_to(
     let mut paint = Paint::default();
     paint.matrix.a = options.scale;
     paint.matrix.d = options.scale;
+    paint.export_scale = options.scale;
     paint.view_box(
         &root,
         viewport_width / options.scale,
@@ -1605,7 +1650,11 @@ fn shape(e: &Element, work: &mut usize) -> Result<Vec<crate::path::Subpath>, &'s
     *work = work
         .checked_sub(points.len())
         .ok_or("SVG operation limit exceeded")?;
-    Ok(vec![Subpath { points, closed }])
+    Ok(vec![Subpath {
+        points,
+        closed,
+        ..Subpath::default()
+    }])
 }
 
 fn append_polygon(edges: &mut Vec<Edge>, points: &[(f64, f64)], matrix: Matrix, positive: bool) {
@@ -1620,6 +1669,11 @@ fn append_polygon(edges: &mut Vec<Edge>, points: &[(f64, f64)], matrix: Matrix, 
         })
         .sum();
     for i in 0..points.len() {
+        let i = if positive && area < 0. {
+            points.len() - 1 - i
+        } else {
+            i
+        };
         let a = points[i];
         let b = points[(i + 1) % points.len()];
         let (a, b) = (matrix.point(a.0, a.1), matrix.point(b.0, b.1));
@@ -1638,6 +1692,8 @@ fn stroke_path(edges: &mut Vec<Edge>, path: &crate::path::Subpath, paint: &Paint
     }
     let half = paint.stroke_width / 2.;
     let mut segments = Vec::new();
+    let first = points.windows(2).position(|p| p[0] != p[1]);
+    let last = points.windows(2).rposition(|p| p[0] != p[1]);
     for i in 0..points.len() - usize::from(!path.closed) {
         let (a, b) = (points[i], points[(i + 1) % points.len()]);
         let length = (b.0 - a.0).hypot(b.1 - a.1);
@@ -1646,27 +1702,56 @@ fn stroke_path(edges: &mut Vec<Edge>, path: &crate::path::Subpath, paint: &Paint
         }
         let t = ((b.0 - a.0) / length, (b.1 - a.1) / length);
         let n = (-t.1 * half, t.0 * half);
-        let mut start = a;
-        let mut end = b;
-        if !path.closed && paint.linecap == "square" {
-            if i == 0 {
-                start = (a.0 - t.0 * half, a.1 - t.1 * half);
+        let direction = |endpoint: usize, applies: bool| {
+            let (x, y) = path.tangents[endpoint];
+            let length = x.hypot(y);
+            if !path.closed && applies && length > 0. {
+                (x / length, y / length)
+            } else {
+                t
             }
-            if i == points.len() - 2 {
-                end = (b.0 + t.0 * half, b.1 + t.1 * half);
-            }
-        }
+        };
+        let start_t = direction(0, Some(i) == first);
+        let end_t = direction(1, Some(i) == last);
+        let start_n = (-start_t.1 * half, start_t.0 * half);
+        let end_n = (-end_t.1 * half, end_t.0 * half);
         append_polygon(
             edges,
             &[
-                (start.0 + n.0, start.1 + n.1),
-                (start.0 - n.0, start.1 - n.1),
-                (end.0 - n.0, end.1 - n.1),
-                (end.0 + n.0, end.1 + n.1),
+                (a.0 + start_n.0, a.1 + start_n.1),
+                (a.0 - start_n.0, a.1 - start_n.1),
+                (b.0 - end_n.0, b.1 - end_n.1),
+                (b.0 + end_n.0, b.1 + end_n.1),
             ],
             paint.matrix,
             true,
         );
+        if !path.closed && paint.linecap == "square" {
+            // Extend the exact endpoint cross-section, not the slanted edge
+            // connecting it to the next flattened curve sample.
+            for (center, tangent, normal, endpoint, sign) in [
+                (a, start_t, start_n, first, -1.),
+                (b, end_t, end_n, last, 1.),
+            ] {
+                if Some(i) == endpoint {
+                    let tip = (
+                        center.0 + sign * tangent.0 * half,
+                        center.1 + sign * tangent.1 * half,
+                    );
+                    append_polygon(
+                        edges,
+                        &[
+                            (center.0 + normal.0, center.1 + normal.1),
+                            (center.0 - normal.0, center.1 - normal.1),
+                            (tip.0 - normal.0, tip.1 - normal.1),
+                            (tip.0 + normal.0, tip.1 + normal.1),
+                        ],
+                        paint.matrix,
+                        true,
+                    );
+                }
+            }
+        }
         segments.push((a, b, t, n));
     }
     let disk = |edges: &mut Vec<Edge>, center: (f64, f64)| {
@@ -1688,17 +1773,33 @@ fn stroke_path(edges: &mut Vec<Edge>, path: &crate::path::Subpath, paint: &Paint
     for i in 0..segments.len() - usize::from(!path.closed) {
         let (_, center, t, n) = segments[i];
         let (_, _, u, m) = segments[(i + 1) % segments.len()];
-        if paint.linejoin == "round" {
+        let cross = t.0 * u.1 - t.1 * u.0;
+        let dot = t.0 * u.0 + t.1 * u.1;
+        if paint.linejoin == "round" && dot < 0. && cross.abs() < 1e-12 {
             disk(edges, center);
             continue;
         }
-        let cross = t.0 * u.1 - t.1 * u.0;
         if cross.abs() < 1e-12 {
             continue;
         }
         let sign = if cross > 0. { -1. } else { 1. };
         let a = (center.0 + sign * n.0, center.1 + sign * n.1);
         let b = (center.0 + sign * m.0, center.1 + sign * m.1);
+        if paint.linejoin == "round" {
+            // Only the outside sector is a join. A full disk at each flattened
+            // curve sample would extend beyond the curve's endpoint cap plane.
+            let sweep = cross.atan2(dot);
+            let start = (sign * n.1).atan2(sign * n.0);
+            let steps = (sweep.abs() * 32. / std::f64::consts::TAU).ceil() as usize;
+            let mut sector = Vec::with_capacity(steps + 2);
+            sector.push(center);
+            for step in 0..=steps {
+                let (s, c) = (start + sweep * step as f64 / steps as f64).sin_cos();
+                sector.push((center.0 + half * c, center.1 + half * s));
+            }
+            append_polygon(edges, &sector, paint.matrix, true);
+            continue;
+        }
         let offset = ((b.0 - a.0) * u.1 - (b.1 - a.1) * u.0) / cross;
         let intersection = (a.0 + offset * t.0, a.1 + offset * t.1);
         if paint.linejoin == "miter"
@@ -1735,6 +1836,9 @@ fn dashed(
     let mut remaining = pattern[index] - offset;
     let mut result = Vec::new();
     let mut points = Vec::new();
+    let mut tangents = [(0., 0.); 2];
+    let first = path.points.windows(2).position(|p| p[0] != p[1]);
+    let last = path.points.windows(2).rposition(|p| p[0] != p[1]);
     for i in 0..path.points.len() - usize::from(!path.closed) {
         let (a, b) = (path.points[i], path.points[(i + 1) % path.points.len()]);
         let length = (b.0 - a.0).hypot(b.1 - a.1);
@@ -1755,8 +1859,18 @@ fn dashed(
             if index % 2 == 0 && step > 0. {
                 if points.is_empty() {
                     points.push(start);
+                    tangents[0] = if !path.closed && Some(i) == first && position == 0. {
+                        path.tangents[0]
+                    } else {
+                        (0., 0.)
+                    };
                 }
                 points.push(end);
+                tangents[1] = if !path.closed && Some(i) == last && step == length - position {
+                    path.tangents[1]
+                } else {
+                    (0., 0.)
+                };
             }
             position += step;
             remaining -= step;
@@ -1765,6 +1879,7 @@ fn dashed(
                     result.push(Subpath {
                         points: std::mem::take(&mut points),
                         closed: false,
+                        tangents,
                     });
                 }
                 index = (index + 1) % pattern.len();
@@ -1776,6 +1891,7 @@ fn dashed(
         result.push(Subpath {
             points,
             closed: false,
+            tangents,
         });
     }
     Ok(result)
@@ -1784,6 +1900,25 @@ fn dashed(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stroke_polygons_keep_connected_contours_when_reversing_winding() {
+        for points in [
+            [(0., 0.), (10., 0.), (10., 10.), (0., 10.)],
+            [(0., 0.), (0., 10.), (10., 10.), (10., 0.)],
+        ] {
+            let mut edges = Vec::new();
+            append_polygon(&mut edges, &points, Matrix::identity(), true);
+            assert_eq!(edges.len(), 4);
+            // Raster winding can use unordered edges, but the vector PDF
+            // path writer requires each polygon to remain one closed contour.
+            for i in 0..edges.len() {
+                assert_eq!(edges[i].1, edges[(i + 1) % edges.len()].0);
+            }
+            let area: f64 = edges.iter().map(|&(a, b)| a.0 * b.1 - b.0 * a.1).sum();
+            assert!(area > 0.);
+        }
+    }
 
     #[test]
     fn opacity_layers_bound_nested_memory_and_sibling_work() {

@@ -44,6 +44,88 @@ mod tests {
         );
     }
     #[test]
+    fn projection_fit_admission_and_retained_targets_match_reference() {
+        let fixture = parse(include_str!("../test/projection-fit-reference.json"));
+        let Value::Array(cases) = fixture.get("cases").unwrap() else {
+            panic!()
+        };
+        let mut mismatches = Vec::new();
+        let mut checked = 0;
+        for case in cases {
+            let spec = case.get("spec").unwrap();
+            let mut budget = Budget::new(1_000_000, 10_000);
+            let mut context =
+                crate::prepare::prepare(spec, &Value::Null, &BTreeMap::new(), &mut budget).unwrap();
+            let Value::Array(states) = case.get("states").unwrap() else {
+                panic!()
+            };
+            for (index, state) in states.iter().enumerate() {
+                if index > 0 {
+                    let Value::Object(signals) = state.get("signals").unwrap() else {
+                        panic!()
+                    };
+                    for (name, value) in signals {
+                        context
+                            .state
+                            .as_ref()
+                            .unwrap()
+                            .borrow_mut()
+                            .signals
+                            .get_mut("$")
+                            .unwrap()
+                            .insert(
+                                String::from_utf16_lossy(name),
+                                R::from_value(value, &mut budget, 0).unwrap(),
+                            );
+                    }
+                    crate::prepare::refresh(&mut context, spec, &mut budget).unwrap();
+                }
+                let expected = state.get("expected").unwrap();
+                let mut matches = context.data("line").unwrap()[0].field("path").text()
+                    == text(expected.get("path").unwrap());
+                for name in ["start", "end", "bounds"] {
+                    for row in 0..if name == "bounds" { 2 } else { 1 } {
+                        let actual = if name == "bounds" {
+                            context.signals[name].field(&row.to_string())
+                        } else {
+                            context.signals[name].clone()
+                        };
+                        let expected = if name == "bounds" {
+                            field(expected, &format!("bounds[{row}]"))
+                        } else {
+                            field(expected, name)
+                        };
+                        let Value::Array(expected) = expected else {
+                            panic!()
+                        };
+                        for (column, value) in expected.iter().enumerate() {
+                            let actual = actual.field(&column.to_string()).number();
+                            matches &= if value.get("value") == Some(&string("NaN")) {
+                                actual.is_nan()
+                            } else {
+                                (actual - number(value)).abs() < 1e-8
+                            };
+                        }
+                    }
+                }
+                checked += 1;
+                if !matches {
+                    mismatches.push(format!(
+                        "{} / {}",
+                        text(get(case, "name")),
+                        text(get(state, "name"))
+                    ));
+                }
+            }
+        }
+        assert_eq!(checked, 20);
+        assert!(
+            mismatches.is_empty(),
+            "projection fit mismatches: {mismatches:?}"
+        );
+    }
+
+    #[test]
     fn geographic_transforms_emit_paths_coordinates_and_signal() {
         let mut b = Budget::new(100000, 10000);
         let mut c = RenderContext::default();
@@ -127,7 +209,9 @@ pub fn initialize_projection(
 ) -> Result<Projection> {
     let spec = resolve(spec, context, budget, 0)?;
     let mut projection = Projection::new(&spec)?;
-    if let Some(fit) = spec.get("fit") {
+    if let Some(fit) = spec.get("fit")
+        && (spec.get("size").is_some() || spec.get("extent").is_some())
+    {
         let fit = if let Value::Array(values) = fit {
             object([
                 ("type".into(), string("GeometryCollection")),

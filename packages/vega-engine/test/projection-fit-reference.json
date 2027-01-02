@@ -1,0 +1,1427 @@
+{
+  "reference": "Vega 6.5.0",
+  "cases": [
+    {
+      "name": "no-fit",
+      "spec": {
+        "width": 240,
+        "height": 150,
+        "padding": 10,
+        "autosize": "none",
+        "background": "white",
+        "signals": [
+          {
+            "name": "start",
+            "update": "geoCentroid('p', {\"type\":\"Point\",\"coordinates\":[10,20]})"
+          },
+          {
+            "name": "end",
+            "update": "geoCentroid('p', {\"type\":\"Point\",\"coordinates\":[90,60]})"
+          },
+          {
+            "name": "bounds",
+            "update": "geoBounds('p', {\"type\":\"LineString\",\"coordinates\":[[10,20],[90,60]]})"
+          }
+        ],
+        "projections": [
+          {
+            "name": "p",
+            "type": "identity",
+            "scale": 1,
+            "translate": [
+              25,
+              35
+            ]
+          }
+        ],
+        "data": [
+          {
+            "name": "line",
+            "values": [
+              {
+                "type": "LineString",
+                "coordinates": [
+                  [
+                    10,
+                    20
+                  ],
+                  [
+                    90,
+                    60
+                  ]
+                ],
+                "path": "M0,0L200,100"
+              }
+            ],
+            "transform": [
+              {
+                "type": "geopath",
+                "projection": "p",
+                "as": "path"
+              }
+            ]
+          }
+        ],
+        "marks": [
+          {
+            "type": "path",
+            "from": {
+              "data": "line"
+            },
+            "encode": {
+              "update": {
+                "path": {
+                  "field": "path"
+                },
+                "stroke": {
+                  "value": "#225588"
+                },
+                "strokeWidth": {
+                  "value": 3
+                },
+                "fill": {
+                  "value": null
+                }
+              }
+            }
+          }
+        ]
+      },
+      "states": [
+        {
+          "name": "initial",
+          "signals": {},
+          "expected": {
+            "start": [
+              35,
+              55
+            ],
+            "end": [
+              115,
+              95
+            ],
+            "bounds": [
+              [
+                35,
+                55
+              ],
+              [
+                115,
+                95
+              ]
+            ],
+            "path": "M35,55L115,95"
+          }
+        },
+        {
+          "name": "unchanged",
+          "signals": {},
+          "expected": {
+            "start": [
+              35,
+              55
+            ],
+            "end": [
+              115,
+              95
+            ],
+            "bounds": [
+              [
+                35,
+                55
+              ],
+              [
+                115,
+                95
+              ]
+            ],
+            "path": "M35,55L115,95"
+          }
+        }
+      ]
+    },
+    {
+      "name": "fit-only",
+      "spec": {
+        "width": 240,
+        "height": 150,
+        "padding": 10,
+        "autosize": "none",
+        "background": "white",
+        "signals": [
+          {
+            "name": "start",
+            "update": "geoCentroid('p', {\"type\":\"Point\",\"coordinates\":[10,20]})"
+          },
+          {
+            "name": "end",
+            "update": "geoCentroid('p', {\"type\":\"Point\",\"coordinates\":[90,60]})"
+          },
+          {
+            "name": "bounds",
+            "update": "geoBounds('p', {\"type\":\"LineString\",\"coordinates\":[[10,20],[90,60]]})"
+          }
+        ],
+        "projections": [
+          {
+            "name": "p",
+            "type": "identity",
+            "scale": 1,
+            "translate": [
+              25,
+              35
+            ],
+            "fit": {
+              "type": "LineString",
+              "coordinates": [
+                [
+                  10,
+                  20
+                ],
+                [
+                  90,
+                  60
+                ]
+              ],
+              "path": "M0,0L200,100"
+            }
+          }
+        ],
+        "data": [
+          {
+            "name": "line",
+            "values": [
+              {
+                "type": "LineString",
+                "coordinates": [
+                  [
+                    10,
+                    20
+                  ],
+                  [
+                    90,
+                    60
+                  ]
+                ],
+                "path": "M0,0L200,100"
+              }
+            ],
+            "transform": [
+              {
+                "type": "geopath",
+                "projection": "p",
+                "as": "path"
+              }
+            ]
+          }
+        ],
+        "marks": [
+          {
+            "type": "path",
+            "from": {
+              "data": "line"
+            },
+            "encode": {
+              "update": {
+                "path": {
+                  "field": "path"
+                },
+                "stroke": {
+                  "value": "#225588"
+                },
+                "strokeWidth": {
+                  "value": 3
+                },
+                "fill": {
+                  "value": null
+                }
+              }
+            }
+          }
+        ]
+      },
+      "states": [
+        {
+          "name": "initial",
+          "signals": {},
+          "expected": {
+            "start": [
+              35,
+              55
+            ],
+            "end": [
+              115,
+              95
+            ],
+            "bounds": [
+              [
+                35,
+                55
+              ],
+              [
+                115,
+                95
+              ]
+            ],
+            "path": "M35,55L115,95"
+          }
+        },
+        {
+          "name": "unchanged",
+          "signals": {},
+          "expected": {
+            "start": [
+              35,
+              55
+            ],
+            "end": [
+              115,
+              95
+            ],
+            "bounds": [
+              [
+                35,
+                55
+              ],
+              [
+                115,
+                95
+              ]
+            ],
+            "path": "M35,55L115,95"
+          }
+        }
+      ]
+    },
+    {
+      "name": "fit-size",
+      "spec": {
+        "width": 240,
+        "height": 150,
+        "padding": 10,
+        "autosize": "none",
+        "background": "white",
+        "signals": [
+          {
+            "name": "start",
+            "update": "geoCentroid('p', {\"type\":\"Point\",\"coordinates\":[10,20]})"
+          },
+          {
+            "name": "end",
+            "update": "geoCentroid('p', {\"type\":\"Point\",\"coordinates\":[90,60]})"
+          },
+          {
+            "name": "bounds",
+            "update": "geoBounds('p', {\"type\":\"LineString\",\"coordinates\":[[10,20],[90,60]]})"
+          }
+        ],
+        "projections": [
+          {
+            "name": "p",
+            "type": "identity",
+            "scale": 1,
+            "translate": [
+              25,
+              35
+            ],
+            "fit": {
+              "type": "LineString",
+              "coordinates": [
+                [
+                  10,
+                  20
+                ],
+                [
+                  90,
+                  60
+                ]
+              ],
+              "path": "M0,0L200,100"
+            },
+            "size": [
+              160,
+              80
+            ]
+          }
+        ],
+        "data": [
+          {
+            "name": "line",
+            "values": [
+              {
+                "type": "LineString",
+                "coordinates": [
+                  [
+                    10,
+                    20
+                  ],
+                  [
+                    90,
+                    60
+                  ]
+                ],
+                "path": "M0,0L200,100"
+              }
+            ],
+            "transform": [
+              {
+                "type": "geopath",
+                "projection": "p",
+                "as": "path"
+              }
+            ]
+          }
+        ],
+        "marks": [
+          {
+            "type": "path",
+            "from": {
+              "data": "line"
+            },
+            "encode": {
+              "update": {
+                "path": {
+                  "field": "path"
+                },
+                "stroke": {
+                  "value": "#225588"
+                },
+                "strokeWidth": {
+                  "value": 3
+                },
+                "fill": {
+                  "value": null
+                }
+              }
+            }
+          }
+        ]
+      },
+      "states": [
+        {
+          "name": "initial",
+          "signals": {},
+          "expected": {
+            "start": [
+              0,
+              0
+            ],
+            "end": [
+              160,
+              80
+            ],
+            "bounds": [
+              [
+                0,
+                0
+              ],
+              [
+                160,
+                80
+              ]
+            ],
+            "path": "M0,0L160,80"
+          }
+        },
+        {
+          "name": "unchanged",
+          "signals": {},
+          "expected": {
+            "start": [
+              0,
+              0
+            ],
+            "end": [
+              160,
+              80
+            ],
+            "bounds": [
+              [
+                0,
+                0
+              ],
+              [
+                160,
+                80
+              ]
+            ],
+            "path": "M0,0L160,80"
+          }
+        }
+      ]
+    },
+    {
+      "name": "fit-extent",
+      "spec": {
+        "width": 240,
+        "height": 150,
+        "padding": 10,
+        "autosize": "none",
+        "background": "white",
+        "signals": [
+          {
+            "name": "start",
+            "update": "geoCentroid('p', {\"type\":\"Point\",\"coordinates\":[10,20]})"
+          },
+          {
+            "name": "end",
+            "update": "geoCentroid('p', {\"type\":\"Point\",\"coordinates\":[90,60]})"
+          },
+          {
+            "name": "bounds",
+            "update": "geoBounds('p', {\"type\":\"LineString\",\"coordinates\":[[10,20],[90,60]]})"
+          }
+        ],
+        "projections": [
+          {
+            "name": "p",
+            "type": "identity",
+            "scale": 1,
+            "translate": [
+              25,
+              35
+            ],
+            "fit": {
+              "type": "LineString",
+              "coordinates": [
+                [
+                  10,
+                  20
+                ],
+                [
+                  90,
+                  60
+                ]
+              ],
+              "path": "M0,0L200,100"
+            },
+            "extent": [
+              [
+                20,
+                30
+              ],
+              [
+                200,
+                120
+              ]
+            ]
+          }
+        ],
+        "data": [
+          {
+            "name": "line",
+            "values": [
+              {
+                "type": "LineString",
+                "coordinates": [
+                  [
+                    10,
+                    20
+                  ],
+                  [
+                    90,
+                    60
+                  ]
+                ],
+                "path": "M0,0L200,100"
+              }
+            ],
+            "transform": [
+              {
+                "type": "geopath",
+                "projection": "p",
+                "as": "path"
+              }
+            ]
+          }
+        ],
+        "marks": [
+          {
+            "type": "path",
+            "from": {
+              "data": "line"
+            },
+            "encode": {
+              "update": {
+                "path": {
+                  "field": "path"
+                },
+                "stroke": {
+                  "value": "#225588"
+                },
+                "strokeWidth": {
+                  "value": 3
+                },
+                "fill": {
+                  "value": null
+                }
+              }
+            }
+          }
+        ]
+      },
+      "states": [
+        {
+          "name": "initial",
+          "signals": {},
+          "expected": {
+            "start": [
+              20,
+              30
+            ],
+            "end": [
+              200,
+              120
+            ],
+            "bounds": [
+              [
+                20,
+                30
+              ],
+              [
+                200,
+                120
+              ]
+            ],
+            "path": "M20,30L200,120"
+          }
+        },
+        {
+          "name": "unchanged",
+          "signals": {},
+          "expected": {
+            "start": [
+              20,
+              30
+            ],
+            "end": [
+              200,
+              120
+            ],
+            "bounds": [
+              [
+                20,
+                30
+              ],
+              [
+                200,
+                120
+              ]
+            ],
+            "path": "M20,30L200,120"
+          }
+        }
+      ]
+    },
+    {
+      "name": "fit-both",
+      "spec": {
+        "width": 240,
+        "height": 150,
+        "padding": 10,
+        "autosize": "none",
+        "background": "white",
+        "signals": [
+          {
+            "name": "start",
+            "update": "geoCentroid('p', {\"type\":\"Point\",\"coordinates\":[10,20]})"
+          },
+          {
+            "name": "end",
+            "update": "geoCentroid('p', {\"type\":\"Point\",\"coordinates\":[90,60]})"
+          },
+          {
+            "name": "bounds",
+            "update": "geoBounds('p', {\"type\":\"LineString\",\"coordinates\":[[10,20],[90,60]]})"
+          }
+        ],
+        "projections": [
+          {
+            "name": "p",
+            "type": "identity",
+            "scale": 1,
+            "translate": [
+              25,
+              35
+            ],
+            "fit": {
+              "type": "LineString",
+              "coordinates": [
+                [
+                  10,
+                  20
+                ],
+                [
+                  90,
+                  60
+                ]
+              ],
+              "path": "M0,0L200,100"
+            },
+            "size": [
+              80,
+              40
+            ],
+            "extent": [
+              [
+                20,
+                30
+              ],
+              [
+                200,
+                120
+              ]
+            ]
+          }
+        ],
+        "data": [
+          {
+            "name": "line",
+            "values": [
+              {
+                "type": "LineString",
+                "coordinates": [
+                  [
+                    10,
+                    20
+                  ],
+                  [
+                    90,
+                    60
+                  ]
+                ],
+                "path": "M0,0L200,100"
+              }
+            ],
+            "transform": [
+              {
+                "type": "geopath",
+                "projection": "p",
+                "as": "path"
+              }
+            ]
+          }
+        ],
+        "marks": [
+          {
+            "type": "path",
+            "from": {
+              "data": "line"
+            },
+            "encode": {
+              "update": {
+                "path": {
+                  "field": "path"
+                },
+                "stroke": {
+                  "value": "#225588"
+                },
+                "strokeWidth": {
+                  "value": 3
+                },
+                "fill": {
+                  "value": null
+                }
+              }
+            }
+          }
+        ]
+      },
+      "states": [
+        {
+          "name": "initial",
+          "signals": {},
+          "expected": {
+            "start": [
+              20,
+              30
+            ],
+            "end": [
+              200,
+              120
+            ],
+            "bounds": [
+              [
+                20,
+                30
+              ],
+              [
+                200,
+                120
+              ]
+            ],
+            "path": "M20,30L200,120"
+          }
+        },
+        {
+          "name": "unchanged",
+          "signals": {},
+          "expected": {
+            "start": [
+              20,
+              30
+            ],
+            "end": [
+              200,
+              120
+            ],
+            "bounds": [
+              [
+                20,
+                30
+              ],
+              [
+                200,
+                120
+              ]
+            ],
+            "path": "M20,30L200,120"
+          }
+        }
+      ]
+    },
+    {
+      "name": "fit-clipped",
+      "spec": {
+        "width": 240,
+        "height": 150,
+        "padding": 10,
+        "autosize": "none",
+        "background": "white",
+        "signals": [
+          {
+            "name": "start",
+            "update": "geoCentroid('p', {\"type\":\"Point\",\"coordinates\":[10,20]})"
+          },
+          {
+            "name": "end",
+            "update": "geoCentroid('p', {\"type\":\"Point\",\"coordinates\":[90,60]})"
+          },
+          {
+            "name": "bounds",
+            "update": "geoBounds('p', {\"type\":\"LineString\",\"coordinates\":[[10,20],[90,60]]})"
+          }
+        ],
+        "projections": [
+          {
+            "name": "p",
+            "type": "identity",
+            "scale": 1,
+            "translate": [
+              25,
+              35
+            ],
+            "fit": {
+              "type": "LineString",
+              "coordinates": [
+                [
+                  10,
+                  20
+                ],
+                [
+                  90,
+                  60
+                ]
+              ],
+              "path": "M0,0L200,100"
+            },
+            "size": [
+              160,
+              80
+            ],
+            "clipExtent": [
+              [
+                30,
+                20
+              ],
+              [
+                130,
+                70
+              ]
+            ]
+          }
+        ],
+        "data": [
+          {
+            "name": "line",
+            "values": [
+              {
+                "type": "LineString",
+                "coordinates": [
+                  [
+                    10,
+                    20
+                  ],
+                  [
+                    90,
+                    60
+                  ]
+                ],
+                "path": "M0,0L200,100"
+              }
+            ],
+            "transform": [
+              {
+                "type": "geopath",
+                "projection": "p",
+                "as": "path"
+              }
+            ]
+          }
+        ],
+        "marks": [
+          {
+            "type": "path",
+            "from": {
+              "data": "line"
+            },
+            "encode": {
+              "update": {
+                "path": {
+                  "field": "path"
+                },
+                "stroke": {
+                  "value": "#225588"
+                },
+                "strokeWidth": {
+                  "value": 3
+                },
+                "fill": {
+                  "value": null
+                }
+              }
+            }
+          }
+        ]
+      },
+      "states": [
+        {
+          "name": "initial",
+          "signals": {},
+          "expected": {
+            "start": [
+              {
+                "type": "number",
+                "value": "NaN"
+              },
+              {
+                "type": "number",
+                "value": "NaN"
+              }
+            ],
+            "end": [
+              {
+                "type": "number",
+                "value": "NaN"
+              },
+              {
+                "type": "number",
+                "value": "NaN"
+              }
+            ],
+            "bounds": [
+              [
+                40,
+                20
+              ],
+              [
+                130,
+                65
+              ]
+            ],
+            "path": "M40,20L130,65"
+          }
+        },
+        {
+          "name": "unchanged",
+          "signals": {},
+          "expected": {
+            "start": [
+              {
+                "type": "number",
+                "value": "NaN"
+              },
+              {
+                "type": "number",
+                "value": "NaN"
+              }
+            ],
+            "end": [
+              {
+                "type": "number",
+                "value": "NaN"
+              },
+              {
+                "type": "number",
+                "value": "NaN"
+              }
+            ],
+            "bounds": [
+              [
+                40,
+                20
+              ],
+              [
+                130,
+                65
+              ]
+            ],
+            "path": "M40,20L130,65"
+          }
+        }
+      ]
+    },
+    {
+      "name": "size-update",
+      "spec": {
+        "width": 240,
+        "height": 150,
+        "padding": 10,
+        "autosize": "none",
+        "background": "white",
+        "signals": [
+          {
+            "name": "targetSize",
+            "value": [
+              160,
+              80
+            ]
+          },
+          {
+            "name": "start",
+            "update": "geoCentroid('p', {\"type\":\"Point\",\"coordinates\":[10,20]})"
+          },
+          {
+            "name": "end",
+            "update": "geoCentroid('p', {\"type\":\"Point\",\"coordinates\":[90,60]})"
+          },
+          {
+            "name": "bounds",
+            "update": "geoBounds('p', {\"type\":\"LineString\",\"coordinates\":[[10,20],[90,60]]})"
+          }
+        ],
+        "projections": [
+          {
+            "name": "p",
+            "type": "identity",
+            "scale": 1,
+            "translate": [
+              25,
+              35
+            ],
+            "fit": {
+              "type": "LineString",
+              "coordinates": [
+                [
+                  10,
+                  20
+                ],
+                [
+                  90,
+                  60
+                ]
+              ],
+              "path": "M0,0L200,100"
+            },
+            "size": {
+              "signal": "targetSize"
+            }
+          }
+        ],
+        "data": [
+          {
+            "name": "line",
+            "values": [
+              {
+                "type": "LineString",
+                "coordinates": [
+                  [
+                    10,
+                    20
+                  ],
+                  [
+                    90,
+                    60
+                  ]
+                ],
+                "path": "M0,0L200,100"
+              }
+            ],
+            "transform": [
+              {
+                "type": "geopath",
+                "projection": "p",
+                "as": "path"
+              }
+            ]
+          }
+        ],
+        "marks": [
+          {
+            "type": "path",
+            "from": {
+              "data": "line"
+            },
+            "encode": {
+              "update": {
+                "path": {
+                  "field": "path"
+                },
+                "stroke": {
+                  "value": "#225588"
+                },
+                "strokeWidth": {
+                  "value": 3
+                },
+                "fill": {
+                  "value": null
+                }
+              }
+            }
+          }
+        ]
+      },
+      "states": [
+        {
+          "name": "initial",
+          "signals": {},
+          "expected": {
+            "start": [
+              0,
+              0
+            ],
+            "end": [
+              160,
+              80
+            ],
+            "bounds": [
+              [
+                0,
+                0
+              ],
+              [
+                160,
+                80
+              ]
+            ],
+            "path": "M0,0L160,80"
+          }
+        },
+        {
+          "name": "unchanged",
+          "signals": {},
+          "expected": {
+            "start": [
+              0,
+              0
+            ],
+            "end": [
+              160,
+              80
+            ],
+            "bounds": [
+              [
+                0,
+                0
+              ],
+              [
+                160,
+                80
+              ]
+            ],
+            "path": "M0,0L160,80"
+          }
+        },
+        {
+          "name": "changed",
+          "signals": {
+            "targetSize": [
+              200,
+              100
+            ]
+          },
+          "expected": {
+            "start": [
+              0,
+              0
+            ],
+            "end": [
+              200,
+              100
+            ],
+            "bounds": [
+              [
+                0,
+                0
+              ],
+              [
+                200,
+                100
+              ]
+            ],
+            "path": "M0,0L200,100"
+          }
+        },
+        {
+          "name": "unchanged-after",
+          "signals": {},
+          "expected": {
+            "start": [
+              0,
+              0
+            ],
+            "end": [
+              200,
+              100
+            ],
+            "bounds": [
+              [
+                0,
+                0
+              ],
+              [
+                200,
+                100
+              ]
+            ],
+            "path": "M0,0L200,100"
+          }
+        }
+      ]
+    },
+    {
+      "name": "extent-update",
+      "spec": {
+        "width": 240,
+        "height": 150,
+        "padding": 10,
+        "autosize": "none",
+        "background": "white",
+        "signals": [
+          {
+            "name": "targetExtent",
+            "value": [
+              [
+                20,
+                30
+              ],
+              [
+                200,
+                120
+              ]
+            ]
+          },
+          {
+            "name": "start",
+            "update": "geoCentroid('p', {\"type\":\"Point\",\"coordinates\":[0,0]})"
+          },
+          {
+            "name": "end",
+            "update": "geoCentroid('p', {\"type\":\"Point\",\"coordinates\":[40,20]})"
+          },
+          {
+            "name": "bounds",
+            "update": "geoBounds('p', {\"type\":\"LineString\",\"coordinates\":[[0,0],[40,20]]})"
+          }
+        ],
+        "projections": [
+          {
+            "name": "p",
+            "type": "equirectangular",
+            "scale": 1,
+            "translate": [
+              25,
+              35
+            ],
+            "fit": {
+              "type": "LineString",
+              "coordinates": [
+                [
+                  0,
+                  0
+                ],
+                [
+                  40,
+                  20
+                ]
+              ],
+              "path": "M40,70L98.055,38.119L128.325,23.34L160,10"
+            },
+            "size": [
+              50,
+              50
+            ],
+            "extent": {
+              "signal": "targetExtent"
+            }
+          }
+        ],
+        "data": [
+          {
+            "name": "line",
+            "values": [
+              {
+                "type": "LineString",
+                "coordinates": [
+                  [
+                    0,
+                    0
+                  ],
+                  [
+                    40,
+                    20
+                  ]
+                ],
+                "path": "M40,70L98.055,38.119L128.325,23.34L160,10"
+              }
+            ],
+            "transform": [
+              {
+                "type": "geopath",
+                "projection": "p",
+                "as": "path"
+              }
+            ]
+          }
+        ],
+        "marks": [
+          {
+            "type": "path",
+            "from": {
+              "data": "line"
+            },
+            "encode": {
+              "update": {
+                "path": {
+                  "field": "path"
+                },
+                "stroke": {
+                  "value": "#225588"
+                },
+                "strokeWidth": {
+                  "value": 3
+                },
+                "fill": {
+                  "value": null
+                }
+              }
+            }
+          }
+        ]
+      },
+      "states": [
+        {
+          "name": "initial",
+          "signals": {},
+          "expected": {
+            "start": [
+              20,
+              120
+            ],
+            "end": [
+              200.00000000000003,
+              29.999999999999986
+            ],
+            "bounds": [
+              [
+                20,
+                29.999999999999986
+              ],
+              [
+                200.00000000000003,
+                120
+              ]
+            ],
+            "path": "M20,120L107.082,72.179L152.487,50.01L200,30"
+          }
+        },
+        {
+          "name": "unchanged",
+          "signals": {},
+          "expected": {
+            "start": [
+              20,
+              120
+            ],
+            "end": [
+              200.00000000000003,
+              29.999999999999986
+            ],
+            "bounds": [
+              [
+                20,
+                29.999999999999986
+              ],
+              [
+                200.00000000000003,
+                120
+              ]
+            ],
+            "path": "M20,120L107.082,72.179L152.487,50.01L200,30"
+          }
+        },
+        {
+          "name": "changed",
+          "signals": {
+            "targetExtent": [
+              [
+                40,
+                10
+              ],
+              [
+                160,
+                70
+              ]
+            ]
+          },
+          "expected": {
+            "start": [
+              40,
+              70
+            ],
+            "end": [
+              160,
+              10
+            ],
+            "bounds": [
+              [
+                40,
+                10
+              ],
+              [
+                160,
+                70
+              ]
+            ],
+            "path": "M40,70L98.055,38.119L128.325,23.34L160,10"
+          }
+        },
+        {
+          "name": "unchanged-after",
+          "signals": {},
+          "expected": {
+            "start": [
+              40,
+              70
+            ],
+            "end": [
+              160,
+              10
+            ],
+            "bounds": [
+              [
+                40,
+                10
+              ],
+              [
+                160,
+                70
+              ]
+            ],
+            "path": "M40,70L98.055,38.119L128.325,23.34L160,10"
+          }
+        }
+      ]
+    }
+  ]
+}

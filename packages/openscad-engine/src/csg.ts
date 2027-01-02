@@ -964,6 +964,52 @@ export function* convexCells(mesh: Mesh, budget: GeometryBudget): Generator<void
     }
     return result;
   }
+  const classifier = classifiers.get(mesh);
+  if (classifier) {
+    // Minkowski distributes over overlapping unions too. Reuse the retained
+    // members instead of cutting their combined boundary into slivers.
+    // Other Boolean expressions still need the boundary partition below.
+    const pending = [classifier], members: BspNode[] = [];
+    let supported = true;
+    while (pending.length) {
+      if (budget.step()) yield;
+      const member = pending.pop()!;
+      if (!("tree" in member)) {
+        if (member.operation !== "union") { supported = false; break; }
+        pending.push(member.left, member.right);
+      } else if (member.tree.classifier) pending.push(member.tree.classifier);
+      else if (member.tree.bounds) {
+        if (!member.tree.convex) for (const node of nodes(member.tree)) {
+          if (budget.step()) yield;
+          if (node.classifier || node.convex) { supported = false; break; }
+        }
+        if (!supported) break;
+        members.push(member.tree);
+      } else { supported = false; break; }
+    }
+    if (supported) {
+      const result: Vec3[][] = [];
+      for (const member of members) {
+        if (!member.convex) {
+          for (const cell of yield* partitionCells(member, member.bounds!, budget)) result.push(cell);
+          continue;
+        }
+        const groups = [member.convex.group];
+        let tree: BspNode | undefined;
+        while (groups.length) {
+          if (budget.step()) yield;
+          const group = groups.pop()!;
+          if (group.children) groups.push(...group.children);
+          if (group.planes) for (const plane of group.planes) {
+            if (budget.step()) yield;
+            tree = { polygons: [], plane, ...(tree ? { back: tree } : {}) };
+          }
+        }
+        if (tree) for (const cell of yield* partitionCells(tree, member.bounds!, budget)) result.push(cell);
+      }
+      return result;
+    }
+  }
   const solid = yield* orientSolid(mesh, budget);
   if (!solid) return [];
   mesh = solid;
@@ -981,6 +1027,12 @@ export function* convexCells(mesh: Mesh, budget: GeometryBudget): Generator<void
   if (convex) return [mesh.vertices];
   const tree: BspNode = { polygons: [] };
   yield* build(tree, boundary, epsilon, budget);
+  return yield* partitionCells(tree, bounds, budget);
+}
+
+function* partitionCells(tree: BspNode, bounds: { min: Vec3; max: Vec3 }, budget: GeometryBudget): Generator<void, Vec3[][]> {
+  const span = subtract(bounds.max, bounds.min);
+  const epsilon = Math.max(...span.map(n => n * 1e-9), ...bounds.min.map(n => Math.abs(n) * Number.EPSILON * 16), ...bounds.max.map(n => Math.abs(n) * Number.EPSILON * 16));
   const box = cube(span, false, budget);
   for (const point of box.vertices) for (const axis of [0, 1, 2] as const) point[axis] += bounds.min[axis];
   const pending: { tree: BspNode; cell: Polygon[] }[] = [{ tree, cell: yield* polygons(box, budget) }], result: Vec3[][] = [];

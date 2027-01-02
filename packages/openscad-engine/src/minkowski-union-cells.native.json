@@ -1,0 +1,146 @@
+[
+  {
+    "name": "overlapping convex members",
+    "source": "$fn=24;minkowski(){cylinder(h=1,r=1);union(){cube([6,20,5]);hull(){translate([0,0,4.9])cube([6,20,.1]);translate([0,5,12])cylinder(h=.1,r=5);}translate([0,5,11.9])cylinder(h=5,r=5);}}",
+    "volume": 2748.3327693534707,
+    "area": 1232.8156282819648,
+    "bounds": {
+      "min": [
+        -6,
+        -1,
+        0
+      ],
+      "max": [
+        7,
+        21,
+        17.9
+      ]
+    }
+  },
+  {
+    "name": "rotated",
+    "source": "$fn=24;minkowski(){cylinder(h=1,r=1);rotate([13,27,39])union(){cube([6,20,5]);hull(){translate([0,0,4.9])cube([6,20,.1]);translate([0,5,12])cylinder(h=.1,r=5);}translate([0,5,11.9])cylinder(h=5,r=5);}}",
+    "volume": 2890.537926580215,
+    "area": 1240.7917409249612,
+    "bounds": {
+      "min": [
+        -11.6765,
+        -1,
+        -2.72394
+      ],
+      "max": [
+        10.8686,
+        21.3121,
+        19.1412
+      ]
+    }
+  },
+  {
+    "name": "reflected",
+    "source": "$fn=24;minkowski(){cylinder(h=1,r=1);mirror([1,2,0])union(){cube([6,20,5]);hull(){translate([0,0,4.9])cube([6,20,.1]);translate([0,5,12])cylinder(h=.1,r=5);}translate([0,5,11.9])cylinder(h=5,r=5);}}",
+    "volume": 2747.2422035934674,
+    "area": 1232.658398020508,
+    "bounds": {
+      "min": [
+        -17,
+        -17.8,
+        0
+      ],
+      "max": [
+        4.6,
+        2.9641,
+        17.9
+      ]
+    }
+  },
+  {
+    "name": "scaled",
+    "source": "$fn=24;minkowski(){cylinder(h=1,r=1);scale([.7,1.3,2])union(){cube([6,20,5]);hull(){translate([0,0,4.9])cube([6,20,.1]);translate([0,5,12])cylinder(h=.1,r=5);}translate([0,5,11.9])cylinder(h=5,r=5);}}",
+    "volume": 5091.363555492098,
+    "area": 2168.2937004304163,
+    "bounds": {
+      "min": [
+        -4.5,
+        -1,
+        0
+      ],
+      "max": [
+        5.2,
+        27,
+        34.8
+      ]
+    }
+  },
+  {
+    "name": "colored",
+    "source": "$fn=24;minkowski(){cylinder(h=1,r=1);color(\"red\")union(){cube([6,20,5]);hull(){translate([0,0,4.9])cube([6,20,.1]);translate([0,5,12])cylinder(h=.1,r=5);}translate([0,5,11.9])cylinder(h=5,r=5);}}",
+    "volume": 2748.332850722761,
+    "area": 1232.8156283303447,
+    "bounds": {
+      "min": [
+        -6,
+        -1,
+        0
+      ],
+      "max": [
+        7,
+        21,
+        17.9
+      ]
+    }
+  },
+  {
+    "name": "difference member",
+    "source": "minkowski(){cube(.2);union(){difference(){cube(3);translate([1,1,-1])cube([1,1,5]);}translate([2,0,0])cube(2);}}",
+    "volume": 35.56000000000002,
+    "area": 79.19999999999993,
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        4.2,
+        3.2,
+        3.2
+      ]
+    }
+  },
+  {
+    "name": "intersection member",
+    "source": "minkowski(){cube(.2);union(){intersection(){cube(3);translate([1,1,-1])cube([1,1,5]);}translate([2,0,0])cube(2);}}",
+    "volume": 14.728000000000005,
+    "area": 40.640000000000036,
+    "bounds": {
+      "min": [
+        1,
+        0,
+        0
+      ],
+      "max": [
+        4.2,
+        2.2,
+        3.2
+      ]
+    }
+  },
+  {
+    "name": "concave polyhedron member",
+    "source": "minkowski(){cube(.2);union(){linear_extrude(1)polygon([[0,0],[3,0],[3,1],[1,1],[1,3],[0,3]]);translate([.5,.5,.5])cube(2);}}",
+    "volume": 16.323000000000004,
+    "area": 45.53999999999998,
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        3.2,
+        3.2,
+        2.7
+      ]
+    }
+  }
+]

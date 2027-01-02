@@ -220,7 +220,7 @@ impl Scale {
             bins,
             clamp: spec.get("clamp") == Some(&Value::Bool(true)),
             round: spec.get("round") == Some(&Value::Bool(true)),
-            exponent: num("exponent", 1.),
+            exponent: num("exponent", if kind == "sqrt" { 0.5 } else { 1. }),
             base: num("base", 10.),
             constant: num("constant", 1.),
             padding_inner: num("paddingInner", padding).clamp(0., 1.),
@@ -337,7 +337,21 @@ impl Scale {
                     x.ln()
                 }
             }
-            "sqrt" => x.signum() * x.abs().sqrt(),
+            "sqrt" if self.exponent == 1. => x,
+            "sqrt" if self.exponent == 0.5 => {
+                if x < 0. {
+                    -(-x).sqrt()
+                } else {
+                    x.sqrt()
+                }
+            }
+            "sqrt" => {
+                if x < 0. {
+                    -(-x).powf(self.exponent)
+                } else {
+                    x.powf(self.exponent)
+                }
+            }
             "pow" => x.signum() * x.abs().powf(self.exponent),
             "symlog" => x.signum() * (x.abs() / self.constant).ln_1p(),
             _ => x,
@@ -352,7 +366,21 @@ impl Scale {
                     x.exp()
                 }
             }
-            "sqrt" => x.signum() * x * x,
+            "sqrt" if self.exponent == 1. => x,
+            "sqrt" if self.exponent == 0.5 => {
+                if x < 0. {
+                    -x * x
+                } else {
+                    x * x
+                }
+            }
+            "sqrt" => {
+                if x < 0. {
+                    -(-x).powf(1. / self.exponent)
+                } else {
+                    x.powf(1. / self.exponent)
+                }
+            }
             "pow" => x.signum() * x.abs().powf(1. / self.exponent),
             "symlog" => x.signum() * x.abs().exp_m1() * self.constant,
             _ => x,
@@ -1817,13 +1845,284 @@ mod tests {
         );
     }
     #[test]
+    fn sqrt_exponents_match_recorded_map_and_inverse_values() {
+        let fixture = parse(include_str!("../test/sqrt-exponent-reference.json"));
+        let Value::Array(cases) = fixture.get("cases").unwrap() else {
+            panic!()
+        };
+        let runtime = |v: &Value| match v.get("type").map(text).as_deref() {
+            Some("undefined") => R::Undefined,
+            Some("number") => R::Number(number(v.get("value").unwrap())),
+            _ => R::from_value(v, &mut Budget::new(1000, 100), 0).unwrap(),
+        };
+        let mut failures = Vec::new();
+        for case in cases {
+            let spec = case.get("scale").unwrap();
+            let scale = Scale::new(spec).unwrap();
+            assert_eq!(scale.kind, "sqrt");
+            let nonlinear = spec
+                .get("exponent")
+                .is_some_and(|v| ![0.5, 1.].contains(&number(v)));
+            for (inputs, expected, invert) in [
+                ("mapInputs", "expectedMap", false),
+                ("inverseInputs", "expectedInvert", true),
+            ] {
+                let Value::Array(inputs) = fixture.get(inputs).unwrap() else {
+                    panic!()
+                };
+                let Value::Array(expected) = case.get(expected).unwrap() else {
+                    panic!()
+                };
+                for (index, (input, expected)) in inputs.iter().zip(expected).enumerate() {
+                    let mut budget = Budget::new(100_000, 1000);
+                    let input = runtime(input);
+                    let actual = if invert {
+                        R::Number(scale.invert(input.number(), &mut budget).unwrap())
+                    } else {
+                        scale.map(&input, &mut budget).unwrap()
+                    };
+                    let expected = runtime(expected);
+                    let (exact, close) = match (&actual, &expected) {
+                        (R::Number(a), R::Number(b)) => (
+                            a.to_bits() == b.to_bits() || a.is_nan() && b.is_nan(),
+                            nonlinear
+                                && a.is_finite()
+                                && b.is_finite()
+                                && *a != 0.
+                                && *b != 0.
+                                && (a - b).abs() <= 1e-10 * b.abs().max(1.),
+                        ),
+                        _ => (actual == expected, false),
+                    };
+                    let unresolved = !invert && case.get("unresolvedMap").is_some_and(|values| {
+                        matches!(values, Value::Array(values) if values.contains(&Value::Number(index as f64)))
+                    });
+                    if unresolved {
+                        assert!(!exact && !close, "unresolved exact-zero refusal changed");
+                        eprintln!(
+                            "sqrt unresolved {} inverse={invert} index={index}: actual={actual:?} expected={expected:?}",
+                            text(case.get("id").unwrap())
+                        );
+                        continue;
+                    }
+                    if !exact && close {
+                        eprintln!(
+                            "sqrt numeric ULP {} inverse={invert} index={index}: actual={actual:?} expected={expected:?}",
+                            text(case.get("id").unwrap())
+                        );
+                    }
+                    if !exact && !close {
+                        failures.push(format!("{} inverse={invert} index={index}: actual={actual:?} expected={expected:?}", text(case.get("id").unwrap())));
+                    }
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn sqrt_half_inverse_normalizes_negative_zero_like_reference() {
+        for exponent in [None, Some(0.5)] {
+            let mut spec =
+                parse(r#"{"type":"sqrt","domain":[-0,-0],"range":[0,100],"zero":false}"#);
+            if let Some(exponent) = exponent {
+                crate::value::set_field(&mut spec, "exponent", Value::Number(exponent)).unwrap();
+            }
+            let scale = Scale::new(&spec).unwrap();
+            for input in [-0., 0., 50.] {
+                let actual = scale.invert(input, &mut Budget::new(1000, 100)).unwrap();
+                assert_eq!(
+                    actual.to_bits(),
+                    0f64.to_bits(),
+                    "{exponent:?}/{input:?}: {actual:?}"
+                );
+            }
+            assert_eq!(scale.exponent, 0.5);
+        }
+    }
+
+    #[test]
+    fn sqrt_gradients_clone_authored_exponents() {
+        let fixture = parse(include_str!("../test/sqrt-exponent-reference.json"));
+        let Value::Array(cases) = fixture.get("gradients").unwrap() else {
+            panic!()
+        };
+        let mut failures = Vec::new();
+        for case in cases {
+            let scale = Scale::new(case.get("scale").unwrap()).unwrap();
+            let actual = scale
+                .gradient(
+                    &parse("[0,0]"),
+                    &parse("[1,0]"),
+                    4.,
+                    &mut Budget::new(100_000, 1000),
+                )
+                .unwrap();
+            let Value::Array(actual) = actual.get("stops").unwrap() else {
+                panic!()
+            };
+            let Value::Array(expected) = case.get("expected").unwrap().get("stops").unwrap() else {
+                panic!()
+            };
+            assert_eq!(actual.len(), expected.len());
+            for (index, (a, b)) in actual.iter().zip(expected).enumerate() {
+                if (number(a.get("offset").unwrap()) - number(b.get("offset").unwrap())).abs()
+                    > 1e-12
+                    || a.get("color") != b.get("color")
+                {
+                    failures.push(format!(
+                        "{}/{}: {a:?} != {b:?}",
+                        text(case.get("id").unwrap()),
+                        index
+                    ));
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn sqrt_retained_exponent_updates_and_forced_controls() {
+        let fixture = parse(include_str!("../test/sqrt-exponent-reference.json"));
+        let Value::Array(states) = fixture.get("retained").unwrap() else {
+            panic!()
+        };
+        let mut view = crate::engine::View::default();
+        for (index, state) in states.iter().enumerate() {
+            let mut options = crate::value::object([
+                ("format".into(), string("view")),
+                (
+                    "signals".into(),
+                    crate::value::object([("e".into(), state.get("input").unwrap().clone())]),
+                ),
+            ]);
+            if state.get("force") == Some(&Value::Bool(true)) {
+                crate::value::set_field(&mut options, "forceSignals", parse(r#"["e"]"#)).unwrap();
+            }
+            let mut request = crate::value::object([("options".into(), options)]);
+            if index == 0 {
+                crate::value::set_field(
+                    &mut request,
+                    "spec",
+                    fixture.get("retainedSpec").unwrap().clone(),
+                )
+                .unwrap();
+            }
+            let output = view
+                .render_request(mcp_protocol_rust::json::stringify(&request).as_bytes())
+                .unwrap();
+            let output = mcp_protocol_rust::json::parse(&output, Default::default()).unwrap();
+            let mut wire = output
+                .get("state")
+                .unwrap()
+                .get("signalsGraph")
+                .unwrap()
+                .clone();
+            let Value::Array(mut nodes) = wire.get("nodes").unwrap().clone() else {
+                panic!()
+            };
+            for node in &mut nodes {
+                let Value::Object(fields) = node else {
+                    panic!()
+                };
+                fields.retain(|(key, _)| String::from_utf16_lossy(key) != "id");
+            }
+            crate::value::set_field(&mut wire, "nodes", Value::Array(nodes)).unwrap();
+            let signals = crate::expression::transport::GraphTracker::default()
+                .decode(&wire, &mut Budget::new(100_000, 1000))
+                .unwrap();
+            for key in ["mapped", "inverted"] {
+                let actual = signals.field(&format!("$.{key}")).number();
+                let expected = number(state.get("upstream").unwrap().get(key).unwrap());
+                assert!(
+                    (actual - expected).abs() <= 1e-10 * expected.abs().max(1.),
+                    "{} {key}: {actual} != {expected}",
+                    text(state.get("name").unwrap())
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn sqrt_dispatch_preserves_budget_boundaries_and_recovery() {
+        for exponent in [0.5, 1., 2., -1.] {
+            let scale = Scale::new(&parse(&format!(r#"{{"type":"sqrt","domain":["1","9"],"range":[0,100],"zero":false,"exponent":{exponent}}}"#))).unwrap();
+            for invert in [false, true] {
+                let run = |budget: &mut Budget| {
+                    if invert {
+                        scale.invert(50., budget)
+                    } else {
+                        scale.map(&R::Number(4.), budget).map(|v| v.number())
+                    }
+                };
+                let mut budget = Budget::new(100_000, 1000);
+                let expected = run(&mut budget).unwrap();
+                let used = 100_000 - budget.remaining;
+                assert!(
+                    run(&mut Budget::new(used - 1, 1000))
+                        .unwrap_err()
+                        .contains("operation limit")
+                );
+                assert_eq!(
+                    run(&mut Budget::new(used, 1000)).unwrap().to_bits(),
+                    expected.to_bits()
+                );
+            }
+            let mut budget = Budget::new(100_000, 1000);
+            let expected = scale
+                .gradient(&Value::Null, &Value::Null, 4., &mut budget)
+                .unwrap();
+            let used = 100_000 - budget.remaining;
+            assert!(
+                scale
+                    .gradient(
+                        &Value::Null,
+                        &Value::Null,
+                        4.,
+                        &mut Budget::new(used - 1, 1000)
+                    )
+                    .unwrap_err()
+                    .contains("operation limit")
+            );
+            assert_eq!(
+                scale
+                    .gradient(&Value::Null, &Value::Null, 4., &mut Budget::new(used, 1000))
+                    .unwrap(),
+                expected
+            );
+            assert!(
+                scale
+                    .gradient(&Value::Null, &Value::Null, 4., &mut Budget::new(100_000, 1))
+                    .unwrap_err()
+                    .contains("item limit")
+            );
+            assert_eq!(scale.kind, "sqrt");
+            assert_eq!(
+                scale.domain,
+                match parse(r#"["1","9"]"#) {
+                    Value::Array(values) => values,
+                    _ => unreachable!(),
+                }
+            );
+        }
+    }
+
+    #[test]
     fn nonlinear_scales_and_threshold_boundaries() {
         let mut budget = Budget::new(1_000_000, 100_000);
-        for (kind, x, want) in [("log", 10., 50.), ("sqrt", 25., 50.), ("pow", 50., 25.)] {
+        for (kind, x, want) in [("log", 10., 50.), ("sqrt", 25., 6.25), ("pow", 50., 25.)] {
             let low = if kind == "log" { 1. } else { 0. };
             let s=Scale::new(&parse(&format!(r#"{{"type":"{kind}","domain":[{low},100],"range":[0,100],"zero":false,"exponent":2}}"#))).unwrap();
             assert!((s.map(&R::Number(x), &mut budget).unwrap().number() - want).abs() < 1e-8);
         }
+        let default_sqrt = Scale::new(&parse(
+            r#"{"type":"sqrt","domain":[0,100],"range":[0,100],"zero":false}"#,
+        ))
+        .unwrap();
+        assert_eq!(
+            default_sqrt.map(&R::Number(25.), &mut budget).unwrap(),
+            R::Number(50.)
+        );
         let s = Scale::new(&parse(
             r#"{"type":"threshold","domain":[5,10],"range":["a","b","c"]}"#,
         ))

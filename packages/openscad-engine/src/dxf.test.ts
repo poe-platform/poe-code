@@ -102,6 +102,21 @@ test("imports DXF layers and curves using native coordinate precision", async ()
   expect(meshBounds(result)).toEqual({ min: [-2,0,0], max: [2,2,1] });
 });
 
+test("binds positional import layer before convexity", async () => {
+  const bytes = encode([0,"SECTION",2,"ENTITIES",
+    ...([["selected",0],["other",20]] as const).flatMap(([layer,x]) =>
+      [0,"LWPOLYLINE",8,layer,90,4,70,1,...rectangle(x,0).flatMap(([x,y]) => [10,x,20,y])]),
+    0,"ENDSEC",0,"EOF"]);
+  const evaluated = await evaluateScad('linear_extrude(3)import("shape.dxf","selected",7,[1,2],2);');
+  expect(evaluated.diagnostics).toEqual([]);
+  expect(evaluated.scene[0]!.children[0]!.parameters).toMatchObject({ layer: "selected", convexity: 7 });
+  const mesh = await buildGeometry(evaluated.scene, { readFile: async () => bytes });
+  if (mesh?.dimension !== 3) throw new Error("Expected extruded selected layer");
+  // OpenSCAD 2026.11-RC1: selected 4×2 rectangle, doubled and extruded by 3.
+  expect(meshVolume(mesh)).toBeCloseTo(96, 8);
+  expect(meshBounds(mesh)).toEqual({ min: [-2,-4,0], max: [6,0,3] });
+});
+
 test("accounts for DXF import scale when tessellating and rounds after transformation", async () => {
   const circle = encode([0,"SECTION",2,"ENTITIES",0,"CIRCLE",10,2,20,3,40,1,0,"ENDSEC",0,"EOF"]);
   const mesh = await imported(circle, ",scale=10");

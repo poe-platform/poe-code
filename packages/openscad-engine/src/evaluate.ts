@@ -605,6 +605,16 @@ class Evaluator {
       if (name === undefined || !name.startsWith("$") && !names.includes(name)) { this.warn(`Unexpected argument to ${statement.name}`); continue; }
       parameters[name] = argument.value;
     }
+    if (statement.name === "import") {
+      for (const [name, alias] of [["file", "filename"], ["layer", "layername"]] as const) {
+        if (parameters[name] === undefined && parameters[alias] !== undefined) parameters[name] = parameters[alias];
+        delete parameters[alias];
+      }
+      for (const name of ["layer", "id"]) {
+        const value = parameters[name];
+        if (value !== undefined && typeof value !== "string") parameters[name] = formatValue(value);
+      }
+    }
     if (statement.name === "linear_extrude" && parameters.height !== undefined && parameters.h !== undefined)
       this.warn('Specified both "height" and "h"', statement.location);
     for (const name of ["$fn", "$fa", "$fs"]) if (!Object.hasOwn(parameters, name)) parameters[name] = lookup(scope, name)?.value;

@@ -18,7 +18,7 @@ export const geometryParameters: Readonly<Record<string, readonly string[]>> = {
   color: ["c", "alpha"], offset: ["r", "delta", "chamfer"], projection: ["cut"], render: ["convexity"],
   linear_extrude: ["height", "v", "scale", "center", "twist", "slices", "segments", "convexity", "h"],
   rotate_extrude: ["angle", "start", "convexity"], surface: ["file", "center", "invert", "convexity"],
-  import: ["file", "convexity", "layer", "origin", "scale", "center", "dpi", "id"],
+  import: ["file", "layer", "convexity", "origin", "scale", "width", "height", "filename", "layername", "center", "dpi", "id"],
   text: ["text", "size", "font", "direction", "language", "script", "halign", "valign", "spacing"],
   fill: [], roof: ["method", "convexity"]
 };

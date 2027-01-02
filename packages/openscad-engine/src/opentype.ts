@@ -263,10 +263,28 @@ export class OpenTypeFont {
     return data ? [data.getInt16(2), data.getInt16(4), data.getInt16(6), data.getInt16(8)] : undefined;
   }
 
-  metrics(): { ascent: number; descent: number; maxAscent: number; maxDescent: number; interline: number } {
+  private *metricVariations(step: () => boolean): Generator<void, { ascent: number; descent: number; lineGap: number }> {
+    const result = { ascent: 0, descent: 0, lineGap: 0 }, table = this.tables.get("MVAR");
+    if (!table) return result;
+    const v = new DataView(this.bytes.buffer, this.bytes.byteOffset + table.offset, table.length);
+    if (table.length < 12 || v.getUint32(0) !== 0x10000) throw new TypeError("invalid font metric variations");
+    const size = v.getUint16(6), count = v.getUint16(8), store = v.getUint16(10);
+    if (size < 8 || 12 + count * size > table.length) throw new TypeError("truncated font metric variations");
+    if (!store) return result;
+    for (let i = 0; i < count; i++) {
+      if (step()) yield;
+      const record = 12 + i * size, tag = v.getUint32(record);
+      const name = tag === 0x68617363 ? "ascent" : tag === 0x68647363 ? "descent" : tag === 0x686c6770 ? "lineGap" : undefined;
+      if (name) result[name] = Math.round(yield* variationDelta(v, store, v.getUint16(record + 4), v.getUint16(record + 6), this.variationCoordinates, step));
+    }
+    return result;
+  }
+
+  *metrics(step: () => boolean): Generator<void, { ascent: number; descent: number; maxAscent: number; maxDescent: number; interline: number }> {
     const hhea = this.table("hhea", 36), head = this.table("head", 54);
-    const ascent = this.view.getInt16(hhea + 4), descent = this.view.getInt16(hhea + 6);
-    return { ascent, descent, maxAscent: this.view.getInt16(head + 42), maxDescent: this.view.getInt16(head + 38), interline: ascent - descent + this.view.getInt16(hhea + 8) };
+    const delta = yield* this.metricVariations(step);
+    const ascent = this.view.getInt16(hhea + 4) + delta.ascent, descent = this.view.getInt16(hhea + 6) + delta.descent;
+    return { ascent, descent, maxAscent: this.view.getInt16(head + 42), maxDescent: this.view.getInt16(head + 38), interline: ascent - descent + this.view.getInt16(hhea + 8) + delta.lineGap };
   }
 
   *inkBounds(glyph: number, step: () => boolean, allocate: (count: number) => void): Generator<void, [number, number, number, number] | undefined> {
@@ -293,7 +311,8 @@ export class OpenTypeFont {
       const bearing = this.view.getInt16(base + (glyph < count ? glyph * 4 + 2 : count * 4 + (glyph - count) * 2));
       return { advance: metric(advance), originX: metric(this.advance(glyph) / 2), originY: metric(maxY + bearing) };
     }
-    return { advance: metric(this.verticalAdvance), originX: metric(minX), originY: metric(maxY) };
+    const delta = yield* this.metricVariations(step);
+    return { advance: metric(this.verticalAdvance + delta.ascent - delta.descent), originX: metric(minX), originY: metric(maxY) };
   }
 
   kerning(left: number, right: number): number {

@@ -22,8 +22,8 @@ export function fontBuiltins(fonts: () => readonly OpenTypeFont[], step: () => b
       parameters: ["size", "font"],
       *evaluate([size = 10, name = ""], allocate) {
         if (typeof size !== "number" || !Number.isFinite(size) || typeof name !== "string") return undefined;
-        const font = yield* selectTextFont(name, fonts(), step), metrics = font.metrics();
-        const scale = (value: number): number => Math.round(value * 100 / 72 / font.unitsPerEm * 100000) / 100000 * size;
+        const font = yield* selectTextFont(name, fonts(), step), metrics = yield* font.metrics(step);
+        const scale = (value: number): number => Math.round(value * 138889 / font.unitsPerEm) / 100000 * size;
         allocate(12 + font.family.length + font.style.length);
         return object({ nominal: object({ ascent: scale(metrics.ascent), descent: scale(metrics.descent) }), max: object({ ascent: scale(metrics.maxAscent), descent: scale(metrics.maxDescent) }), interline: scale(metrics.interline), font: object({ family: font.family, style: font.style }) });
       }

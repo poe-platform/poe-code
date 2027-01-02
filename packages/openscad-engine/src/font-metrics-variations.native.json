@@ -1,0 +1,355 @@
+{
+  "description": "OpenSCAD 2026.11-RC1, Roboto and Source Sans subsets with a synthetic MVAR store: +100 ascent, -50 descent, +30 line gap at maximum weight; FontTools 4.61.1.",
+  "fonts": [
+    {
+      "kind": "cff",
+      "family": "SourceSans3VF",
+      "styles": [
+        "Light",
+        "Regular",
+        "Semibold",
+        "Black"
+      ],
+      "source": "https://raw.githubusercontent.com/adobe-fonts/source-sans/release/VF/SourceSans3VF-Upright.otf",
+      "license": "Copyright 2010-2024 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'. All Rights Reserved. Source is a trademark of Adobe in the United States and/or other countries.\n\nThis Font Software is licensed under the SIL Open Font License, Version 1.1.\n\nThis license is copied below, and is also available with a FAQ at: http://scripts.sil.org/OFL\n\n\n-----------------------------------------------------------\nSIL OPEN FONT LICENSE Version 1.1 - 26 February 2007\n-----------------------------------------------------------\n\nPREAMBLE\nThe goals of the Open Font License (OFL) are to stimulate worldwide\ndevelopment of collaborative font projects, to support the font creation\nefforts of academic and linguistic communities, and to provide a free and\nopen framework in which fonts may be shared and improved in partnership\nwith others.\n\nThe OFL allows the licensed fonts to be used, studied, modified and\nredistributed freely as long as they are not sold by themselves. The\nfonts, including any derivative works, can be bundled, embedded, \nredistributed and/or sold with any software provided that any reserved\nnames are not used by derivative works. The fonts and derivatives,\nhowever, cannot be released under any other type of license. The\nrequirement for fonts to remain under this license does not apply\nto any document created using the fonts or their derivatives.\n\nDEFINITIONS\n\"Font Software\" refers to the set of files released by the Copyright\nHolder(s) under this license and clearly marked as such. This may\ninclude source files, build scripts and documentation.\n\n\"Reserved Font Name\" refers to any names specified as such after the\ncopyright statement(s).\n\n\"Original Version\" refers to the collection of Font Software components as\ndistributed by the Copyright Holder(s).\n\n\"Modified Version\" refers to any derivative made by adding to, deleting,\nor substituting -- in part or in whole -- any of the components of the\nOriginal Version, by changing formats or by porting the Font Software to a\nnew environment.\n\n\"Author\" refers to any designer, engineer, programmer, technical\nwriter or other person who contributed to the Font Software.\n\nPERMISSION & CONDITIONS\nPermission is hereby granted, free of charge, to any person obtaining\na copy of the Font Software, to use, study, copy, merge, embed, modify,\nredistribute, and sell modified and unmodified copies of the Font\nSoftware, subject to the following conditions:\n\n1) Neither the Font Software nor any of its individual components,\nin Original or Modified Versions, may be sold by itself.\n\n2) Original or Modified Versions of the Font Software may be bundled,\nredistributed and/or sold with any software, provided that each copy\ncontains the above copyright notice and this license. These can be\nincluded either as stand-alone text files, human-readable headers or\nin the appropriate machine-readable metadata fields within text or\nbinary files as long as those fields can be easily viewed by the user.\n\n3) No Modified Version of the Font Software may use the Reserved Font\nName(s) unless explicit written permission is granted by the corresponding\nCopyright Holder. This restriction only applies to the primary font name as\npresented to the users.\n\n4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font\nSoftware shall not be used to promote, endorse or advertise any\nModified Version, except to acknowledge the contribution(s) of the\nCopyright Holder(s) and the Author(s) or with their explicit written\npermission.\n\n5) The Font Software, modified or unmodified, in part or in whole,\nmust be distributed entirely under this license, and must not be\ndistributed under any other license. The requirement for fonts to\nremain under this license does not apply to any document created\nusing the Font Software.\n\nTERMINATION\nThis license becomes null and void if any of the above conditions are\nnot met.\n\nDISCLAIMER\nTHE FONT SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND,\nEXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF\nMERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT\nOF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE\nCOPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,\nINCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL\nDAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING\nFROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM\nOTHER DEALINGS IN THE FONT SOFTWARE.\n",
+      "base64": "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AG4AdAAgAFMAbwBmAHQAdwBhAHIAZQAgAGkAcwAgAGwAaQBjAGUAbgBzAGUAZAAgAHUAbgBkAGUAcgAgAHQAaABlACAAUwBJAEwAIABPAHAAZQBuACAARgBvAG4AdAAgAEwAaQBjAGUAbgBzAGUALAAgAFYAZQByAHMAaQBvAG4AIAAxAC4AMQAuACAAVABoAGkAcwAgAGwAaQBjAGUAbgBzAGUAIABpAHMAIABhAHYAYQBpAGwAYQBiAGwAZQAgAHcAaQB0AGgAIABhACAARgBBAFEAIABhAHQAOgAgAGgAdAB0AHAAOgAvAC8AcwBjAHIAaQBwAHQAcwAuAHMAaQBsAC4AbwByAGcALwBPAEYATAAuACAAVABoAGkAcwAgAEYAbwBuAHQAIABTAG8AZgB0AHcAYQByAGUAIABpAHMAIABkAGkAcwB0AHIAaQBiAHUAdABlAGQAIABvAG4AIABhAG4AICAYAEEAUwAgAEkAUyAZACAAQgBBAFMASQBTACwAIABXAEkAVABIAE8AVQBUACAAVwBBAFIAUgBBAE4AVABJAEUAUwAgAE8AUgAgAEMATwBOAEQASQBUAEkATwBOAFMAIABPAEYAIABBAE4AWQAgAEsASQBOAEQALAAgAGUAaQB0AGgAZQByACAAZQB4AHAAcgBlAHMAcwAgAG8AcgAgAGkAbQBwAGwAaQBlAGQALgAgAFMAZQBlACAAdABoAGUAIABTAEkATAAgAE8AcABlAG4AIABGAG8AbgB0ACAATABpAGMAZQBuAHMAZQAgAGYAbwByACAAdABoAGUAIABzAHAAZQBjAGkAZgBpAGMAIABsAGEAbgBnAHUAYQBnAGUALAAgAHAAZQByAG0AaQBzAHMAaQBvAG4AcwAgAGEAbgBkACAAbABpAG0AaQB0AGEAdABpAG8AbgBzACAAZwBvAHYAZQByAG4AaQBuAGcAIAB5AG8AdQByACAAdQBzAGUAIABvAGYAIAB0AGgAaQBzACAARgBvAG4AdAAgAFMAbwBmAHQAdwBhAHIAZQAuAGgAdAB0AHAAOgAvAC8AcwBjAHIAaQBwAHQAcwAuAHMAaQBsAC4AbwByAGcALwBPAEYATABTAG8AdQByAGMAZQBTAGEAbgBzADMAVQBwAHIAaQBnAGgAdABJAHQAYQBsAGkAYwBFAHgAdAByAGEATABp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",
+      "native": [
+        {
+          "style": "Light",
+          "direction": "ttb",
+          "parameters": "\"AV\",font=\"SourceSans3VF:style=Light\",direction=\"ttb\",valign=\"center\"",
+          "echoes": [
+            "ECHO: { nominal : { ascent : 14.0278, descent : -4.5972 }, max : { ascent : 10.0278, descent : -3.25 }, interline : 18.6667, font : { family : \"SourceSans3VF\", style : \"Light\" } }",
+            "ECHO: [[-0.0044, -9.1528], [7.0933, 27.7834], [0, -37.25], [0, 18.625], 9.1584, 0]"
+          ],
+          "geometry": {
+            "dimension": 3,
+            "empty": false,
+            "volume": 47.335467732,
+            "area": 215.74312532787118,
+            "bounds": {
+              "min": [
+                0,
+                -9.1528,
+                0
+              ],
+              "max": [
+                7.0834,
+                18.625,
+                2
+              ]
+            },
+            "vertices": 56,
+            "faces": 108,
+            "unbalancedEdges": 0,
+            "fanArea": 215.74312532787118,
+            "areaMethod": "rendered face triangulation"
+          }
+        },
+        {
+          "style": "Regular",
+          "direction": "ttb",
+          "parameters": "\"AV\",font=\"SourceSans3VF:style=Regular\",direction=\"ttb\",valign=\"center\"",
+          "echoes": [
+            "ECHO: { nominal : { ascent : 14.4028, descent : -4.7778 }, max : { ascent : 10.0278, descent : -3.25 }, interline : 19.3333, font : { family : \"SourceSans3VF\", style : \"Regular\" } }",
+            "ECHO: [[-0.0022, -9.1111], [7.4752, 28.2942], [0, -38.3612], [0, 19.1806], 9.1136, 0]"
+          ],
+          "geometry": {
+            "dimension": 3,
+            "empty": false,
+            "volume": 84.081139976,
+            "area": 251.40805374603804,
+            "bounds": {
+              "min": [
+                0,
+                -9.1111,
+                0
+              ],
+              "max": [
+                7.4722,
+                19.1806,
+                2
+              ]
+            },
+            "vertices": 56,
+            "faces": 108,
+            "unbalancedEdges": 0,
+            "fanArea": 251.40805374603804,
+            "areaMethod": "rendered face triangulation"
+          }
+        },
+        {
+          "style": "Semibold",
+          "direction": "ttb",
+          "parameters": "\"AV\",font=\"SourceSans3VF:style=Semibold\",direction=\"ttb\",valign=\"center\"",
+          "echoes": [
+            "ECHO: { nominal : { ascent : 14.7222, descent : -4.9444 }, max : { ascent : 10.0278, descent : -3.25 }, interline : 19.9167, font : { family : \"SourceSans3VF\", style : \"Semibold\" } }",
+            "ECHO: [[-0.0031, -9.0833], [7.8272, 28.7547], [0, -39.3334], [0, 19.6667], 9.088, 0]"
+          ],
+          "geometry": {
+            "dimension": 3,
+            "empty": false,
+            "volume": 114.58624097799995,
+            "area": 281.2416956239558,
+            "bounds": {
+              "min": [
+                0,
+                -9.0833,
+                0
+              ],
+              "max": [
+                7.8195,
+                19.6667,
+                2
+              ]
+            },
+            "vertices": 56,
+            "faces": 108,
+            "unbalancedEdges": 0,
+            "fanArea": 281.2416956239558,
+            "areaMethod": "rendered face triangulation"
+          }
+        },
+        {
+          "style": "Black",
+          "direction": "ttb",
+          "parameters": "\"AV\",font=\"SourceSans3VF:style=Black\",direction=\"ttb\",valign=\"center\"",
+          "echoes": [
+            "ECHO: { nominal : { ascent : 15.2778, descent : -5.2222 }, max : { ascent : 10.0278, descent : -3.25 }, interline : 20.9167, font : { family : \"SourceSans3VF\", style : \"Black\" } }",
+            "ECHO: [[-0.0019, -9.0278], [8.3968, 29.5304], [0, -41], [0, 20.5], 9.0304, 0]"
+          ],
+          "geometry": {
+            "dimension": 3,
+            "empty": false,
+            "volume": 162.39312129899994,
+            "area": 327.9529919379796,
+            "bounds": {
+              "min": [
+                0,
+                -9.0278,
+                0
+              ],
+              "max": [
+                8.3889,
+                20.5,
+                2
+              ]
+            },
+            "vertices": 56,
+            "faces": 108,
+            "unbalancedEdges": 0,
+            "fanArea": 327.9529919379796,
+            "areaMethod": "rendered face triangulation"
+          }
+        },
+        {
+          "style": "Black",
+          "direction": "ltr",
+          "parameters": "\"AV\",font=\"SourceSans3VF:style=Black\",direction=\"ltr\",valign=\"center\"",
+          "echoes": [
+            "ECHO: { nominal : { ascent : 15.2778, descent : -5.2222 }, max : { ascent : 10.0278, descent : -3.25 }, interline : 20.9167, font : { family : \"SourceSans3VF\", style : \"Black\" } }",
+            "ECHO: [[-0.1408, -4.5152], [16.0637, 9.0304], [15.7778, 0], [0, -4.5152], 9.0304, 0]"
+          ],
+          "geometry": {
+            "dimension": 3,
+            "empty": false,
+            "volume": 162.3930886886,
+            "area": 327.95295899164785,
+            "bounds": {
+              "min": [
+                -0.1389,
+                -4.5152,
+                0
+              ],
+              "max": [
+                15.9166,
+                4.5126,
+                2
+              ]
+            },
+            "vertices": 56,
+            "faces": 108,
+            "unbalancedEdges": 0,
+            "fanArea": 327.95295899164785,
+            "areaMethod": "rendered face triangulation"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "truetype",
+      "family": "Roboto",
+      "styles": [
+        "Thin",
+        "Regular",
+        "Medium",
+        "Black"
+      ],
+      "source": "https://github.com/google/fonts/tree/main/ofl/roboto",
+      "license": "Copyright 2011 The Roboto Project Authors (https://github.com/googlefonts/roboto-classic)\n\nThis Font Software is licensed under the SIL Open Font License, Version 1.1.\nThis license is copied below, and is also available with a FAQ at:\nhttps://openfontlicense.org\n\n\n-----------------------------------------------------------\nSIL OPEN FONT LICENSE Version 1.1 - 26 February 2007\n-----------------------------------------------------------\n\nPREAMBLE\nThe goals of the Open Font License (OFL) are to stimulate worldwide\ndevelopment of collaborative font projects, to support the font creation\nefforts of academic and linguistic communities, and to provide a free and\nopen framework in which fonts may be shared and improved in partnership\nwith others.\n\nThe OFL allows the licensed fonts to be used, studied, modified and\nredistributed freely as long as they are not sold by themselves. The\nfonts, including any derivative works, can be bundled, embedded, \nredistributed and/or sold with any software provided that any reserved\nnames are not used by derivative works. The fonts and derivatives,\nhowever, cannot be released under any other type of license. The\nrequirement for fonts to remain under this license does not apply\nto any document created using the fonts or their derivatives.\n\nDEFINITIONS\n\"Font Software\" refers to the set of files released by the Copyright\nHolder(s) under this license and clearly marked as such. This may\ninclude source files, build scripts and documentation.\n\n\"Reserved Font Name\" refers to any names specified as such after the\ncopyright statement(s).\n\n\"Original Version\" refers to the collection of Font Software components as\ndistributed by the Copyright Holder(s).\n\n\"Modified Version\" refers to any derivative made by adding to, deleting,\nor substituting -- in part or in whole -- any of the components of the\nOriginal Version, by changing formats or by porting the Font Software to a\nnew environment.\n\n\"Author\" refers to any designer, engineer, programmer, technical\nwriter or other person who contributed to the Font Software.\n\nPERMISSION & CONDITIONS\nPermission is hereby granted, free of charge, to any person obtaining\na copy of the Font Software, to use, study, copy, merge, embed, modify,\nredistribute, and sell modified and unmodified copies of the Font\nSoftware, subject to the following conditions:\n\n1) Neither the Font Software nor any of its individual components,\nin Original or Modified Versions, may be sold by itself.\n\n2) Original or Modified Versions of the Font Software may be bundled,\nredistributed and/or sold with any software, provided that each copy\ncontains the above copyright notice and this license. These can be\nincluded either as stand-alone text files, human-readable headers or\nin the appropriate machine-readable metadata fields within text or\nbinary files as long as those fields can be easily viewed by the user.\n\n3) No Modified Version of the Font Software may use the Reserved Font\nName(s) unless explicit written permission is granted by the corresponding\nCopyright Holder. This restriction only applies to the primary font name as\npresented to the users.\n\n4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font\nSoftware shall not be used to promote, endorse or advertise any\nModified Version, except to acknowledge the contribution(s) of the\nCopyright Holder(s) and the Author(s) or with their explicit written\npermission.\n\n5) The Font Software, modified or unmodified, in part or in whole,\nmust be distributed entirely under this license, and must not be\ndistributed under any other license. The requirement for fonts to\nremain under this license does not apply to any document created\nusing the Font Software.\n\nTERMINATION\nThis license becomes null and void if any of the above conditions are\nnot met.\n\nDISCLAIMER\nTHE FONT SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND,\nEXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF\nMERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT\nOF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE\nCOPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,\nINCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL\nDAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING\nFROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM\nOTHER DEALINGS IN THE FONT SOFTWARE.\n",
+      "base64": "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ZQBnAHUAbABhAHIAUgBvAGIAbwB0AG8AIABSAGUAZwB1AGwAYQByAFYAZQByAHMAaQBvAG4AIAAzAC4AMAAxADUAOwAgADIAMAAyADYAUgBvAGIAbwB0AG8ALQBSAGUAZwB1AGwAYQByAFIAbwBiAG8AdABvACAAaQBzACAAYQAgAHQAcgBhAGQAZQBtAGEAcgBrACAAbwBmACAARwBvAG8AZwBsAGUALgBHAG8AbwBnAGwAZQBDAGgAcgBpAHMAdABpAGEAbgAgAFIAbwBiAGUAcgB0AHMAbwBuAEcAbwBvAGcAbABlAC4AYwBvAG0AVABoAGkAcwAgAEYAbwBuAHQAIABTAG8AZgB0AHcAYQByAGUAIABpAHMAIABsAGkAYwBlAG4AcwBlAGQAIAB1AG4AZABlAHIAIAB0AGgAZQAgAFMASQBMACAATwBwAGUAbgAgAEYAbwBuAHQAIABMAGkAYwBlAG4AcwBlACwAIABWAGUAcgBzAGkAbwBuACAAMQAuADEALgAgAFQAaABpAHMAIABsAGkAYwBlAG4AcwBlACAAaQBzACAAYQB2AGEAaQBsAGEAYgBsAGUAIAB3AGkAdABoACAAYQAgAEYAQQBRACAAYQB0ADoAIABoAHQAdABwAHMAOgAvAC8AbwBwAGUAbgBmAG8AbgB0AGwAaQBjAGUAbgBzAGUALgBvAHIAZwBoAHQAdABwAHMAOgAvAC8AbwBwAGUAbgBmAG8AbgB0AGwAaQBjAGUAbgBzAGUALgBvAHIAZwBXAGUAaQBnAGgAdABXAGkAZAB0AGgAVABoAGkAbgBFAHgAdAByAGEATABpAGcAaAB0AEwAaQBnAGgAdABNAGUAZABpAHUAbQBTAGUAbQBpAEIAbwBsAGQAQgBvAGwAZABFAHgAdAByAGEAQgBvAGwAZABCAGwAYQBjAGsAQwBvAG4AZABlAG4AcwBlAGQAIABUAGgAaQBuAEMAbwBuAGQAZQBuAHMAZQBkACAARQB4AHQAcgBhAEwAaQBnAGgAdABDAG8AbgBkAGUAbgBzAGUAZAAgAEwAaQBnAGgAdABDAG8AbgBkAGUAbgBzAGUAZAAgAFIAZQBnAHUAbABhAHIAQwBvAG4AZABlAG4AcwBlAGQAIABNAGUAZABpAHUAbQBDAG8AbgBkAGUAbgBzAGUAZAAgAFMAZQBtAGkAQgBvAGwAZABDAG8AbgBkAGUAbgBzAGUAZAAgAEIAbwBsAGQAQwBvAG4AZABlAG4AcwBlAGQAIABFAHgAdAByAGEAQgBvAGwAZABDAG8AbgBkAGUAbgBzAGUAZAAgAEIAbABhAGMAawBDAG8AbgBkAGUAbgBzAGUAZABOAG8AcgBtAGEAbABJAHQAYQBsAGkAYwBSAG8AYgBvAHQAbwAtAFQAaABpAG4AUgBvAGIAbwB0AG8ALQBFAHgAdAByAGEATABpAGcAaAB0AFIAbwBiAG8AdABvAC0ATABpAGcAaAB0AFIAbwBiAG8AdABvAC0ATQBlAGQAaQB1AG0AUgBvAGIAbwB0AG8ALQBTAGUAbQBpAEIAbwBsAGQAUgBvAGIAbwB0AG8ALQBCAG8AbABkAFIAbwBiAG8AdABvAC0ARQB4AHQAcgBhAEIAbwBsAGQAUgBvAGIAbwB0AG8ALQBCAGwAYQBjAGsAUgBvAGIAbwB0AG8ALQBDAG8AbgBkAGUAbgBzAGUAZABUAGgAaQBuAFIAbwBiAG8AdABvAC0AQwBvAG4AZABlAG4AcwBlAGQARQB4AHQAcgBhAEwAaQBnAGgAdABSAG8AYgBvAHQAbwAtAEMAbwBuAGQAZQBuAHMAZQBkAEwAaQBnAGgAdABSAG8AYgBvAHQAbwAtAEMAbwBuAGQAZQBuAHMAZQBkAFIAZQBnAHUAbABhAHIAUgBvAGIAbwB0AG8ALQBDAG8AbgBkAGUAbgBzAGUAZABNAGUAZABpAHUAbQBSAG8AYgBvAHQAbwAtAEMAbwBuAGQAZQBuAHMAZQBkAFMAZQBtAGkAQgBvAGwAZABSAG8AYgBvAHQAbwAtAEMAbwBuAGQAZQBuAHMAZQBkAEIAbwBsAGQAUgBvAGIAbwB0AG8ALQBDAG8AbgBkAGUAbgBzAGUAZABFAHgAdAByAGEAQgBvAGwAZABSAG8AYgBvAHQAbwAtAEMAbwBuAGQAZQBuAHMAZQBkAEIAbABhAGMAawAAAwAAAAAAAP9qAGQAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAIACAAI//8ADwABAAMAEgAAAAAAAAAAAAAAHAACAAEAAgAMAAEAAQAAAAwAAQAAACgAAgACAABAAEAAAAAAAAAAAAAsZUAAwADAAAAAAAoAAAACAAAAAZPfye/Q8dfz7Prw+wkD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",
+      "native": [
+        {
+          "style": "Thin",
+          "direction": "ttb",
+          "parameters": "\"AV\",font=\"Roboto:style=Thin\",direction=\"ttb\",valign=\"center\"",
+          "echoes": [
+            "ECHO: { nominal : { ascent : 12.8852, descent : -3.3908 }, max : { ascent : 10.4167, descent : -2.8958 }, interline : 16.2761, font : { family : \"Roboto\", style : \"Thin\" } }",
+            "ECHO: [[-3.9294, -11.8815], [7.8464, 23.7641], [0, -27.7778], [0, 13.8889], 9.8752, 0]"
+          ],
+          "geometry": {
+            "dimension": 3,
+            "empty": false,
+            "volume": 34.199980154000016,
+            "area": 221.57585375484018,
+            "bounds": {
+              "min": [
+                -3.9232,
+                -11.8815,
+                0
+              ],
+              "max": [
+                3.9159,
+                11.8809,
+                2
+              ]
+            },
+            "vertices": 40,
+            "faces": 76,
+            "unbalancedEdges": 0,
+            "fanArea": 221.57585375484018,
+            "areaMethod": "rendered face triangulation"
+          }
+        },
+        {
+          "style": "Regular",
+          "direction": "ttb",
+          "parameters": "\"AV\",font=\"Roboto:style=Regular\",direction=\"ttb\",valign=\"center\"",
+          "echoes": [
+            "ECHO: { nominal : { ascent : 12.8852, descent : -3.3908 }, max : { ascent : 10.4167, descent : -2.8958 }, interline : 16.2761, font : { family : \"Roboto\", style : \"Regular\" } }",
+            "ECHO: [[-4.3381, -11.8815], [8.6976, 23.7641], [0, -27.7778], [0, 13.8889], 9.8752, 0]"
+          ],
+          "geometry": {
+            "dimension": 3,
+            "empty": false,
+            "volume": 104.65294484600001,
+            "area": 284.6869661464194,
+            "bounds": {
+              "min": [
+                -4.3334,
+                -11.8815,
+                0
+              ],
+              "max": [
+                4.3533,
+                11.8809,
+                2
+              ]
+            },
+            "vertices": 36,
+            "faces": 68,
+            "unbalancedEdges": 0,
+            "fanArea": 284.6869661464194,
+            "areaMethod": "rendered face triangulation"
+          }
+        },
+        {
+          "style": "Medium",
+          "direction": "ttb",
+          "parameters": "\"AV\",font=\"Roboto:style=Medium\",direction=\"ttb\",valign=\"center\"",
+          "echoes": [
+            "ECHO: { nominal : { ascent : 13.1361, descent : -3.5129 }, max : { ascent : 10.4167, descent : -2.8958 }, interline : 16.7236, font : { family : \"Roboto\", style : \"Medium\" } }",
+            "ECHO: [[-4.4959, -12.0646], [9.0048, 24.1371], [0, -28.5238], [0, 14.2619], 9.8752, 0]"
+          ],
+          "geometry": {
+            "dimension": 3,
+            "empty": false,
+            "volume": 134.68964119800003,
+            "area": 313.60650208759773,
+            "bounds": {
+              "min": [
+                -4.4903,
+                -12.0646,
+                0
+              ],
+              "max": [
+                4.5029,
+                12.0708,
+                2
+              ]
+            },
+            "vertices": 36,
+            "faces": 68,
+            "unbalancedEdges": 0,
+            "fanArea": 313.60650208759773,
+            "areaMethod": "rendered face triangulation"
+          }
+        },
+        {
+          "style": "Black",
+          "direction": "ttb",
+          "parameters": "\"AV\",font=\"Roboto:style=Black\",direction=\"ttb\",valign=\"center\"",
+          "echoes": [
+            "ECHO: { nominal : { ascent : 13.5634, descent : -3.7299 }, max : { ascent : 10.4167, descent : -2.8958 }, interline : 17.4968, font : { family : \"Roboto\", style : \"Black\" } }",
+            "ECHO: [[-4.7622, -12.3901], [9.5296, 24.7814], [0, -29.8124], [0, 14.9062], 9.8752, 0]"
+          ],
+          "geometry": {
+            "dimension": 3,
+            "empty": false,
+            "volume": 183.35414531259994,
+            "area": 360.3878949650133,
+            "bounds": {
+              "min": [
+                -4.7573,
+                -12.3901,
+                0
+              ],
+              "max": [
+                4.7636,
+                12.3896,
+                2
+              ]
+            },
+            "vertices": 36,
+            "faces": 68,
+            "unbalancedEdges": 0,
+            "fanArea": 360.3878949650133,
+            "areaMethod": "rendered face triangulation"
+          }
+        },
+        {
+          "style": "Black",
+          "direction": "ltr",
+          "parameters": "\"AV\",font=\"Roboto:style=Black\",direction=\"ltr\",valign=\"center\"",
+          "echoes": [
+            "ECHO: { nominal : { ascent : 13.5634, descent : -3.7299 }, max : { ascent : 10.4167, descent : -2.8958 }, interline : 17.4968, font : { family : \"Roboto\", style : \"Black\" } }",
+            "ECHO: [[-0.032, -4.9376], [18.1799, 9.8752], [18.1207, 0], [0, -4.9376], 9.8752, 0]"
+          ],
+          "geometry": {
+            "dimension": 3,
+            "empty": false,
+            "volume": 183.3541453126,
+            "area": 360.38789496770363,
+            "bounds": {
+              "min": [
+                -0.0271,
+                -4.9376,
+                0
+              ],
+              "max": [
+                18.1472,
+                4.9359,
+                2
+              ]
+            },
+            "vertices": 36,
+            "faces": 68,
+            "unbalancedEdges": 0,
+            "fanArea": 360.38789496770363,
+            "areaMethod": "rendered face triangulation"
+          }
+        }
+      ]
+    }
+  ]
+}

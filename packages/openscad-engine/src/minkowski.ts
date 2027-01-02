@@ -28,9 +28,38 @@ export function* minkowski(left: Geometry, right: Geometry, budget: GeometryBudg
     const a = yield* convexRegions(yield* quantizeRegion(left, budget), budget), b = yield* convexRegions(yield* quantizeRegion(right, budget), budget);
     const regions: Region[] = [];
     for (const first of a) for (const second of b) {
-      budget.allocate(first.length * second.length, 0);
+      // A convex sum merges the two boundaries in edge-angle order. Interior
+      // vertex pairs cannot contribute to its hull and need not be allocated.
+      const starts: number[] = [];
+      for (const polygon of [first, second]) {
+        let start = 0;
+        for (let i = 1; i < polygon.length; i++) {
+          if (budget.step()) yield;
+          const point = polygon[i]!, lowest = polygon[start]!;
+          if (point[1] < lowest[1] || point[1] === lowest[1] && point[0] < lowest[0]) start = i;
+        }
+        starts.push(start);
+      }
+      budget.allocate(first.length + second.length, 0);
       const points: Vec2[] = [];
-      for (const p of first) for (const q of second) { if (budget.step()) yield; points.push([p[0] + q[0], p[1] + q[1]]); }
+      let i = 0, j = 0;
+      while (i < first.length || j < second.length) {
+        if (budget.step()) yield;
+        const p = first[(starts[0]! + i) % first.length]!, q = second[(starts[1]! + j) % second.length]!;
+        points.push([p[0] + q[0], p[1] + q[1]]);
+        if (i === first.length) { j++; continue; }
+        if (j === second.length) { i++; continue; }
+        const nextP = first[(starts[0]! + i + 1) % first.length]!, nextQ = second[(starts[1]! + j + 1) % second.length]!;
+        const ax = nextP[0] - p[0], ay = nextP[1] - p[1], bx = nextQ[0] - q[0], by = nextQ[1] - q[1];
+        // A triangular slab can repeat its tip. Skip its zero-length edge
+        // without consuming an edge from the other polygon.
+        if (ax === 0 && ay === 0) { i++; continue; }
+        if (bx === 0 && by === 0) { j++; continue; }
+        const halfA = ay < 0 || ay === 0 && ax < 0 ? 1 : 0, halfB = by < 0 || by === 0 && bx < 0 ? 1 : 0;
+        const order = halfB - halfA || ax * by - ay * bx;
+        if (order >= 0) i++;
+        if (order <= 0) j++;
+      }
       regions.push(yield* hull2(points, budget));
     }
     return yield* quantizeRegion(yield* unionRegions(regions, budget), budget, "intersection");

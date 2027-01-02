@@ -1555,194 +1555,250 @@ impl Renderer<'_> {
                 .borrow_mut()
                 .remove(&membership_id)
                 .unwrap_or_default();
-            let force_index = mark.get("transform").and_then(|ops| match ops {
-                Value::Array(ops) => ops.iter().position(|op| {
-                    op.get("type").map(text).as_deref() == Some("force")
-                        && op.get("static") != Some(&Value::Bool(true))
-                }),
-                _ => None,
-            });
-            let force_inputs = if force_index.is_some() {
-                MarkInputs::read(mark, &data, &context, self.budget)?
-            } else {
-                None
-            };
-            let force_signal_versions = force_inputs
-                .as_ref()
-                .map(|inputs| context.signal_versions(inputs.signals.keys()))
-                .unwrap_or_default();
-            let resume_force = force_index
-                .filter(|_| {
-                    context.event.field("type").text() == "__vega_force"
-                        && membership.removed.is_empty()
-                        && force_inputs.is_some()
-                        && force_inputs == membership.force_inputs
-                        && force_signal_versions == membership.force_signal_versions
-                })
-                .map(|index| {
-                    format!(
-                        "{}:force:{}/mark:{mark_index}:{index}",
-                        context.scope, context.scope
-                    )
-                })
-                .filter(|key| context.force_states.borrow().contains_key(key));
-            membership.force_inputs = force_inputs;
-            membership.force_signal_versions = force_signal_versions;
-            // All compiled sets contribute parameters, even when only update runs.
-            let mut update_inputs = if let Some(encode) = mark.get("encode") {
-                MarkInputs::read(encode, &data, &context, self.budget)?
-            } else {
-                None
-            };
-            if let Some(inputs) = &mut update_inputs {
-                inputs.signals.remove("item");
-                inputs.revisions.retain(|name, _| {
-                    membership
-                        .update_inputs
-                        .as_ref()
-                        .filter(|previous| previous.definition == inputs.definition)
-                        .map_or_else(
-                            || context.data(name).is_some(),
-                            |previous| previous.revisions.contains_key(name),
-                        )
+            let staged = (|| {
+                let force_index = mark.get("transform").and_then(|ops| match ops {
+                    Value::Array(ops) => ops.iter().position(|op| {
+                        op.get("type").map(text).as_deref() == Some("force")
+                            && op.get("static") != Some(&Value::Bool(true))
+                    }),
+                    _ => None,
                 });
-            }
-            if let Some(inputs) = &mut update_inputs
-                && let Some(name) = mark.get("from").and_then(|from| from.get("data")).map(text)
-            {
-                inputs.revisions.insert(
-                    name.clone(),
-                    context.revisions.get(&name).copied().unwrap_or(0),
-                );
-            }
-            let update = update_inputs.is_none() || update_inputs != membership.update_inputs;
-            membership.update_inputs = update_inputs;
-            let mut scene_mark = group_marks
-                .get(&mark_index.to_string())
-                .filter(|value| matches!(value, E::Object(_)))
-                .unwrap_or_else(|| E::object([]));
-            for (key, value) in [
-                ("marktype", E::string(&kind)),
-                (
-                    "name",
-                    mark.get("name")
-                        .map(|v| E::string(text(v)))
-                        .unwrap_or(E::Undefined),
-                ),
-                (
-                    "role",
-                    mark.get("role")
-                        .map(|v| E::string(text(v)))
-                        .unwrap_or_else(|| E::string("mark")),
-                ),
-                ("group", self.group.clone()),
-            ] {
-                scene_mark.set_field(key, value, self.budget)?;
-            }
-            let mut children = scene_mark
-                .get("items")
-                .filter(|value| matches!(value, E::Array(_)))
-                .unwrap_or_else(|| E::array(Vec::new()));
-            scene_mark.set_field("items", children.clone(), self.budget)?;
-            group_marks.set_field(&mark_index.to_string(), scene_mark.clone(), self.budget)?;
-            let mut seen = BTreeSet::new();
-            let mut occurrences = BTreeMap::<String, usize>::new();
-            let mut source_positions = BTreeMap::new();
-            let mut joined = Vec::with_capacity(data.len().min(10_000));
-            for (position, datum) in data.into_iter().enumerate() {
-                let key = if let Some(key) = mark.get("key") {
-                    format!("key:{}", datum.field(&text(key)).text())
-                } else if facet.is_some_and(|value| value.get("field").is_none()) {
-                    mcp_protocol_rust::json::stringify(
-                        &E::array(facet_fields.iter().map(|name| datum.field(name)).collect())
-                            .into_value(self.budget, 0)?,
-                    )
+                let force_inputs = if force_index.is_some() {
+                    MarkInputs::read(mark, &data, &context, self.budget)?
                 } else {
-                    match &datum {
-                        E::Object(value) => format!("object:{:p}", std::rc::Rc::as_ptr(value)),
-                        E::Array(value) => format!("array:{:p}", std::rc::Rc::as_ptr(value)),
-                        E::Date(value) => format!("date:{:p}", std::rc::Rc::as_ptr(value)),
-                        E::Color(value) => format!("color:{:p}", std::rc::Rc::as_ptr(value)),
-                        E::Regex(value) => format!("regex:{:p}", std::rc::Rc::as_ptr(value)),
-                        E::Accessor(value) => format!("accessor:{:p}", std::rc::Rc::as_ptr(value)),
-                        _ => format!("{datum:?}"),
-                    }
+                    None
                 };
-                self.budget.charge(key.len() + 1)?;
-                let occurrence = occurrences.entry(key.clone()).or_default();
-                let key = format!("{key}:{}", *occurrence);
-                *occurrence += 1;
-                seen.insert(key.clone());
-                let (index, source) = membership.sources.entry(key).or_insert_with(|| {
-                    let index = membership.next;
-                    membership.next += 1;
-                    (index, datum.clone())
-                });
-                *source = datum.clone();
-                let index = *index;
-                source_positions.insert(index, position);
-                if membership.removed.contains(&index) {
-                    continue;
+                let force_signal_versions = force_inputs
+                    .as_ref()
+                    .map(|inputs| context.signal_versions(inputs.signals.keys()))
+                    .unwrap_or_default();
+                let resume_force = force_index
+                    .filter(|_| {
+                        context.event.field("type").text() == "__vega_force"
+                            && membership.removed.is_empty()
+                            && force_inputs.is_some()
+                            && force_inputs == membership.force_inputs
+                            && force_signal_versions == membership.force_signal_versions
+                    })
+                    .map(|index| {
+                        format!(
+                            "{}:force:{}/mark:{mark_index}:{index}",
+                            context.scope, context.scope
+                        )
+                    })
+                    .filter(|key| context.force_states.borrow().contains_key(key));
+                membership.force_inputs = force_inputs;
+                membership.force_signal_versions = force_signal_versions;
+                // All compiled sets contribute parameters, even when only update runs.
+                let mut update_inputs = if let Some(encode) = mark.get("encode") {
+                    MarkInputs::read(encode, &data, &context, self.budget)?
+                } else {
+                    None
+                };
+                if let Some(inputs) = &mut update_inputs {
+                    inputs.signals.remove("item");
+                    inputs.revisions.retain(|name, _| {
+                        membership
+                            .update_inputs
+                            .as_ref()
+                            .filter(|previous| previous.definition == inputs.definition)
+                            .map_or_else(
+                                || context.data(name).is_some(),
+                                |previous| previous.revisions.contains_key(name),
+                            )
+                    });
                 }
-                let id = format!("{}/{}:{}", self.context.scope, mark_index, index);
-                let previous = self
-                    .context
-                    .scene
-                    .borrow()
-                    .get(&id)
-                    .filter(|item| {
-                        mark.get("key").is_some()
+                if let Some(inputs) = &mut update_inputs
+                    && let Some(name) = mark.get("from").and_then(|from| from.get("data")).map(text)
+                {
+                    inputs.revisions.insert(
+                        name.clone(),
+                        context.revisions.get(&name).copied().unwrap_or(0),
+                    );
+                }
+                let update = update_inputs.is_none() || update_inputs != membership.update_inputs;
+                let source_update = match (&update_inputs, &membership.update_inputs) {
+                    (Some(current), Some(previous)) => {
+                        current.sources != previous.sources
+                            || current.source_fields != previous.source_fields
                             || mark
                                 .get("from")
-                                .and_then(|from| from.get("facet"))
-                                .is_some()
-                            || item.get("datum").as_ref() == Some(&datum)
-                    })
-                    .cloned();
-                let entered = previous.is_some();
-                let mut item = if let Some(item) = previous {
-                    item
-                } else {
-                    self.scene_item(mark, &datum, &RuntimeProperties::new(), &kind, &id)?
+                                .and_then(|from| from.get("data"))
+                                .is_some_and(|name| {
+                                    current.revisions.get(&text(name))
+                                        != previous.revisions.get(&text(name))
+                                })
+                    }
+                    _ => true,
                 };
-                item.set_field("datum", datum, self.budget)?;
-                item.set_field("mark", scene_mark.clone(), self.budget)?;
-                children.set_field(&joined.len().to_string(), item.clone(), self.budget)?;
-                joined.push((item, entered, index));
-            }
-            children.set_field("length", E::Number(joined.len() as f64), self.budget)?;
-            membership.sources.retain(|key, _| seen.contains(key));
-            membership
-                .removed
-                .retain(|index| source_positions.contains_key(index));
-            let mut rows = if resume_force.is_some() {
-                Vec::new()
-            } else {
-                let encoded = joined
+                membership.update_inputs = update_inputs;
+                let mut scene_mark = group_marks
+                    .get(&mark_index.to_string())
+                    .filter(|value| matches!(value, E::Object(_)))
+                    .unwrap_or_else(|| E::object([]));
+                for (key, value) in [
+                    ("marktype", E::string(&kind)),
+                    (
+                        "name",
+                        mark.get("name")
+                            .map(|v| E::string(text(v)))
+                            .unwrap_or(E::Undefined),
+                    ),
+                    (
+                        "role",
+                        mark.get("role")
+                            .map(|v| E::string(text(v)))
+                            .unwrap_or_else(|| E::string("mark")),
+                    ),
+                    ("group", self.group.clone()),
+                ] {
+                    scene_mark.set_field(key, value, self.budget)?;
+                }
+                let mut children = scene_mark
+                    .get("items")
+                    .filter(|value| matches!(value, E::Array(_)))
+                    .unwrap_or_else(|| E::array(Vec::new()));
+                scene_mark.set_field("items", children.clone(), self.budget)?;
+                group_marks.set_field(&mark_index.to_string(), scene_mark.clone(), self.budget)?;
+                let mut seen = BTreeSet::new();
+                let mut occurrences = BTreeMap::<String, usize>::new();
+                let mut source_positions = BTreeMap::new();
+                let mut joined = Vec::with_capacity(data.len().min(10_000));
+                for datum in data {
+                    let key = if let Some(key) = mark.get("key") {
+                        format!("key:{}", datum.field(&text(key)).text())
+                    } else if facet.is_some_and(|value| value.get("field").is_none()) {
+                        mcp_protocol_rust::json::stringify(
+                            &E::array(facet_fields.iter().map(|name| datum.field(name)).collect())
+                                .into_value(self.budget, 0)?,
+                        )
+                    } else {
+                        match &datum {
+                            E::Object(value) => format!("object:{:p}", std::rc::Rc::as_ptr(value)),
+                            E::Array(value) => format!("array:{:p}", std::rc::Rc::as_ptr(value)),
+                            E::Date(value) => format!("date:{:p}", std::rc::Rc::as_ptr(value)),
+                            E::Color(value) => format!("color:{:p}", std::rc::Rc::as_ptr(value)),
+                            E::Regex(value) => format!("regex:{:p}", std::rc::Rc::as_ptr(value)),
+                            E::Accessor(value) => {
+                                format!("accessor:{:p}", std::rc::Rc::as_ptr(value))
+                            }
+                            _ => format!("{datum:?}"),
+                        }
+                    };
+                    self.budget.charge(key.len() + 1)?;
+                    let occurrence = occurrences.entry(key.clone()).or_default();
+                    let key = format!("{key}:{}", *occurrence);
+                    *occurrence += 1;
+                    seen.insert(key.clone());
+                    let (index, source) = membership.sources.entry(key).or_insert_with(|| {
+                        let index = membership.next;
+                        membership.next += 1;
+                        (index, datum.clone())
+                    });
+                    *source = datum.clone();
+                    let index = *index;
+                    source_positions.insert(index, joined.len());
+                    if membership.removed.contains(&index) {
+                        continue;
+                    }
+                    let id = format!("{}/{}:{}", self.context.scope, mark_index, index);
+                    let previous = self
+                        .context
+                        .scene
+                        .borrow()
+                        .get(&id)
+                        .filter(|item| {
+                            mark.get("key").is_some()
+                                || mark
+                                    .get("from")
+                                    .and_then(|from| from.get("facet"))
+                                    .is_some()
+                                || item.get("datum").as_ref() == Some(&datum)
+                        })
+                        .cloned();
+                    let entered = previous.is_some();
+                    let mut item = if let Some(item) = previous {
+                        item
+                    } else {
+                        self.scene_item(mark, &datum, &RuntimeProperties::new(), &kind, &id)?
+                    };
+                    item.set_field("datum", datum, self.budget)?;
+                    item.set_field("mark", scene_mark.clone(), self.budget)?;
+                    joined.push((item, entered, index, usize::MAX));
+                }
+                membership.sources.retain(|key, _| seen.contains(key));
+                membership
+                    .removed
+                    .retain(|index| source_positions.contains_key(index));
+                self.budget.charge(
+                    joined
+                        .len()
+                        .saturating_mul(joined.len().max(1).ilog2() as usize + 1),
+                )?;
+                let indices = joined
                     .iter()
-                    .map(|(item, entered, _)| {
+                    .map(|(item, _, index, _)| (item.field("id").text(), *index))
+                    .collect::<BTreeMap<_, _>>();
+                let mut rows = Vec::with_capacity(joined.len().min(10_000));
+                let previous = children.as_array().unwrap();
+                self.budget.charge(
+                    previous
+                        .len()
+                        .saturating_mul(2 * (indices.len().max(1).ilog2() as usize + 1)),
+                )?;
+                for item in previous.iter() {
+                    if let Some(index) = indices.get(&item.field("id").text()) {
+                        let position = source_positions[index];
+                        let joined_item = &mut joined[position];
+                        joined_item.3 = rows.len();
+                        rows.push(joined_item.0.clone());
+                    }
+                }
+                let mut changed = rows.len() != previous.len();
+                drop(previous);
+                self.budget.charge(joined.len())?;
+                for (item, _, _, position) in &mut joined {
+                    if *position == usize::MAX {
+                        changed = true;
+                        *position = rows.len();
+                        rows.push(item.clone());
+                    }
+                }
+                if changed {
+                    self.budget.charge(rows.len())?;
+                    children = E::array(rows.clone());
+                    scene_mark.set_field("items", children.clone(), self.budget)?;
+                }
+                if resume_force.is_some() {
+                    rows.clear();
+                } else {
+                    self.budget.charge(
+                        joined
+                            .len()
+                            .saturating_mul(joined.len().max(1).ilog2() as usize + 1),
+                    )?;
+                    joined.sort_by_key(|(_, entered, _, position)| {
+                        (*entered, if source_update { 0 } else { *position })
+                    });
+                    for (item, entered, _, _) in &joined {
                         let datum = item.field("datum");
                         let p =
                             self.properties(mark, &datum, &kind, Some((item, *entered)), update)?;
-                        self.scene_item(mark, &datum, &p, &kind, &item.field("id").text())
-                    })
-                    .collect::<Result<Vec<_>, String>>();
-                match encoded {
-                    Ok(rows) => rows,
-                    Err(error) => {
-                        self.context
-                            .mark_membership
-                            .borrow_mut()
-                            .insert(membership_id, membership);
-                        return Err(error);
+                        self.scene_item(mark, &datum, &p, &kind, &item.field("id").text())?;
                     }
                 }
+                Ok::<_, String>((scene_mark, children, rows, indices, resume_force))
+            })();
+            let (mut scene_mark, mut children, mut rows, indices, resume_force) = match staged {
+                Ok(staged) => staged,
+                Err(error) => {
+                    self.context
+                        .mark_membership
+                        .borrow_mut()
+                        .insert(membership_id, membership);
+                    return Err(error);
+                }
             };
-            let indices = joined
-                .iter()
-                .map(|(item, _, index)| (item.field("id").text(), *index))
-                .collect::<BTreeMap<_, _>>();
-            drop(joined);
             if let Some(Value::Array(ops)) = mark.get("transform") {
                 let previous = std::mem::replace(
                     &mut context.active_dataset,
@@ -11540,6 +11596,196 @@ mod tests {
     }
 
     #[test]
+    fn ordinary_collection_budget_failures_restore_membership_and_item_binding() {
+        let source = spec(
+            r#"{"signals":[{"name":"item","value":37}],"data":[{"name":"rows","values":[{"k":"a","x":10},{"k":"b","x":20}]}],"marks":[{"name":"tracked","type":"rect","key":"k","from":{"data":"rows"},"encode":{"enter":{"self":{"signal":"item"}},"update":{"x":{"field":"x"},"width":{"value":20}}}}]}"#,
+        );
+        let mut measured = 0;
+        for pass in 0..2 {
+            let limits = if pass == 0 {
+                vec![100_000]
+            } else {
+                (0..=measured)
+                    .step_by((measured / 64).max(1))
+                    .chain(std::iter::once(measured))
+                    .collect()
+            };
+            for operations in limits {
+                let mut budget = Budget::new(100_000, 1000);
+                let mut context =
+                    crate::prepare::prepare(&source, &Value::Null, &BTreeMap::new(), &mut budget)
+                        .unwrap();
+                render(&source, &mut context, &mut budget).unwrap();
+                let item = context.data("tracked").unwrap()[0].clone();
+                context.datasets.insert(
+                    "rows".into(),
+                    vec![
+                        runtime(spec(r#"{"k":"c","x":30}"#)),
+                        runtime(spec(r#"{"k":"a","x":40}"#)),
+                    ],
+                );
+                budget.remaining = operations;
+                let result = render(&source, &mut context, &mut budget);
+                assert!(
+                    context.mark_membership.borrow().contains_key("$/0"),
+                    "budget {operations}"
+                );
+                assert_eq!(context.signals["item"], E::Number(37.));
+                assert_eq!(item.field("self"), item);
+                if pass == 0 {
+                    result.unwrap();
+                    measured = operations - budget.remaining;
+                } else if operations < measured {
+                    assert!(result.unwrap_err().contains("operation limit exceeded"));
+                } else {
+                    result.unwrap();
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn ordinary_collection_matches_recorded_order_and_encoder_visits() {
+        let fixture = spec(include_str!("../test/mark-collection-reference.json"));
+        let Value::Array(actions) = fixture.get("actions").unwrap() else {
+            panic!()
+        };
+        let Value::Array(cases) = fixture.get("cases").unwrap() else {
+            panic!()
+        };
+        let mut failures = Vec::new();
+        for case in cases {
+            let source = case.get("spec").unwrap();
+            let Value::Array(states) = case.get("states").unwrap() else {
+                panic!()
+            };
+            let label = format!(
+                "{}/{}",
+                text(case.get("kind").unwrap()),
+                text(case.get("mode").unwrap())
+            );
+            let mut budget = Budget::new(20_000_000, 100_000);
+            let mut context =
+                crate::prepare::prepare(source, &Value::Null, &BTreeMap::new(), &mut budget)
+                    .unwrap();
+            let mut first = BTreeMap::new();
+            let mut previous_collection = E::Undefined;
+            let mut previous_keys = Vec::new();
+            let mut first_mark = E::Undefined;
+            for (step, (action, expected)) in actions.iter().zip(states).enumerate() {
+                if let Some(Value::Object(signals)) = action.get("signals") {
+                    for (name, value) in signals {
+                        context
+                            .state
+                            .as_ref()
+                            .unwrap()
+                            .borrow_mut()
+                            .signals
+                            .get_mut("$")
+                            .unwrap()
+                            .insert(String::from_utf16_lossy(name), runtime(value.clone()));
+                    }
+                }
+                crate::prepare::refresh(&mut context, source, &mut budget).unwrap();
+                let svg = render(source, &mut context, &mut budget).unwrap();
+                let mark = context.data("tracked").unwrap()[0].field("mark");
+                let collection = mark.field("items");
+                let items = collection.as_array().unwrap();
+                let keys = items
+                    .iter()
+                    .map(|i| i.field("datum.k").text())
+                    .collect::<Vec<_>>();
+                let actual_keys = E::array(keys.iter().map(E::string).collect())
+                    .into_value(&mut budget, 0)
+                    .unwrap();
+                if actual_keys != *expected.get("scene").unwrap() {
+                    failures.push(format!("{label} step {step} scene {keys:?}"));
+                }
+                if step == 0 {
+                    first.extend(items.iter().map(|i| (i.field("datum.k").text(), i.clone())));
+                    first_mark = mark.clone();
+                } else {
+                    assert_eq!(mark, first_mark, "{label} step {step} mark identity");
+                    if (collection == previous_collection) != (step != 4) {
+                        failures.push(format!("{label} step {step} collection identity"));
+                    }
+                    if step == 4 {
+                        assert_eq!(
+                            previous_collection
+                                .as_array()
+                                .unwrap()
+                                .iter()
+                                .map(|i| i.field("datum.k").text())
+                                .collect::<Vec<_>>(),
+                            previous_keys,
+                            "escaped previous collection"
+                        );
+                    }
+                }
+                let Value::Array(rows) = expected.get("rows").unwrap() else {
+                    panic!()
+                };
+                for row in rows {
+                    let key = text(row.get("key").unwrap());
+                    let item = items
+                        .iter()
+                        .find(|i| i.field("datum.k").text() == key)
+                        .unwrap();
+                    assert_eq!(item.field("self"), *item, "{label} {key} self");
+                    if let Some(first) = first.get(&key) {
+                        assert_eq!(item, first, "{label} {key} item");
+                    }
+                    for (field, expected_field) in [
+                        ("counter", "count"),
+                        ("seenKeys", "seenKeys"),
+                        ("seenCounts", "seenCounts"),
+                        ("rank", "rank"),
+                    ] {
+                        let actual = item.field(field).into_value(&mut budget, 0).unwrap();
+                        if actual != *row.get(expected_field).unwrap() {
+                            failures.push(format!(
+                                "{label} step {step} {key}.{field}: {actual:?} != {:?}",
+                                row.get(expected_field).unwrap()
+                            ));
+                        }
+                    }
+                }
+                if let Some(path) = expected.get("path") {
+                    assert!(
+                        svg.contains(&format!("d=\"{}\"", text(path))),
+                        "{label} step {step} line geometry"
+                    );
+                } else if let Some(Value::Array(paint)) = expected.get("exportPaint") {
+                    let colors = [
+                        ("a", "steelblue"),
+                        ("b", "orange"),
+                        ("c", "seagreen"),
+                        ("d", "purple"),
+                    ];
+                    let positions = paint
+                        .iter()
+                        .map(|key| {
+                            let color = colors
+                                .iter()
+                                .find(|(name, _)| *name == text(key))
+                                .unwrap()
+                                .1;
+                            svg.find(&format!("fill=\"{color}\"")).unwrap()
+                        })
+                        .collect::<Vec<_>>();
+                    if !positions.windows(2).all(|pair| pair[0] < pair[1]) {
+                        failures.push(format!("{label} step {step} paint order"));
+                    }
+                }
+                drop(items);
+                previous_collection = collection;
+                previous_keys = keys;
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
     fn ordinary_item_binding_matches_recorded_identity_and_encoder_order() {
         let fixture = spec(include_str!("../test/mark-item-reference.json"));
         let Value::Array(cases) = fixture.get("cases").unwrap() else {
@@ -12175,11 +12421,11 @@ mod tests {
         let selected = context.data("points").unwrap()[0].clone();
         context.datasets.get_mut("source").unwrap().reverse();
         render(&source, &mut context, &mut budget).unwrap();
-        assert_eq!(selected, context.data("points").unwrap()[1]);
+        assert_eq!(selected, context.data("points").unwrap()[0]);
         let replacement = E::object([("key".into(), E::string("a")), ("x".into(), E::Number(30.))]);
         context.datasets.get_mut("source").unwrap()[1] = replacement.clone();
         render(&source, &mut context, &mut budget).unwrap();
-        assert_eq!(selected, context.data("points").unwrap()[1]);
+        assert_eq!(selected, context.data("points").unwrap()[0]);
         assert_eq!(selected.field("datum"), replacement);
         assert_eq!(selected.field("x"), E::Number(30.));
     }

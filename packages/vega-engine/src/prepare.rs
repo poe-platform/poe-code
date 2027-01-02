@@ -1523,6 +1523,8 @@ fn initialize_pass(
                 } else {
                     Vec::new()
                 };
+                let previous_revision = previous.as_ref().map(|node| node.revision);
+                drop(previous);
                 let rows = if let Some(key) = resume {
                     data::force::resume(&key, context, budget, &mut pulse)
                 } else {
@@ -1541,9 +1543,7 @@ fn initialize_pass(
                             .map(|value| (name, value))
                     })
                     .collect();
-                let revision = previous
-                    .as_ref()
-                    .map(|node| node.revision)
+                let revision = previous_revision
                     .unwrap_or_else(|| context.revisions.get(&text(name)).copied().unwrap_or(0))
                     .saturating_add(1);
                 context.dataflow.borrow_mut().insert(
@@ -3566,6 +3566,65 @@ mod tests {
                 parse(expected)
             );
         }
+    }
+    #[test]
+    fn transform_failure_retains_authoritative_node_until_successful_recovery() {
+        let spec = mcp_protocol_rust::json::parse(
+            br#"{
+          "signals":[{"name":"factor","value":1},{"name":"op","value":"sum"}],
+          "data":[{"name":"t","values":[{"x":2},{"x":5}],"transform":[
+            {"type":"formula","expr":"factor * datum.x","as":"y"},
+            {"type":"aggregate","fields":["y"],"ops":[{"signal":"op"}],"as":["total"]}
+          ]}]
+        }"#,
+            Default::default(),
+        )
+        .unwrap();
+        let mut budget = Budget::new(1_000_000, 1000);
+        let mut context = prepare(&spec, &Value::Null, &BTreeMap::new(), &mut budget).unwrap();
+        let (revision, inputs, output) = {
+            let nodes = context.dataflow.borrow();
+            let node = &nodes["$:t"];
+            (node.revision, node.inputs.clone(), node.output.clone())
+        };
+        assert_eq!(output[0].field("total"), R::Number(7.));
+        {
+            let mut state = context.state.as_ref().unwrap().borrow_mut();
+            let signals = state.signals.get_mut("$").unwrap();
+            signals.insert("factor".into(), R::Number(2.));
+            signals.insert("op".into(), R::string("unsupported"));
+        }
+        assert!(
+            refresh(&mut context, &spec, &mut budget)
+                .unwrap_err()
+                .contains("Unsupported aggregate operation")
+        );
+        {
+            let nodes = context.dataflow.borrow();
+            let node = &nodes["$:t"];
+            assert_eq!(node.revision, revision);
+            assert_eq!(node.inputs, inputs);
+            assert_eq!(node.output, output);
+            assert_eq!(node.output[0].field("total"), R::Number(7.));
+        }
+        // The earlier formula writes to authoritative tuples before aggregate fails.
+        assert_eq!(inputs[0].field("y"), R::Number(4.));
+        {
+            let mut state = context.state.as_ref().unwrap().borrow_mut();
+            let signals = state.signals.get_mut("$").unwrap();
+            signals.insert("factor".into(), R::Number(3.));
+            signals.insert("op".into(), R::string("sum"));
+        }
+        refresh(&mut context, &spec, &mut budget).unwrap();
+        {
+            let nodes = context.dataflow.borrow();
+            let node = &nodes["$:t"];
+            assert_eq!(node.inputs, inputs);
+            assert_eq!(node.revision, revision + 1);
+            assert_eq!(node.output[0].field("total"), R::Number(21.));
+        }
+        refresh(&mut context, &spec, &mut budget).unwrap();
+        assert_eq!(context.dataflow.borrow()["$:t"].revision, revision + 1);
     }
 }
 

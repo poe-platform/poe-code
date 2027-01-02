@@ -6,6 +6,7 @@ an independent modeling engine and your shell's virtual filesystem.
 
 ```sh
 openscad mount.scad -D 'diameter=24' -o mount.stl
+openscad mount.scad -o compact.stl --export-format=binstl
 openscad mount.scad -p sizes.json -P Large -o large.stl
 openscad mount.scad -o mount.png --imgsize=1200,900
 openscad mount.scad -o mount.html --colorscheme=ClearSky
@@ -34,6 +35,10 @@ openscad profile.scad -o profile.pdf -O export-pdf/paper-size=letter
 - Multiple `-o` outputs share one model evaluation per preview/render mode.
 - Evaluated CSG source export without tessellating the model or opening its geometry assets.
 - Configurable input, output, geometry, evaluation and image limits; cancellation.
+
+STL output defaults to ASCII, matching native OpenSCAD. Use
+`--export-format=binstl` for binary STL, or `--export-format=asciistl` to select
+ASCII explicitly. The format option also applies when writing to stdout.
 
 Drive dimensions from a JSON file with SCAD expressions such as
 `settings = import("settings.json"); cube(settings.size);`. The data file lives

@@ -342,11 +342,38 @@ for (const input of ["model.scad", "-"]) for (const quiet of [false, true]) {
   });
 }
 
+// Encoding choices recorded with OpenSCAD 2026.11-RC1 for cube([2,3,4]).
+test.each([
+  { format: undefined, filename: "out.stl", binary: false },
+  { format: "stl", filename: "out.stl", binary: false },
+  { format: "asciistl", filename: "out.stl", binary: false },
+  { format: "binstl", filename: "out.stl", binary: true },
+  { format: "stl", filename: "-", binary: false },
+  { format: "binstl", filename: "-", binary: true }
+])("exports STL encoding $format to $filename", async ({ format, filename, binary }) => {
+  const result = await run(["model.scad", "-o", filename, ...(format ? ["--export-format=" + format] : [])]);
+  expect(result.exitCode, result.stderr).toBe(0);
+  const bytes = filename === "-" ? result.stdout : await readFuseFile(result.fs, "/out.stl");
+  if (binary) {
+    expect(bytes.length).toBe(684);
+    expect(new DataView(bytes.buffer, bytes.byteOffset).getUint32(80, true)).toBe(12);
+  } else {
+    const text = new TextDecoder().decode(bytes);
+    expect(text.startsWith("solid ")).toBe(true);
+    expect(text.split("endfacet")).toHaveLength(13);
+    expect(text.trimEnd()).toContain("endsolid ");
+  }
+  const { scene } = await evaluateScad('import("model.stl");');
+  const mesh = await buildGeometry(scene, { readFile: async () => bytes });
+  if (mesh?.dimension !== 3) throw new Error("Expected a solid STL");
+  expect(meshVolume(mesh)).toBeCloseTo(24, 8);
+});
+
 test("renders one SCAD model to STL, PNG and self-contained HTML through the virtual filesystem", async () => {
   const result = await run(["model.scad", "-o", "model.stl", "-o", "model.png", "-o", "model.html", "--imgsize=64,48"]);
   expect(result.exitCode, result.stderr).toBe(0);
   const stl = await readFuseFile(result.fs, "/model.stl"), png = await readFuseFile(result.fs, "/model.png");
-  expect(stl.length).toBe(84 + 12 * 50);
+  expect(new TextDecoder().decode(stl).startsWith("solid ")).toBe(true);
   expect([...png.subarray(0, 8)]).toEqual([137,80,78,71,13,10,26,10]);
   expect(new DataView(png.buffer, png.byteOffset).getUint32(16)).toBe(64);
   const html = new TextDecoder().decode(await readFuseFile(result.fs, "/model.html"));

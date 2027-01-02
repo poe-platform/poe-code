@@ -34,7 +34,7 @@ export interface Arguments {
 export const help = `Usage: openscad [options] input.scad
 
   -o FILE                  Export a model, image or standalone HTML viewer
-  --export-format FORMAT   stl, asciistl, off, obj, amf, 3mf, wrl, pov, pdf, svg, dxf, png, html, echo, csg, param, ast
+  --export-format FORMAT   stl, asciistl, binstl, off, obj, amf, 3mf, wrl, pov, pdf, svg, dxf, png, html, echo, csg, param, ast
   -O SECTION/KEY=VALUE     PDF and SVG export settings; see --help-export
   -D NAME=EXPRESSION       Override a model parameter; may be repeated
   -p FILE -P SET           Load a saved customizer parameter set
@@ -57,6 +57,7 @@ export const help = `Usage: openscad [options] input.scad
 Repeat -o to export several formats from one evaluation. Use - for stdin or
 stdout; stdout requires --export-format. Includes and assets use the virtual
 filesystem and OPENSCADPATH. HTML includes its model and viewer for offline use.
+STL defaults to ASCII; use --export-format=binstl for binary STL.
 `;
 
 export const exportHelp = `PDF export settings: -O export-pdf/KEY=VALUE
@@ -211,7 +212,8 @@ export function parseArguments(args: readonly string[]): Arguments {
   if (!outputs.length) throw new Error("an output is required; use -o FILE or -o - --export-format FORMAT");
   for (const filename of outputs) {
     let selected = (format ?? filename.slice(filename.lastIndexOf(".") + 1)).toLowerCase();
-    if (selected === "binstl") selected = "stl";
+    if (selected === "stl") selected = "asciistl";
+    else if (selected === "binstl") selected = "stl";
     if (!["stl", "asciistl", "off", "obj", "amf", "3mf", "wrl", "pov", "pdf", "svg", "dxf", "png", "html", "echo", "csg", "param", "ast"].includes(selected)) throw new Error(`unsupported export format '${selected}'`);
     if (!filename) throw new Error("output filename must not be empty");
     result.outputs.push({ filename, format: selected as OutputFormat });

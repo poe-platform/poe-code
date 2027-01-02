@@ -1,5 +1,5 @@
 import { compare, formatValue, rangeValues, valueType, type ScadValue } from "./values.js";
-import { sinDegrees, cosDegrees, tanDegrees, inverseDegrees, fragments } from "./math.js";
+import { sinDegrees, cosDegrees, tanDegrees, inverseDegrees, fragments, power } from "./math.js";
 import { randomNumbers } from "./random.js";
 
 export interface Builtin {
@@ -9,7 +9,7 @@ export interface Builtin {
 }
 
 const unaryMath: Readonly<Record<string, (value: number) => number>> = {
-  abs: Math.abs, sign: Math.sign, floor: Math.floor, ceil: Math.ceil, round: value => Math.sign(value) * Math.floor(Math.abs(value) + 0.5),
+  abs: Math.abs, sign: value => value < 0 ? -1 : value > 0 ? 1 : 0, floor: Math.floor, ceil: Math.ceil, round: value => Math.sign(value) * Math.floor(Math.abs(value) + 0.5),
   sqrt: Math.sqrt, exp: Math.exp, ln: Math.log,
   sin: sinDegrees, cos: cosDegrees, tan: tanDegrees,
   asin: value => inverseDegrees(Math.asin(value)), acos: value => inverseDegrees(Math.acos(value)), atan: value => inverseDegrees(Math.atan(value))
@@ -59,7 +59,7 @@ export const builtins: Readonly<Record<string, Builtin>> = {
   }])),
   pow: { parameters: [], variadic: true, evaluate: args => {
     const [x, y] = args;
-    return args.length === 2 && typeof x === "number" && typeof y === "number" ? x ** y : undefined;
+    return args.length === 2 && typeof x === "number" && typeof y === "number" ? power(x, y) : undefined;
   } },
   atan2: { parameters: [], variadic: true, evaluate: args => {
     const [y, x] = args;

@@ -1,3 +1,8 @@
+/** Preserve native real-power identities for indeterminate exponents. */
+export function power(base: number, exponent: number): number {
+  return base === 1 || base === -1 && Math.abs(exponent) === Infinity ? 1 : base ** exponent;
+}
+
 /** Degree arithmetic keeps quadrants and the standard construction angles exact. */
 export function sinDegrees(value: number): number {
   let angle = Math.abs(value) % 360;

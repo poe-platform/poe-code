@@ -1,4 +1,5 @@
 import type { Expression, Parameter, Statement } from "./ast.js";
+import { power } from "./math.js";
 
 export interface ScadRange { kind: "range"; start: number; step: number; end: number }
 export function *rangeValues(value: ScadRange): Generator<number> {
@@ -107,7 +108,7 @@ export function binary(operator: string, a: ScadValue, b: ScadValue, allocate: (
       case "*": return a * b;
       case "/": return a / b;
       case "%": return a % b;
-      case "^": return a ** b;
+      case "^": return power(a, b);
       case "&": case "|": case "<<": case ">>": {
         if (!Number.isFinite(a) || !Number.isFinite(b)) return undefined;
         const left = BigInt.asIntN(64, BigInt(Math.trunc(a)));

@@ -1,0 +1,238 @@
+[
+  {
+    "expression": "pow(1,0)",
+    "result": "1"
+  },
+  {
+    "expression": "(1)^(0)",
+    "result": "1"
+  },
+  {
+    "expression": "pow(1,1/0)",
+    "result": "1"
+  },
+  {
+    "expression": "(1)^(1/0)",
+    "result": "1"
+  },
+  {
+    "expression": "pow(1,-1/0)",
+    "result": "1"
+  },
+  {
+    "expression": "(1)^(-1/0)",
+    "result": "1"
+  },
+  {
+    "expression": "pow(1,0/0)",
+    "result": "1"
+  },
+  {
+    "expression": "(1)^(0/0)",
+    "result": "1"
+  },
+  {
+    "expression": "pow(-1,0)",
+    "result": "1"
+  },
+  {
+    "expression": "(-1)^(0)",
+    "result": "1"
+  },
+  {
+    "expression": "pow(-1,1/0)",
+    "result": "1"
+  },
+  {
+    "expression": "(-1)^(1/0)",
+    "result": "1"
+  },
+  {
+    "expression": "pow(-1,-1/0)",
+    "result": "1"
+  },
+  {
+    "expression": "(-1)^(-1/0)",
+    "result": "1"
+  },
+  {
+    "expression": "pow(-1,0/0)",
+    "result": "nan"
+  },
+  {
+    "expression": "(-1)^(0/0)",
+    "result": "nan"
+  },
+  {
+    "expression": "pow(0,0)",
+    "result": "1"
+  },
+  {
+    "expression": "(0)^(0)",
+    "result": "1"
+  },
+  {
+    "expression": "pow(0,1/0)",
+    "result": "0"
+  },
+  {
+    "expression": "(0)^(1/0)",
+    "result": "0"
+  },
+  {
+    "expression": "pow(0,-1/0)",
+    "result": "inf"
+  },
+  {
+    "expression": "(0)^(-1/0)",
+    "result": "inf"
+  },
+  {
+    "expression": "pow(0,0/0)",
+    "result": "nan"
+  },
+  {
+    "expression": "(0)^(0/0)",
+    "result": "nan"
+  },
+  {
+    "expression": "pow(-0,0)",
+    "result": "1"
+  },
+  {
+    "expression": "(-0)^(0)",
+    "result": "1"
+  },
+  {
+    "expression": "pow(-0,1/0)",
+    "result": "0"
+  },
+  {
+    "expression": "(-0)^(1/0)",
+    "result": "0"
+  },
+  {
+    "expression": "pow(-0,-1/0)",
+    "result": "inf"
+  },
+  {
+    "expression": "(-0)^(-1/0)",
+    "result": "inf"
+  },
+  {
+    "expression": "pow(-0,0/0)",
+    "result": "nan"
+  },
+  {
+    "expression": "(-0)^(0/0)",
+    "result": "nan"
+  },
+  {
+    "expression": "pow(0/0,0)",
+    "result": "1"
+  },
+  {
+    "expression": "(0/0)^(0)",
+    "result": "1"
+  },
+  {
+    "expression": "pow(0/0,1/0)",
+    "result": "nan"
+  },
+  {
+    "expression": "(0/0)^(1/0)",
+    "result": "nan"
+  },
+  {
+    "expression": "pow(0/0,-1/0)",
+    "result": "nan"
+  },
+  {
+    "expression": "(0/0)^(-1/0)",
+    "result": "nan"
+  },
+  {
+    "expression": "pow(0/0,0/0)",
+    "result": "nan"
+  },
+  {
+    "expression": "(0/0)^(0/0)",
+    "result": "nan"
+  },
+  {
+    "expression": "pow(1/0,0)",
+    "result": "1"
+  },
+  {
+    "expression": "(1/0)^(0)",
+    "result": "1"
+  },
+  {
+    "expression": "pow(1/0,1/0)",
+    "result": "inf"
+  },
+  {
+    "expression": "(1/0)^(1/0)",
+    "result": "inf"
+  },
+  {
+    "expression": "pow(1/0,-1/0)",
+    "result": "0"
+  },
+  {
+    "expression": "(1/0)^(-1/0)",
+    "result": "0"
+  },
+  {
+    "expression": "pow(1/0,0/0)",
+    "result": "nan"
+  },
+  {
+    "expression": "(1/0)^(0/0)",
+    "result": "nan"
+  },
+  {
+    "expression": "sign(0/0)",
+    "result": "0"
+  },
+  {
+    "expression": "sign(-1/0)",
+    "result": "-1"
+  },
+  {
+    "expression": "sign(1/0)",
+    "result": "1"
+  },
+  {
+    "expression": "sign(-.1)",
+    "result": "-1"
+  },
+  {
+    "expression": "sign(.1)",
+    "result": "1"
+  },
+  {
+    "expression": "sign(0)",
+    "result": "0"
+  },
+  {
+    "expression": "sign(-0)",
+    "result": "0"
+  },
+  {
+    "expression": "1/sign(-0)",
+    "result": "inf"
+  },
+  {
+    "expression": "1/sign(0)",
+    "result": "inf"
+  },
+  {
+    "expression": "pow(-0,-3)",
+    "result": "-inf"
+  },
+  {
+    "expression": "1/pow(-0,3)",
+    "result": "-inf"
+  }
+]

@@ -82,6 +82,10 @@ function partition(polygon: Polygon, plane: Plane, epsilon: number, budget: Geom
   } else if (!back) result.front.push(polygon);
   else if (!front) result.back.push(polygon);
   else {
+    // Once the polygon demonstrably spans the plane, retain the signs of
+    // its near-plane vertices. Treating both ends of a narrow edge as
+    // coplanar would copy that directed edge into both clipped fragments.
+    for (let i = 0; i < sides.length; i++) sides[i] = distances[i]! > 0 ? 1 : distances[i]! < 0 ? -1 : 0;
     const frontPoints: Vec3[] = [], backPoints: Vec3[] = [];
     for (let i = 0; i < polygon.points.length; i++) {
       const next = (i + 1) % polygon.points.length;

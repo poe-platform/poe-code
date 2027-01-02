@@ -45,3 +45,29 @@ test("ignores 3D roof children and preserves surrounding geometry", async () => 
   expect(await buildGeometry((await evaluateScad('roof()cube();')).scene)).toBeUndefined();
   expect(await buildGeometry((await evaluateScad('roof()square(0);')).scene)).toEqual({ dimension: 3, vertices: [], faces: [] });
 });
+
+
+test.each(["straight", "voronoi"])("constructs separate roof components within a shared budget (%s)", async method => {
+  const { scene } = await evaluateScad(`roof("${method}")for(x=[0:19])translate([x*8,0])square(4);`);
+  const mesh = await buildGeometry(scene, { maxOperations: 100000, maxFaces: 20000 });
+  if (mesh?.dimension !== 3) throw new Error("Expected a roof solid");
+  expect(meshVolume(mesh)).toBeCloseTo(20 * 64 / 6, 8);
+});
+
+test.each(["straight", "voronoi"])("keeps nested islands separate from surrounding holes (%s)", async method => {
+  const profile = 'difference(){square(12);translate([2,2])square(8);}translate([4,4])square(4);';
+  const mesh = await buildGeometry((await evaluateScad(`roof("${method}"){${profile}}`)).scene);
+  const outer = await buildGeometry((await evaluateScad(`roof("${method}")difference(){square(12);translate([2,2])square(8);}`)).scene);
+  if (mesh?.dimension !== 3 || outer?.dimension !== 3) throw new Error("Expected a roof solid");
+  expect(meshVolume(mesh)).toBeCloseTo(meshVolume(outer) + 64 / 6, 8);
+});
+
+
+// Supply the bundled glyph outline as a polygon to native OpenSCAD so its
+// font loader version cannot alter the roof comparison (see roof.native.json).
+test.each(["straight", "voronoi"])("bevels text with %s roofs within a shared geometry budget", async method => {
+  const { scene } = await evaluateScad(`roof("${method}")text("B",size=2);`);
+  const mesh = await buildGeometry(scene, { maxFaces: 10000, maxOperations: 3000000 });
+  if (mesh?.dimension !== 3) throw new Error("Expected a roof solid");
+  expect(meshVolume(mesh)).toBeCloseTo(native.cases.find(c => c.name === `outlined-B-${method}`)!.volume, 6);
+});

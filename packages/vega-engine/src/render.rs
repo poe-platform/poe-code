@@ -4000,7 +4000,7 @@ impl Renderer<'_> {
                     .map(|v| (number(&v[1]) - number(&v[0])).abs())
                     .reduce(f64::min)
                     .unwrap_or_else(|| values.first().map(number).unwrap_or(1.).abs());
-                crate::scale::tick_step(0., span, 30)
+                crate::scale::tick_step(0., span, 30.)
             } else {
                 ticks
                     .windows(2)
@@ -8160,8 +8160,8 @@ fn legend_fractions(
         .collect()
 }
 
-// The second result is the admitted count before integer tick generation. Booleans
-// bypass numeric admission, then become 0/1; interval counts have no numeric value.
+// The second result preserves the admitted fraction or NaN. Booleans bypass
+// numeric admission, then become 0/1; interval counts have no numeric value.
 fn guide_ticks(
     scale: &crate::scale::Scale,
     count: Option<&Value>,
@@ -8191,8 +8191,13 @@ fn guide_ticks(
                 None,
             ));
         }
-        Some(Value::Number(count)) if count.is_finite() && *count > 0. => count.min(1000.),
-        Some(Value::Number(0.)) => 0.,
+        Some(Value::Number(count)) if !count.is_infinite() => {
+            if count.is_nan() {
+                *count
+            } else {
+                count.min(1000.)
+            }
+        }
         Some(Value::Bool(count)) => f64::from(*count),
         None | Some(Value::Null) => default as f64,
         _ => return Err("Invalid Vega tick count".into()),
@@ -8204,7 +8209,9 @@ fn guide_ticks(
         return Err("Invalid Vega minimum tick step".into());
     }
     if numeric_count {
-        if let Some(bins) = &scale.bins {
+        if let Some(bins) = &scale.bins
+            && !count.is_nan()
+        {
             count = count.max(bins.len() as f64);
         }
         if let Some(step) = min_step {
@@ -8222,29 +8229,26 @@ fn guide_ticks(
             } else {
                 span
             };
-            count = count.min(span.floor() + 1.);
+            if !count.is_nan() {
+                count = count.min(span.floor() + 1.);
+            }
         }
     }
     loop {
-        // Keep the existing tick generator's integer and sub-unit boundaries.
-        let generated_count = if count > 0. {
-            count.max(1.) as usize
-        } else {
-            0
-        };
-        budget.charge(generated_count + 1)?;
-        let ticks = scale.ticks(generated_count, budget)?;
+        budget.charge((count.max(0.) as usize).saturating_add(1))?;
+        let ticks = scale.ticks(count, budget)?;
         if !numeric_count
             || scale.bins.is_some()
             || matches!(scale.kind.as_str(), "log" | "time" | "utc")
-            || generated_count <= 1
+            || count <= 1.
+            || count.is_nan()
             || ticks.windows(2).all(|pair| {
                 (number(&pair[1]) - number(&pair[0])).abs() + 1e-12 >= min_step.unwrap_or(0.)
             })
         {
             return Ok((ticks, Some(count)));
         }
-        count = (generated_count - 1) as f64;
+        count -= 1.;
     }
 }
 
@@ -9327,6 +9331,61 @@ mod tests {
     }
 
     #[test]
+    fn fractional_numeric_guide_ticks_match_recorded_values_and_admission() {
+        let fixture = spec(include_str!("../test/tick-count-fractional-reference.json"));
+        let Value::Array(cases) = fixture.get("cases").unwrap() else {
+            panic!()
+        };
+        let mut failures = Vec::new();
+        for case in cases {
+            let scale = crate::scale::Scale::new(case.get("scale").unwrap()).unwrap();
+            let count = case.get("count").unwrap();
+            let count = if text(count) == "NaN" {
+                Value::Number(f64::NAN)
+            } else {
+                count.clone()
+            };
+            let expected_count = case.get("admitted").unwrap();
+            let expected_count = if text(expected_count) == "NaN" {
+                f64::NAN
+            } else {
+                number(expected_count)
+            };
+            let actual = guide_ticks(
+                &scale,
+                Some(&count),
+                case.get("minStep"),
+                10,
+                &mut Budget::new(100_000, 1000),
+            );
+            let Ok((ticks, Some(admitted))) = actual else {
+                failures.push(format!("{}: {actual:?}", text(case.get("name").unwrap())));
+                continue;
+            };
+            let Value::Array(expected) = case.get("ticks").unwrap() else {
+                panic!()
+            };
+            let same = ticks.len() == expected.len()
+                && ticks.iter().zip(expected).all(|(a, b)| {
+                    if let (Value::Number(a), Value::Number(b)) = (a, b) {
+                        (a - b).abs() <= 1e-12 * b.abs().max(1.)
+                    } else {
+                        a == b
+                    }
+                });
+            if !same
+                || !(admitted == expected_count || admitted.is_nan() && expected_count.is_nan())
+            {
+                failures.push(format!(
+                    "{}: {ticks:?} count {admitted} expected {expected:?} count {expected_count}",
+                    text(case.get("name").unwrap())
+                ));
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
     fn guide_count_admission_matches_recorded_bins_and_minimum_steps() {
         let fixture = spec(include_str!("../test/guide-count-reference.json"));
         let Value::Array(cases) = fixture.get("cases").unwrap() else {
@@ -9575,8 +9634,7 @@ mod tests {
             expected
         );
         for count in [
-            Value::Number(-1.),
-            Value::Number(f64::NAN),
+            Value::Number(f64::NEG_INFINITY),
             Value::Number(f64::INFINITY),
             spec("[]"),
         ] {

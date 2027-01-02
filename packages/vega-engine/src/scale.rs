@@ -270,7 +270,10 @@ impl Scale {
             };
             let (lo, hi) = if ["time", "utc"].contains(&scale.kind.as_str()) {
                 let nice = spec.get("nice").unwrap();
-                let chosen = calendar_interval(a.min(b), a.max(b), count);
+                let mut chosen = calendar_interval(a.min(b), a.max(b), count.max(1) as f64);
+                if count == 0 && matches!(chosen.0, "millisecond" | "year") {
+                    chosen.1 = 1;
+                }
                 let unit = nice
                     .get("interval")
                     .or_else(|| matches!(nice, Value::String(_)).then_some(nice))
@@ -309,7 +312,7 @@ impl Scale {
                 let mut high = a.max(b);
                 let mut previous = 0.;
                 for _ in 0..10 {
-                    let step = tick_step(low, high, count);
+                    let step = tick_step(low, high, count as f64);
                     if !step.is_finite() || step <= 0. || step == previous {
                         break;
                     }
@@ -514,7 +517,7 @@ impl Scale {
             } else {
                 count
             };
-            let mut ticks = scale.ticks(count.max(0.) as usize, budget)?;
+            let mut ticks = scale.ticks(count.max(0.) as usize as f64, budget)?;
             if ticks.first() != scale.domain.first() {
                 ticks.insert(0, scale.domain[0].clone());
             }
@@ -795,7 +798,7 @@ impl Scale {
         }
         Ok(value)
     }
-    pub fn ticks(&self, count: usize, budget: &mut Budget) -> Result<Vec<Value>, String> {
+    pub fn ticks(&self, mut count: f64, budget: &mut Budget) -> Result<Vec<Value>, String> {
         budget.charge(1)?;
         if let Some(bins) = &self.bins {
             let a = numeric(&self.range[0], budget)?;
@@ -829,12 +832,12 @@ impl Scale {
                 .into_iter()
                 .map(|(value, _)| value)
                 .collect::<Vec<_>>();
-            if count > 0 && ticks.len() > 1 {
+            if count > 0. && ticks.len() > 1 {
                 let endpoints = vec![
                     copy_value(&ticks[0], budget, 0)?,
                     copy_value(ticks.last().unwrap(), budget, 0)?,
                 ];
-                while ticks.len() > count && ticks.len() >= 3 {
+                while ticks.len() as f64 > count && ticks.len() >= 3 {
                     budget.charge(ticks.len())?;
                     ticks = ticks.into_iter().step_by(2).collect();
                 }
@@ -852,7 +855,7 @@ impl Scale {
             }
             return Ok(self.domain.clone());
         }
-        if self.domain.is_empty() || count == 0 {
+        if self.domain.is_empty() || count <= 0. || count.is_nan() {
             return Ok(vec![]);
         }
         let a = numeric(&self.domain[0], budget)?;
@@ -866,45 +869,42 @@ impl Scale {
             let (unit, step) = calendar_interval(a.min(b), a.max(b), count);
             return self.ticks_interval(unit, step, budget);
         }
+        let mut start = a.min(b);
+        let mut stop = a.max(b);
+        let mut logarithmic = false;
+        let mut negative = false;
         if self.kind == "log" && self.base > 1. {
-            let negative = a < 0. && b < 0.;
+            negative = a < 0. && b < 0.;
             let lo = if negative { -a.max(b) } else { a.min(b) };
             let hi = if negative { -a.min(b) } else { a.max(b) };
             if lo <= 0. || !hi.is_finite() {
                 return Ok(vec![]);
             }
-            let first = lo.log(self.base).floor();
-            let last = hi.log(self.base).ceil();
+            let first = lo.log(self.base);
+            let last = hi.log(self.base);
             let mut result = Vec::new();
-            let sparse =
-                if self.base.fract() == 0. && last - first < count as f64 && self.base <= 10000. {
-                    for exponent in first as i32..=last as i32 {
+            let sparse = if self.base.fract() == 0. && last - first < count && self.base <= 10000. {
+                for exponent in first.floor() as i32..=last.ceil() as i32 {
+                    budget.charge(1)?;
+                    let power = self.base.powi(exponent);
+                    for n in 1..self.base as usize {
                         budget.charge(1)?;
-                        let power = self.base.powi(exponent);
-                        for n in 1..self.base as usize {
-                            budget.charge(1)?;
-                            let value = n as f64 * power;
-                            if value >= lo && value <= hi {
-                                budget.items(result.len().saturating_add(1))?;
-                                result.push(Value::Number(if negative { -value } else { value }));
-                            }
-                        }
-                    }
-                    result.len().saturating_mul(2) < count
-                } else {
-                    let step = tick_step(first, last, count).max(1.);
-                    let start = (first / step).ceil() * step;
-                    for i in 0..(((last - start) / step).max(0.) as usize).saturating_add(1) {
-                        budget.charge(1)?;
-                        let value = self.base.powf(start + i as f64 * step);
+                        let value = n as f64 * power;
                         if value >= lo && value <= hi {
                             budget.items(result.len().saturating_add(1))?;
                             result.push(Value::Number(if negative { -value } else { value }));
                         }
                     }
-                    false
-                };
-            if !sparse {
+                }
+                (result.len().saturating_mul(2) as f64) < count
+            } else {
+                start = first;
+                stop = last;
+                count = count.min(last - first);
+                logarithmic = true;
+                false
+            };
+            if !sparse && !logarithmic {
                 if negative {
                     result.reverse();
                 }
@@ -914,24 +914,41 @@ impl Scale {
                 return Ok(result);
             }
         }
-        let step = tick_step(a.min(b), a.max(b), count);
-        if !step.is_finite() || step <= 0. {
-            return Ok(vec![]);
-        }
-        let first = (a.min(b) / step).ceil();
-        let last = (a.max(b) / step).floor();
+        let (step, first, last) = loop {
+            let step = tick_step(start, stop, count);
+            if !step.is_finite() || step <= 0. {
+                return Ok(vec![]);
+            }
+            let first = (start / step).ceil();
+            let last = (stop / step).floor();
+            if last < first && (0.5..2.).contains(&count) {
+                budget.charge(1)?;
+                count *= 2.;
+                continue;
+            }
+            break (step, first, last);
+        };
         let len = (last - first + 1.).clamp(0., 10000.) as usize;
         budget.items(len)?;
         budget.charge(len)?;
         let mut result = (0..len)
             .map(|i| {
-                Value::Number(if step < 1. {
+                let value = if step < 1. {
                     (first + i as f64) / (1. / step)
                 } else {
                     (first + i as f64) * step
+                };
+                Value::Number(if logarithmic {
+                    let value = self.base.powf(value);
+                    if negative { -value } else { value }
+                } else {
+                    value
                 })
             })
             .collect::<Vec<_>>();
+        if logarithmic && negative {
+            result.reverse();
+        }
         if a > b {
             result.reverse();
         }
@@ -981,7 +998,7 @@ impl Scale {
     }
 }
 
-fn calendar_interval(start: f64, stop: f64, count: usize) -> (&'static str, usize) {
+fn calendar_interval(start: f64, stop: f64, count: f64) -> (&'static str, usize) {
     const INTERVALS: [(&str, usize, f64); 18] = [
         ("second", 1, 1000.),
         ("second", 5, 5000.),
@@ -1002,7 +1019,7 @@ fn calendar_interval(start: f64, stop: f64, count: usize) -> (&'static str, usiz
         ("month", 3, 7776000000.),
         ("year", 1, 31536000000.),
     ];
-    let target = (stop - start) / count.max(1) as f64;
+    let target = (stop - start) / count;
     let i = INTERVALS.partition_point(|(_, _, duration)| *duration <= target);
     if i == 0 {
         return (
@@ -1049,11 +1066,11 @@ fn calendar_floor(unit: &str, time: f64, step: usize) -> Result<f64, String> {
     })
 }
 
-pub(crate) fn tick_step(start: f64, stop: f64, count: usize) -> f64 {
-    if count == 0 {
+pub(crate) fn tick_step(start: f64, stop: f64, count: f64) -> f64 {
+    if count == 0. {
         return 0.;
     }
-    let raw = (stop - start) / count as f64;
+    let raw = (stop - start) / count;
     let power = raw.log10().floor();
     let magnitude = 10_f64.powf(power);
     let error = raw / magnitude;
@@ -1446,7 +1463,7 @@ mod tests {
         .unwrap();
         assert!(scale.map(&R::Number(5.), &mut Budget::new(0, 100)).is_err());
         assert!(scale.invert(50., &mut Budget::new(0, 100)).is_err());
-        assert!(scale.ticks(5, &mut Budget::new(0, 100)).is_err());
+        assert!(scale.ticks(5., &mut Budget::new(0, 100)).is_err());
         assert!(
             scale
                 .ticks_interval("millisecond", 1, &mut Budget::new(0, 100))
@@ -1680,11 +1697,11 @@ mod tests {
         ))
         .unwrap();
         assert_eq!(
-            scale.ticks(3, &mut budget).unwrap(),
+            scale.ticks(3., &mut budget).unwrap(),
             vec![Value::Number(0.), Value::Number(9.)]
         );
         assert_eq!(
-            scale.ticks(5, &mut budget).unwrap(),
+            scale.ticks(5., &mut budget).unwrap(),
             vec![
                 Value::Number(0.),
                 Value::Number(3.),
@@ -1823,7 +1840,7 @@ mod tests {
         let mut budget = Budget::new(1_000_000, 100_000);
         let s = Scale::new(&parse(r#"{"domain":[0,1],"range":[0,100]}"#)).unwrap();
         assert_eq!(
-            s.ticks(5, &mut budget).unwrap(),
+            s.ticks(5., &mut budget).unwrap(),
             vec![0., 0.2, 0.4, 0.6, 0.8, 1.]
                 .into_iter()
                 .map(Value::Number)
@@ -1838,7 +1855,7 @@ mod tests {
         ))
         .unwrap();
         assert_eq!(
-            s.ticks(5, &mut budget).unwrap(),
+            s.ticks(5., &mut budget).unwrap(),
             [
                 1580515200000.,
                 1583020800000.,
@@ -1853,7 +1870,7 @@ mod tests {
         ))
         .unwrap();
         assert_eq!(
-            s.ticks(5, &mut budget).unwrap(),
+            s.ticks(5., &mut budget).unwrap(),
             [
                 1582761600000.,
                 1582848000000.,
@@ -1869,7 +1886,7 @@ mod tests {
         ))
         .unwrap();
         assert_eq!(
-            s.ticks(5, &mut budget).unwrap(),
+            s.ticks(5., &mut budget).unwrap(),
             [1577836805000., 1577836810000., 1577836815000.].map(Value::Number)
         );
     }
@@ -1887,7 +1904,7 @@ mod tests {
         .unwrap();
         assert_eq!(s.domain, [1., 100.].map(Value::Number));
         assert_eq!(
-            s.ticks(5, &mut budget).unwrap(),
+            s.ticks(5., &mut budget).unwrap(),
             [
                 1., 2., 3., 4., 5., 6., 7., 8., 9., 10., 20., 30., 40., 50., 60., 70., 80., 90.,
                 100.
@@ -1895,6 +1912,89 @@ mod tests {
             .map(Value::Number)
         );
     }
+    #[test]
+    fn fractional_ticks_charge_retry_output_and_preserve_authoritative_scale() {
+        for (source, count) in [
+            (
+                r#"{"domain":[1.05,1.85],"range":[0,100],"zero":false}"#,
+                0.5,
+            ),
+            (
+                r#"{"type":"log","domain":[3,48],"base":2.5,"range":[0,100]}"#,
+                0.5,
+            ),
+            (
+                r#"{"type":"log","domain":[1.05,1.85],"range":[0,100]}"#,
+                1.5,
+            ),
+            (
+                r#"{"type":"utc","domain":[1577836800000,1577923200000],"range":[0,100]}"#,
+                1.5,
+            ),
+        ] {
+            let scale = Scale::new(&parse(source)).unwrap();
+            let before = scale.clone();
+            let mut budget = Budget::new(10000, 1000);
+            let expected = scale.ticks(count, &mut budget).unwrap();
+            assert!(!expected.is_empty());
+            let charged = 10000 - budget.remaining;
+            assert!(charged > expected.len());
+            assert_eq!(
+                scale
+                    .ticks(count, &mut Budget::new(charged, expected.len()))
+                    .unwrap(),
+                expected
+            );
+            assert!(
+                scale
+                    .ticks(count, &mut Budget::new(charged - 1, 1000))
+                    .unwrap_err()
+                    .contains("operation limit")
+            );
+            assert!(
+                scale
+                    .ticks(count, &mut Budget::new(10000, expected.len() - 1))
+                    .unwrap_err()
+                    .contains("item limit")
+            );
+            assert_eq!(scale, before);
+            assert_eq!(
+                scale.ticks(count, &mut Budget::new(10000, 1000)).unwrap(),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn fractional_tick_migration_preserves_nice_and_gradient_count_admission() {
+        for kind in ["linear", "utc"] {
+            for (fraction, integer) in [(0.5, 0), (1.5, 1), (3.5, 3)] {
+                let make = |nice: f64| {
+                    Scale::new(&parse(&format!(
+                    r#"{{"type":"{kind}","domain":[3,47],"range":[0,100],"zero":false,"nice":{nice}}}"#
+                ))).unwrap()
+                };
+                assert_eq!(make(fraction).domain, make(integer as f64).domain);
+            }
+        }
+        let scale = Scale::new(&parse(
+            r#"{"domain":[0,10],"range":["red","blue"],"zero":false}"#,
+        ))
+        .unwrap();
+        let start = parse("[0,0]");
+        let stop = parse("[1,0]");
+        for (fraction, integer) in [(0.5, -1.), (1.5, 1.), (3.5, 3.)] {
+            assert_eq!(
+                scale
+                    .gradient(&start, &stop, fraction, &mut Budget::new(100000, 1000))
+                    .unwrap(),
+                scale
+                    .gradient(&start, &stop, integer, &mut Budget::new(100000, 1000))
+                    .unwrap()
+            );
+        }
+    }
+
     #[test]
     fn sparse_log_ticks_match_recorded_fallback_and_controls() {
         let fixture = parse(include_str!("../test/log-sparse-ticks-reference.json"));
@@ -1910,7 +2010,7 @@ mod tests {
                 let scale = Scale::new(state.get("scale").unwrap()).unwrap();
                 let ticks = scale
                     .ticks(
-                        number(state.get("count").unwrap()) as usize,
+                        number(state.get("count").unwrap()) as usize as f64,
                         &mut Budget::new(100_000, 1000),
                     )
                     .unwrap();
@@ -1933,19 +2033,19 @@ mod tests {
         ))
         .unwrap();
         let mut budget = Budget::new(1000, 8);
-        assert_eq!(scale.ticks(10, &mut budget).unwrap().len(), 8);
+        assert_eq!(scale.ticks(10., &mut budget).unwrap().len(), 8);
         let charged = 1000 - budget.remaining;
         assert!(charged > 8);
-        assert!(scale.ticks(10, &mut Budget::new(charged, 8)).is_ok());
+        assert!(scale.ticks(10., &mut Budget::new(charged, 8)).is_ok());
         assert!(
             scale
-                .ticks(10, &mut Budget::new(charged - 1, 8))
+                .ticks(10., &mut Budget::new(charged - 1, 8))
                 .unwrap_err()
                 .contains("operation limit")
         );
         assert!(
             scale
-                .ticks(10, &mut Budget::new(1000, 7))
+                .ticks(10., &mut Budget::new(1000, 7))
                 .unwrap_err()
                 .contains("item limit")
         );

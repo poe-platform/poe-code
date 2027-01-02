@@ -388,7 +388,7 @@ fn levels(
         return Err("Contour levels must be positive".into());
     }
     let step = if truthy(get(op, "nice")) {
-        crate::scale::tick_step(low, range[1], count as usize)
+        crate::scale::tick_step(low, range[1], count as usize as f64)
     } else {
         (range[1] - low) / (count + 1.)
     };
@@ -619,6 +619,20 @@ pub(super) fn transform(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn fractional_tick_migration_preserves_contour_level_admission() {
+        for (count, expected) in [(3.5, vec![5.]), (0.5, vec![])] {
+            let op = crate::value::object([
+                ("levels".into(), Value::Number(count)),
+                ("nice".into(), Value::Bool(true)),
+            ]);
+            assert_eq!(
+                levels([0., 10.], &op, &mut Budget::new(1000, 100)).unwrap(),
+                expected
+            );
+        }
+    }
+
     #[test]
     fn contour_outputs_are_fresh_tuples_that_retain_the_source_grid() {
         let grid = R::object([

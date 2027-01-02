@@ -143,7 +143,7 @@ fn automatic(
     if index == 0 {
         return Ok((
             calendar_units("milliseconds"),
-            crate::scale::tick_step(range[0], range[1], count as usize).max(1.) as i64,
+            crate::scale::tick_step(range[0], range[1], count as usize as f64).max(1.) as i64,
         ));
     }
     if index == intervals.len() {
@@ -152,7 +152,7 @@ fn automatic(
             crate::scale::tick_step(
                 range[0] / (365. * DAY),
                 range[1] / (365. * DAY),
-                count as usize,
+                count as usize as f64,
             )
             .max(1.) as i64,
         ));
@@ -380,6 +380,43 @@ mod tests {
         assert!(matches!(row.field("unit0"), R::Date(_)));
         assert_eq!(row.field("unit0").number(), 1704067200000.);
     }
+    #[test]
+    fn fractional_tick_migration_preserves_timeunit_count_admission() {
+        let field = Field::resolve(
+            &Value::String("t".encode_utf16().collect()),
+            &RenderContext::default(),
+            &mut Budget::new(1000, 100),
+        )
+        .unwrap();
+        for (extent, count, expected) in [(10., 3.5, 5), (10., 0.5, 1), (10. * 365. * DAY, 3.5, 5)]
+        {
+            let op = crate::value::object([
+                (
+                    "extent".into(),
+                    Value::Array(vec![Value::Number(0.), Value::Number(extent)]),
+                ),
+                ("maxbins".into(), Value::Number(count)),
+            ]);
+            let (units, step) = automatic(
+                &[],
+                &field,
+                &op,
+                &RenderContext::default(),
+                &mut Budget::new(1000, 100),
+            )
+            .unwrap();
+            assert_eq!(step, expected);
+            assert_eq!(
+                units.last().unwrap(),
+                if extent < 1000. {
+                    "milliseconds"
+                } else {
+                    "year"
+                }
+            );
+        }
+    }
+
     #[test]
     fn timeunits_match_recorded_utc_reference_rows() {
         let Value::Array(fixtures) = mcp_protocol_rust::json::parse(

@@ -1571,12 +1571,12 @@ impl Renderer<'_> {
                 .filter(|key| context.force_states.borrow().contains_key(key));
             membership.force_inputs = force_inputs;
             membership.force_signal_versions = force_signal_versions;
-            let mut update_inputs =
-                if let Some(update) = mark.get("encode").and_then(|encode| encode.get("update")) {
-                    MarkInputs::read(update, &data, &context, self.budget)?
-                } else {
-                    None
-                };
+            // All compiled sets contribute parameters, even when only update runs.
+            let mut update_inputs = if let Some(encode) = mark.get("encode") {
+                MarkInputs::read(encode, &data, &context, self.budget)?
+            } else {
+                None
+            };
             if let Some(inputs) = &mut update_inputs {
                 inputs.revisions.retain(|name, _| {
                     membership
@@ -10707,6 +10707,116 @@ mod tests {
         context.state.as_ref().unwrap().borrow_mut().hover = None;
         let output = render(&source, &mut context, &mut budget).unwrap();
         assert!(output.contains("fill=\"blue\""), "{output}");
+    }
+
+    #[test]
+    fn ordinary_marks_track_dependencies_from_inactive_encoder_sets() {
+        let Value::Array(cases) = spec(include_str!(
+            "../test/mark-encoder-dependencies-reference.json"
+        )) else {
+            panic!()
+        };
+        for case in cases {
+            let source = case.get("spec").unwrap();
+            let Value::Array(changes) = case.get("changes").unwrap() else {
+                panic!()
+            };
+            let Value::Array(states) = case.get("states").unwrap() else {
+                panic!()
+            };
+            let mut budget = Budget::new(10_000_000, 100_000);
+            let mut context =
+                crate::prepare::prepare(source, &Value::Null, &BTreeMap::new(), &mut budget)
+                    .unwrap();
+            let mut first = Vec::new();
+            let mut previous = None;
+            let mut updates = 0;
+            for (step, (change, expected)) in changes.iter().zip(states).enumerate() {
+                let Value::Object(change) = change else {
+                    panic!()
+                };
+                for (name, value) in change {
+                    context
+                        .signals
+                        .insert(String::from_utf16_lossy(name), runtime(value.clone()));
+                }
+                render(source, &mut context, &mut budget).unwrap();
+                let rows = context.data("tracked").unwrap();
+                if step == 0 {
+                    first = rows.to_vec();
+                }
+                let stamp = rows[0].field("stamp");
+                if previous.as_ref() != Some(&stamp) {
+                    updates += 1;
+                }
+                previous = Some(stamp);
+                let label = text(case.get("kind").unwrap());
+                assert_eq!(
+                    updates as f64,
+                    number(expected.get("updates").unwrap()),
+                    "{label} step {step}"
+                );
+                let Value::Array(items) = expected.get("items").unwrap() else {
+                    panic!()
+                };
+                assert_eq!(rows.len(), items.len());
+                for (index, (item, expected)) in rows.iter().zip(items).enumerate() {
+                    assert_eq!(item, &first[index], "{label} step {step} identity");
+                    for field in ["entered", "hovered", "exited", "emphasized", "stamp"] {
+                        let actual = item.field(field);
+                        if let Some(expected) = expected.get(field) {
+                            assert_eq!(
+                                actual.into_value(&mut budget, 0).unwrap(),
+                                expected.clone(),
+                                "{label} step {step} {field}"
+                            );
+                        } else {
+                            assert_eq!(actual, E::Undefined, "{label} step {step} {field}");
+                        }
+                    }
+                    assert!(
+                        (item.field("opacity").number() - number(expected.get("opacity").unwrap()))
+                            .abs()
+                            < 1e-12,
+                        "{label} step {step} opacity"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn ordinary_inactive_encoder_dependency_scans_obey_budget() {
+        let Value::Array(cases) = spec(include_str!(
+            "../test/mark-encoder-dependencies-reference.json"
+        )) else {
+            panic!()
+        };
+        let source = cases[0].get("spec").unwrap();
+        let mut measured = 0;
+        for pass in 0..3 {
+            let mut setup = Budget::new(1_000_000, 100_000);
+            let mut context =
+                crate::prepare::prepare(source, &Value::Null, &BTreeMap::new(), &mut setup)
+                    .unwrap();
+            render(source, &mut context, &mut setup).unwrap();
+            context.signals.insert("customInput".into(), E::Number(2.));
+            let operations = match pass {
+                0 => 1_000_000,
+                1 => measured - 1,
+                _ => measured,
+            };
+            let mut budget = Budget::new(operations, 100_000);
+            let result = render(source, &mut context, &mut budget);
+            if pass == 1 {
+                assert!(result.unwrap_err().contains("operation limit exceeded"));
+            } else {
+                result.unwrap();
+                if pass == 0 {
+                    measured = operations - budget.remaining;
+                }
+            }
+        }
     }
 
     #[test]

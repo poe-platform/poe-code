@@ -7,6 +7,22 @@ import { agentCommands } from "../../src/plugins/index.js";
 import * as core from "../../src/core.js";
 import { buildGeometry, evaluateScad, meshVolume } from "openscad-engine";
 
+test("OpenSCAD forwards SDK summaries and explicit render values through the lazy plugin", async context => {
+  const fs = createMemoryFuseFileSystem(), shell = new Shell({ fs });
+  context.after(() => shell.dispose());
+  shell.use(core.openScadCommands({ summary: ["geometry", "bounding-box"], summaryFile: "/summary.json" }));
+  await writeFuseFile(fs, "/model.scad", new TextEncoder().encode("cube($preview ? 1 : [2,3,4]);"));
+  const result = await shell.exec("openscad /model.scad -o /model.png --imgsize=16,16 --render=true");
+  assert.equal(result.exitCode, 0, result.stderr);
+  const summary = JSON.parse(new TextDecoder().decode(await readFuseFile(fs, "/summary.json")));
+  assert.deepEqual(summary.geometry.bounding_box.size, [2,3,4]);
+  assert.equal(summary.geometry.vertices, 8);
+  assert.equal(summary.geometry.facets, 6);
+  const override = await shell.exec("openscad /model.scad -o /model.off --summary=camera --summary-file=-");
+  assert.equal(override.exitCode, 0, override.stderr);
+  assert.deepEqual(Object.keys(JSON.parse(override.stdout)), ["camera"]);
+});
+
 test("OpenSCAD imports AMF assets through the lazy plugin filesystem", async context => {
   const fs = createMemoryFuseFileSystem(), shell = new Shell({ fs });
   context.after(() => shell.dispose());

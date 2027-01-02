@@ -1,0 +1,1321 @@
+{
+  "reference": "Vega 6.5.0 with d3-format 3.1.3; recorded exact binary64 inputs and strings. General notation boundary/carry controls; halfway rounding, precision >21 and SI carry remain separate gaps.",
+  "cases": [
+    {
+      "bits": "3efa36e2eb1c432d",
+      "format": ".17g",
+      "expected": "0.000025000000000000001"
+    },
+    {
+      "bits": "befa36e2eb1c432d",
+      "format": ".17g",
+      "expected": "−0.000025000000000000001"
+    },
+    {
+      "bits": "0000000000000000",
+      "format": ".17g",
+      "expected": "0.0000000000000000"
+    },
+    {
+      "bits": "8000000000000000",
+      "format": ".17g",
+      "expected": "0.0000000000000000"
+    },
+    {
+      "bits": "0000000000000001",
+      "format": ".17g",
+      "expected": "4.9406564584124654e-324"
+    },
+    {
+      "bits": "7fefffffffffffff",
+      "format": ".17g",
+      "expected": "1.7976931348623157e+308"
+    },
+    {
+      "bits": "7ff0000000000000",
+      "format": ".17g",
+      "expected": "Infinity"
+    },
+    {
+      "bits": "fff0000000000000",
+      "format": ".17g",
+      "expected": "−Infinity"
+    },
+    {
+      "bits": "7ff8000000000000",
+      "format": ".17g",
+      "expected": "NaN"
+    },
+    {
+      "bits": "3e7ad7f29abcaf47",
+      "format": ".17g",
+      "expected": "9.9999999999999982e-8"
+    },
+    {
+      "bits": "3e7ad7f29abcaf48",
+      "format": ".17g",
+      "expected": "9.9999999999999995e-8"
+    },
+    {
+      "bits": "3e7ad7f29abcaf49",
+      "format": ".17g",
+      "expected": "1.0000000000000001e-7"
+    },
+    {
+      "bits": "3eb0c6f7a0b5ed8c",
+      "format": ".17g",
+      "expected": "9.9999999999999974e-7"
+    },
+    {
+      "bits": "3eb0c6f7a0b5ed8d",
+      "format": ".17g",
+      "expected": "9.9999999999999995e-7"
+    },
+    {
+      "bits": "3eb0c6f7a0b5ed8e",
+      "format": ".17g",
+      "expected": "0.0000010000000000000002"
+    },
+    {
+      "bits": "3ee4f8b588e368f0",
+      "format": ".17g",
+      "expected": "0.0000099999999999999991"
+    },
+    {
+      "bits": "3ee4f8b588e368f1",
+      "format": ".17g",
+      "expected": "0.000010000000000000001"
+    },
+    {
+      "bits": "3ee4f8b588e368f2",
+      "format": ".17g",
+      "expected": "0.000010000000000000003"
+    },
+    {
+      "bits": "3f1a36e2eb1c432c",
+      "format": ".17g",
+      "expected": "0.000099999999999999991"
+    },
+    {
+      "bits": "3f1a36e2eb1c432d",
+      "format": ".17g",
+      "expected": "0.00010000000000000000"
+    },
+    {
+      "bits": "3f1a36e2eb1c432e",
+      "format": ".17g",
+      "expected": "0.00010000000000000002"
+    },
+    {
+      "bits": "408f3fffffffffff",
+      "format": ".17g",
+      "expected": "999.99999999999989"
+    },
+    {
+      "bits": "408f400000000000",
+      "format": ".17g",
+      "expected": "1000.0000000000000"
+    },
+    {
+      "bits": "408f400000000001",
+      "format": ".17g",
+      "expected": "1000.0000000000001"
+    },
+    {
+      "bits": "4376345785d89fff",
+      "format": ".17g",
+      "expected": "99999999999999984"
+    },
+    {
+      "bits": "4376345785d8a000",
+      "format": ".17g",
+      "expected": "1.0000000000000000e+17"
+    },
+    {
+      "bits": "4376345785d8a001",
+      "format": ".17g",
+      "expected": "1.0000000000000002e+17"
+    },
+    {
+      "bits": "3eb0c689ad36862e",
+      "format": ".17g",
+      "expected": "9.9989999999999995e-7"
+    },
+    {
+      "bits": "3eb0c463ebb98153",
+      "format": ".17g",
+      "expected": "9.9939999999999991e-7"
+    },
+    {
+      "bits": "3f1a36371ea531a8",
+      "format": ".17g",
+      "expected": "0.000099989999999999996"
+    },
+    {
+      "bits": "408f3f3333333333",
+      "format": ".17g",
+      "expected": "999.89999999999998"
+    },
+    {
+      "bits": "408f3b3333333333",
+      "format": ".17g",
+      "expected": "999.39999999999998"
+    },
+    {
+      "bits": "437633c600f17600",
+      "format": ".17g",
+      "expected": "99990000000000000"
+    },
+    {
+      "bits": "4004000000000000",
+      "format": ".17g",
+      "expected": "2.5000000000000000"
+    },
+    {
+      "bits": "4029000000000000",
+      "format": ".17g",
+      "expected": "12.500000000000000"
+    },
+    {
+      "bits": "4039000000000000",
+      "format": ".17g",
+      "expected": "25.000000000000000"
+    },
+    {
+      "bits": "3efa36e2eb1c432d",
+      "format": ".3g",
+      "expected": "0.0000250"
+    },
+    {
+      "bits": "befa36e2eb1c432d",
+      "format": ".3g",
+      "expected": "−0.0000250"
+    },
+    {
+      "bits": "0000000000000000",
+      "format": ".3g",
+      "expected": "0.00"
+    },
+    {
+      "bits": "8000000000000000",
+      "format": ".3g",
+      "expected": "0.00"
+    },
+    {
+      "bits": "0000000000000001",
+      "format": ".3g",
+      "expected": "4.94e-324"
+    },
+    {
+      "bits": "7fefffffffffffff",
+      "format": ".3g",
+      "expected": "1.80e+308"
+    },
+    {
+      "bits": "7ff0000000000000",
+      "format": ".3g",
+      "expected": "Infinity"
+    },
+    {
+      "bits": "fff0000000000000",
+      "format": ".3g",
+      "expected": "−Infinity"
+    },
+    {
+      "bits": "7ff8000000000000",
+      "format": ".3g",
+      "expected": "NaN"
+    },
+    {
+      "bits": "3e7ad7f29abcaf47",
+      "format": ".3g",
+      "expected": "1.00e-7"
+    },
+    {
+      "bits": "3e7ad7f29abcaf48",
+      "format": ".3g",
+      "expected": "1.00e-7"
+    },
+    {
+      "bits": "3e7ad7f29abcaf49",
+      "format": ".3g",
+      "expected": "1.00e-7"
+    },
+    {
+      "bits": "3eb0c6f7a0b5ed8c",
+      "format": ".3g",
+      "expected": "0.00000100"
+    },
+    {
+      "bits": "3eb0c6f7a0b5ed8d",
+      "format": ".3g",
+      "expected": "0.00000100"
+    },
+    {
+      "bits": "3eb0c6f7a0b5ed8e",
+      "format": ".3g",
+      "expected": "0.00000100"
+    },
+    {
+      "bits": "3ee4f8b588e368f0",
+      "format": ".3g",
+      "expected": "0.0000100"
+    },
+    {
+      "bits": "3ee4f8b588e368f1",
+      "format": ".3g",
+      "expected": "0.0000100"
+    },
+    {
+      "bits": "3ee4f8b588e368f2",
+      "format": ".3g",
+      "expected": "0.0000100"
+    },
+    {
+      "bits": "3f1a36e2eb1c432c",
+      "format": ".3g",
+      "expected": "0.000100"
+    },
+    {
+      "bits": "3f1a36e2eb1c432d",
+      "format": ".3g",
+      "expected": "0.000100"
+    },
+    {
+      "bits": "3f1a36e2eb1c432e",
+      "format": ".3g",
+      "expected": "0.000100"
+    },
+    {
+      "bits": "408f3fffffffffff",
+      "format": ".3g",
+      "expected": "1.00e+3"
+    },
+    {
+      "bits": "408f400000000000",
+      "format": ".3g",
+      "expected": "1.00e+3"
+    },
+    {
+      "bits": "408f400000000001",
+      "format": ".3g",
+      "expected": "1.00e+3"
+    },
+    {
+      "bits": "4376345785d89fff",
+      "format": ".3g",
+      "expected": "1.00e+17"
+    },
+    {
+      "bits": "4376345785d8a000",
+      "format": ".3g",
+      "expected": "1.00e+17"
+    },
+    {
+      "bits": "4376345785d8a001",
+      "format": ".3g",
+      "expected": "1.00e+17"
+    },
+    {
+      "bits": "3eb0c689ad36862e",
+      "format": ".3g",
+      "expected": "0.00000100"
+    },
+    {
+      "bits": "3eb0c463ebb98153",
+      "format": ".3g",
+      "expected": "9.99e-7"
+    },
+    {
+      "bits": "3f1a36371ea531a8",
+      "format": ".3g",
+      "expected": "0.000100"
+    },
+    {
+      "bits": "408f3f3333333333",
+      "format": ".3g",
+      "expected": "1.00e+3"
+    },
+    {
+      "bits": "408f3b3333333333",
+      "format": ".3g",
+      "expected": "999"
+    },
+    {
+      "bits": "437633c600f17600",
+      "format": ".3g",
+      "expected": "1.00e+17"
+    },
+    {
+      "bits": "4004000000000000",
+      "format": ".3g",
+      "expected": "2.50"
+    },
+    {
+      "bits": "4029000000000000",
+      "format": ".3g",
+      "expected": "12.5"
+    },
+    {
+      "bits": "4039000000000000",
+      "format": ".3g",
+      "expected": "25.0"
+    },
+    {
+      "bits": "3efa36e2eb1c432d",
+      "format": ".6g",
+      "expected": "0.0000250000"
+    },
+    {
+      "bits": "befa36e2eb1c432d",
+      "format": ".6g",
+      "expected": "−0.0000250000"
+    },
+    {
+      "bits": "0000000000000000",
+      "format": ".6g",
+      "expected": "0.00000"
+    },
+    {
+      "bits": "8000000000000000",
+      "format": ".6g",
+      "expected": "0.00000"
+    },
+    {
+      "bits": "0000000000000001",
+      "format": ".6g",
+      "expected": "4.94066e-324"
+    },
+    {
+      "bits": "7fefffffffffffff",
+      "format": ".6g",
+      "expected": "1.79769e+308"
+    },
+    {
+      "bits": "7ff0000000000000",
+      "format": ".6g",
+      "expected": "Infinity"
+    },
+    {
+      "bits": "fff0000000000000",
+      "format": ".6g",
+      "expected": "−Infinity"
+    },
+    {
+      "bits": "7ff8000000000000",
+      "format": ".6g",
+      "expected": "NaN"
+    },
+    {
+      "bits": "3e7ad7f29abcaf47",
+      "format": ".6g",
+      "expected": "1.00000e-7"
+    },
+    {
+      "bits": "3e7ad7f29abcaf48",
+      "format": ".6g",
+      "expected": "1.00000e-7"
+    },
+    {
+      "bits": "3e7ad7f29abcaf49",
+      "format": ".6g",
+      "expected": "1.00000e-7"
+    },
+    {
+      "bits": "3eb0c6f7a0b5ed8c",
+      "format": ".6g",
+      "expected": "0.00000100000"
+    },
+    {
+      "bits": "3eb0c6f7a0b5ed8d",
+      "format": ".6g",
+      "expected": "0.00000100000"
+    },
+    {
+      "bits": "3eb0c6f7a0b5ed8e",
+      "format": ".6g",
+      "expected": "0.00000100000"
+    },
+    {
+      "bits": "3ee4f8b588e368f0",
+      "format": ".6g",
+      "expected": "0.0000100000"
+    },
+    {
+      "bits": "3ee4f8b588e368f1",
+      "format": ".6g",
+      "expected": "0.0000100000"
+    },
+    {
+      "bits": "3ee4f8b588e368f2",
+      "format": ".6g",
+      "expected": "0.0000100000"
+    },
+    {
+      "bits": "3f1a36e2eb1c432c",
+      "format": ".6g",
+      "expected": "0.000100000"
+    },
+    {
+      "bits": "3f1a36e2eb1c432d",
+      "format": ".6g",
+      "expected": "0.000100000"
+    },
+    {
+      "bits": "3f1a36e2eb1c432e",
+      "format": ".6g",
+      "expected": "0.000100000"
+    },
+    {
+      "bits": "408f3fffffffffff",
+      "format": ".6g",
+      "expected": "1000.00"
+    },
+    {
+      "bits": "408f400000000000",
+      "format": ".6g",
+      "expected": "1000.00"
+    },
+    {
+      "bits": "408f400000000001",
+      "format": ".6g",
+      "expected": "1000.00"
+    },
+    {
+      "bits": "4376345785d89fff",
+      "format": ".6g",
+      "expected": "1.00000e+17"
+    },
+    {
+      "bits": "4376345785d8a000",
+      "format": ".6g",
+      "expected": "1.00000e+17"
+    },
+    {
+      "bits": "4376345785d8a001",
+      "format": ".6g",
+      "expected": "1.00000e+17"
+    },
+    {
+      "bits": "3eb0c689ad36862e",
+      "format": ".6g",
+      "expected": "9.99900e-7"
+    },
+    {
+      "bits": "3eb0c463ebb98153",
+      "format": ".6g",
+      "expected": "9.99400e-7"
+    },
+    {
+      "bits": "3f1a36371ea531a8",
+      "format": ".6g",
+      "expected": "0.0000999900"
+    },
+    {
+      "bits": "408f3f3333333333",
+      "format": ".6g",
+      "expected": "999.900"
+    },
+    {
+      "bits": "408f3b3333333333",
+      "format": ".6g",
+      "expected": "999.400"
+    },
+    {
+      "bits": "437633c600f17600",
+      "format": ".6g",
+      "expected": "9.99900e+16"
+    },
+    {
+      "bits": "4004000000000000",
+      "format": ".6g",
+      "expected": "2.50000"
+    },
+    {
+      "bits": "4029000000000000",
+      "format": ".6g",
+      "expected": "12.5000"
+    },
+    {
+      "bits": "4039000000000000",
+      "format": ".6g",
+      "expected": "25.0000"
+    },
+    {
+      "bits": "3efa36e2eb1c432d",
+      "format": ".17~g",
+      "expected": "0.000025000000000000001"
+    },
+    {
+      "bits": "befa36e2eb1c432d",
+      "format": ".17~g",
+      "expected": "−0.000025000000000000001"
+    },
+    {
+      "bits": "0000000000000000",
+      "format": ".17~g",
+      "expected": "0"
+    },
+    {
+      "bits": "8000000000000000",
+      "format": ".17~g",
+      "expected": "0"
+    },
+    {
+      "bits": "0000000000000001",
+      "format": ".17~g",
+      "expected": "4.9406564584124654e-324"
+    },
+    {
+      "bits": "7fefffffffffffff",
+      "format": ".17~g",
+      "expected": "1.7976931348623157e+308"
+    },
+    {
+      "bits": "7ff0000000000000",
+      "format": ".17~g",
+      "expected": "Infinity"
+    },
+    {
+      "bits": "fff0000000000000",
+      "format": ".17~g",
+      "expected": "−Infinity"
+    },
+    {
+      "bits": "7ff8000000000000",
+      "format": ".17~g",
+      "expected": "NaN"
+    },
+    {
+      "bits": "3e7ad7f29abcaf47",
+      "format": ".17~g",
+      "expected": "9.9999999999999982e-8"
+    },
+    {
+      "bits": "3e7ad7f29abcaf48",
+      "format": ".17~g",
+      "expected": "9.9999999999999995e-8"
+    },
+    {
+      "bits": "3e7ad7f29abcaf49",
+      "format": ".17~g",
+      "expected": "1.0000000000000001e-7"
+    },
+    {
+      "bits": "3eb0c6f7a0b5ed8c",
+      "format": ".17~g",
+      "expected": "9.9999999999999974e-7"
+    },
+    {
+      "bits": "3eb0c6f7a0b5ed8d",
+      "format": ".17~g",
+      "expected": "9.9999999999999995e-7"
+    },
+    {
+      "bits": "3eb0c6f7a0b5ed8e",
+      "format": ".17~g",
+      "expected": "0.0000010000000000000002"
+    },
+    {
+      "bits": "3ee4f8b588e368f0",
+      "format": ".17~g",
+      "expected": "0.0000099999999999999991"
+    },
+    {
+      "bits": "3ee4f8b588e368f1",
+      "format": ".17~g",
+      "expected": "0.000010000000000000001"
+    },
+    {
+      "bits": "3ee4f8b588e368f2",
+      "format": ".17~g",
+      "expected": "0.000010000000000000003"
+    },
+    {
+      "bits": "3f1a36e2eb1c432c",
+      "format": ".17~g",
+      "expected": "0.000099999999999999991"
+    },
+    {
+      "bits": "3f1a36e2eb1c432d",
+      "format": ".17~g",
+      "expected": "0.0001"
+    },
+    {
+      "bits": "3f1a36e2eb1c432e",
+      "format": ".17~g",
+      "expected": "0.00010000000000000002"
+    },
+    {
+      "bits": "408f3fffffffffff",
+      "format": ".17~g",
+      "expected": "999.99999999999989"
+    },
+    {
+      "bits": "408f400000000000",
+      "format": ".17~g",
+      "expected": "1000"
+    },
+    {
+      "bits": "408f400000000001",
+      "format": ".17~g",
+      "expected": "1000.0000000000001"
+    },
+    {
+      "bits": "4376345785d89fff",
+      "format": ".17~g",
+      "expected": "99999999999999984"
+    },
+    {
+      "bits": "4376345785d8a000",
+      "format": ".17~g",
+      "expected": "1e+17"
+    },
+    {
+      "bits": "4376345785d8a001",
+      "format": ".17~g",
+      "expected": "1.0000000000000002e+17"
+    },
+    {
+      "bits": "3eb0c689ad36862e",
+      "format": ".17~g",
+      "expected": "9.9989999999999995e-7"
+    },
+    {
+      "bits": "3eb0c463ebb98153",
+      "format": ".17~g",
+      "expected": "9.9939999999999991e-7"
+    },
+    {
+      "bits": "3f1a36371ea531a8",
+      "format": ".17~g",
+      "expected": "0.000099989999999999996"
+    },
+    {
+      "bits": "408f3f3333333333",
+      "format": ".17~g",
+      "expected": "999.89999999999998"
+    },
+    {
+      "bits": "408f3b3333333333",
+      "format": ".17~g",
+      "expected": "999.39999999999998"
+    },
+    {
+      "bits": "437633c600f17600",
+      "format": ".17~g",
+      "expected": "99990000000000000"
+    },
+    {
+      "bits": "4004000000000000",
+      "format": ".17~g",
+      "expected": "2.5"
+    },
+    {
+      "bits": "4029000000000000",
+      "format": ".17~g",
+      "expected": "12.5"
+    },
+    {
+      "bits": "4039000000000000",
+      "format": ".17~g",
+      "expected": "25"
+    },
+    {
+      "bits": "3efa36e2eb1c432d",
+      "format": ".17n",
+      "expected": "0.000025000000000000001"
+    },
+    {
+      "bits": "befa36e2eb1c432d",
+      "format": ".17n",
+      "expected": "−0.000025000000000000001"
+    },
+    {
+      "bits": "0000000000000000",
+      "format": ".17n",
+      "expected": "0.0000000000000000"
+    },
+    {
+      "bits": "8000000000000000",
+      "format": ".17n",
+      "expected": "0.0000000000000000"
+    },
+    {
+      "bits": "0000000000000001",
+      "format": ".17n",
+      "expected": "4.9406564584124654e-324"
+    },
+    {
+      "bits": "7fefffffffffffff",
+      "format": ".17n",
+      "expected": "1.7976931348623157e+308"
+    },
+    {
+      "bits": "7ff0000000000000",
+      "format": ".17n",
+      "expected": "Infinity"
+    },
+    {
+      "bits": "fff0000000000000",
+      "format": ".17n",
+      "expected": "−Infinity"
+    },
+    {
+      "bits": "7ff8000000000000",
+      "format": ".17n",
+      "expected": "NaN"
+    },
+    {
+      "bits": "3e7ad7f29abcaf47",
+      "format": ".17n",
+      "expected": "9.9999999999999982e-8"
+    },
+    {
+      "bits": "3e7ad7f29abcaf48",
+      "format": ".17n",
+      "expected": "9.9999999999999995e-8"
+    },
+    {
+      "bits": "3e7ad7f29abcaf49",
+      "format": ".17n",
+      "expected": "1.0000000000000001e-7"
+    },
+    {
+      "bits": "3eb0c6f7a0b5ed8c",
+      "format": ".17n",
+      "expected": "9.9999999999999974e-7"
+    },
+    {
+      "bits": "3eb0c6f7a0b5ed8d",
+      "format": ".17n",
+      "expected": "9.9999999999999995e-7"
+    },
+    {
+      "bits": "3eb0c6f7a0b5ed8e",
+      "format": ".17n",
+      "expected": "0.0000010000000000000002"
+    },
+    {
+      "bits": "3ee4f8b588e368f0",
+      "format": ".17n",
+      "expected": "0.0000099999999999999991"
+    },
+    {
+      "bits": "3ee4f8b588e368f1",
+      "format": ".17n",
+      "expected": "0.000010000000000000001"
+    },
+    {
+      "bits": "3ee4f8b588e368f2",
+      "format": ".17n",
+      "expected": "0.000010000000000000003"
+    },
+    {
+      "bits": "3f1a36e2eb1c432c",
+      "format": ".17n",
+      "expected": "0.000099999999999999991"
+    },
+    {
+      "bits": "3f1a36e2eb1c432d",
+      "format": ".17n",
+      "expected": "0.00010000000000000000"
+    },
+    {
+      "bits": "3f1a36e2eb1c432e",
+      "format": ".17n",
+      "expected": "0.00010000000000000002"
+    },
+    {
+      "bits": "408f3fffffffffff",
+      "format": ".17n",
+      "expected": "999.99999999999989"
+    },
+    {
+      "bits": "408f400000000000",
+      "format": ".17n",
+      "expected": "1,000.0000000000000"
+    },
+    {
+      "bits": "408f400000000001",
+      "format": ".17n",
+      "expected": "1,000.0000000000001"
+    },
+    {
+      "bits": "4376345785d89fff",
+      "format": ".17n",
+      "expected": "99,999,999,999,999,984"
+    },
+    {
+      "bits": "4376345785d8a000",
+      "format": ".17n",
+      "expected": "1.0000000000000000e+17"
+    },
+    {
+      "bits": "4376345785d8a001",
+      "format": ".17n",
+      "expected": "1.0000000000000002e+17"
+    },
+    {
+      "bits": "3eb0c689ad36862e",
+      "format": ".17n",
+      "expected": "9.9989999999999995e-7"
+    },
+    {
+      "bits": "3eb0c463ebb98153",
+      "format": ".17n",
+      "expected": "9.9939999999999991e-7"
+    },
+    {
+      "bits": "3f1a36371ea531a8",
+      "format": ".17n",
+      "expected": "0.000099989999999999996"
+    },
+    {
+      "bits": "408f3f3333333333",
+      "format": ".17n",
+      "expected": "999.89999999999998"
+    },
+    {
+      "bits": "408f3b3333333333",
+      "format": ".17n",
+      "expected": "999.39999999999998"
+    },
+    {
+      "bits": "437633c600f17600",
+      "format": ".17n",
+      "expected": "99,990,000,000,000,000"
+    },
+    {
+      "bits": "4004000000000000",
+      "format": ".17n",
+      "expected": "2.5000000000000000"
+    },
+    {
+      "bits": "4029000000000000",
+      "format": ".17n",
+      "expected": "12.500000000000000"
+    },
+    {
+      "bits": "4039000000000000",
+      "format": ".17n",
+      "expected": "25.000000000000000"
+    },
+    {
+      "bits": "3efa36e2eb1c432d",
+      "format": "",
+      "expected": "0.000025"
+    },
+    {
+      "bits": "befa36e2eb1c432d",
+      "format": "",
+      "expected": "−0.000025"
+    },
+    {
+      "bits": "0000000000000000",
+      "format": "",
+      "expected": "0"
+    },
+    {
+      "bits": "8000000000000000",
+      "format": "",
+      "expected": "0"
+    },
+    {
+      "bits": "0000000000000001",
+      "format": "",
+      "expected": "4.94065645841e-324"
+    },
+    {
+      "bits": "7fefffffffffffff",
+      "format": "",
+      "expected": "1.79769313486e+308"
+    },
+    {
+      "bits": "7ff0000000000000",
+      "format": "",
+      "expected": "Infinity"
+    },
+    {
+      "bits": "fff0000000000000",
+      "format": "",
+      "expected": "−Infinity"
+    },
+    {
+      "bits": "7ff8000000000000",
+      "format": "",
+      "expected": "NaN"
+    },
+    {
+      "bits": "3e7ad7f29abcaf47",
+      "format": "",
+      "expected": "1e-7"
+    },
+    {
+      "bits": "3e7ad7f29abcaf48",
+      "format": "",
+      "expected": "1e-7"
+    },
+    {
+      "bits": "3e7ad7f29abcaf49",
+      "format": "",
+      "expected": "1e-7"
+    },
+    {
+      "bits": "3eb0c6f7a0b5ed8c",
+      "format": "",
+      "expected": "0.000001"
+    },
+    {
+      "bits": "3eb0c6f7a0b5ed8d",
+      "format": "",
+      "expected": "0.000001"
+    },
+    {
+      "bits": "3eb0c6f7a0b5ed8e",
+      "format": "",
+      "expected": "0.000001"
+    },
+    {
+      "bits": "3ee4f8b588e368f0",
+      "format": "",
+      "expected": "0.00001"
+    },
+    {
+      "bits": "3ee4f8b588e368f1",
+      "format": "",
+      "expected": "0.00001"
+    },
+    {
+      "bits": "3ee4f8b588e368f2",
+      "format": "",
+      "expected": "0.00001"
+    },
+    {
+      "bits": "3f1a36e2eb1c432c",
+      "format": "",
+      "expected": "0.0001"
+    },
+    {
+      "bits": "3f1a36e2eb1c432d",
+      "format": "",
+      "expected": "0.0001"
+    },
+    {
+      "bits": "3f1a36e2eb1c432e",
+      "format": "",
+      "expected": "0.0001"
+    },
+    {
+      "bits": "408f3fffffffffff",
+      "format": "",
+      "expected": "1000"
+    },
+    {
+      "bits": "408f400000000000",
+      "format": "",
+      "expected": "1000"
+    },
+    {
+      "bits": "408f400000000001",
+      "format": "",
+      "expected": "1000"
+    },
+    {
+      "bits": "4376345785d89fff",
+      "format": "",
+      "expected": "1e+17"
+    },
+    {
+      "bits": "4376345785d8a000",
+      "format": "",
+      "expected": "1e+17"
+    },
+    {
+      "bits": "4376345785d8a001",
+      "format": "",
+      "expected": "1e+17"
+    },
+    {
+      "bits": "3eb0c689ad36862e",
+      "format": "",
+      "expected": "9.999e-7"
+    },
+    {
+      "bits": "3eb0c463ebb98153",
+      "format": "",
+      "expected": "9.994e-7"
+    },
+    {
+      "bits": "3f1a36371ea531a8",
+      "format": "",
+      "expected": "0.00009999"
+    },
+    {
+      "bits": "408f3f3333333333",
+      "format": "",
+      "expected": "999.9"
+    },
+    {
+      "bits": "408f3b3333333333",
+      "format": "",
+      "expected": "999.4"
+    },
+    {
+      "bits": "437633c600f17600",
+      "format": "",
+      "expected": "9.999e+16"
+    },
+    {
+      "bits": "4004000000000000",
+      "format": "",
+      "expected": "2.5"
+    },
+    {
+      "bits": "4029000000000000",
+      "format": "",
+      "expected": "12.5"
+    },
+    {
+      "bits": "4039000000000000",
+      "format": "",
+      "expected": "25"
+    },
+    {
+      "bits": "3efa36e2eb1c432d",
+      "format": ".17r",
+      "expected": "0.000025000000000000001"
+    },
+    {
+      "bits": "befa36e2eb1c432d",
+      "format": ".17r",
+      "expected": "−0.000025000000000000001"
+    },
+    {
+      "bits": "3eb0c689ad36862e",
+      "format": ".17r",
+      "expected": "0.00000099989999999999995"
+    },
+    {
+      "bits": "408f3f3333333333",
+      "format": ".17r",
+      "expected": "999.89999999999998"
+    },
+    {
+      "bits": "3efa36e2eb1c432d",
+      "format": ".17p",
+      "expected": "0.0025000000000000001%"
+    },
+    {
+      "bits": "befa36e2eb1c432d",
+      "format": ".17p",
+      "expected": "−0.0025000000000000001%"
+    },
+    {
+      "bits": "3eb0c689ad36862e",
+      "format": ".17p",
+      "expected": "0.000099989999999999996%"
+    },
+    {
+      "bits": "408f3f3333333333",
+      "format": ".17p",
+      "expected": "99990.000000000000%"
+    },
+    {
+      "bits": "3efa36e2eb1c432d",
+      "format": ".17e",
+      "expected": "2.50000000000000012e-5"
+    },
+    {
+      "bits": "befa36e2eb1c432d",
+      "format": ".17e",
+      "expected": "−2.50000000000000012e-5"
+    },
+    {
+      "bits": "3eb0c689ad36862e",
+      "format": ".17e",
+      "expected": "9.99899999999999947e-7"
+    },
+    {
+      "bits": "408f3f3333333333",
+      "format": ".17e",
+      "expected": "9.99899999999999977e+2"
+    },
+    {
+      "bits": "3efa36e2eb1c432d",
+      "format": ".17f",
+      "expected": "0.00002500000000000"
+    },
+    {
+      "bits": "befa36e2eb1c432d",
+      "format": ".17f",
+      "expected": "−0.00002500000000000"
+    },
+    {
+      "bits": "3eb0c689ad36862e",
+      "format": ".17f",
+      "expected": "0.00000099990000000"
+    },
+    {
+      "bits": "408f3f3333333333",
+      "format": ".17f",
+      "expected": "999.89999999999997726"
+    },
+    {
+      "bits": "3efa36e2eb1c432d",
+      "format": ".17g",
+      "expected": "0,000025000000000000001",
+      "locale": {
+        "decimal": ",",
+        "thousands": ".",
+        "grouping": [
+          3
+        ],
+        "minus": "MINUS",
+        "currency": [
+          "EUR",
+          "!"
+        ]
+      }
+    },
+    {
+      "bits": "befa36e2eb1c432d",
+      "format": ".17g",
+      "expected": "MINUS0,000025000000000000001",
+      "locale": {
+        "decimal": ",",
+        "thousands": ".",
+        "grouping": [
+          3
+        ],
+        "minus": "MINUS",
+        "currency": [
+          "EUR",
+          "!"
+        ]
+      }
+    },
+    {
+      "bits": "0000000000000000",
+      "format": ".17g",
+      "expected": "0,0000000000000000",
+      "locale": {
+        "decimal": ",",
+        "thousands": ".",
+        "grouping": [
+          3
+        ],
+        "minus": "MINUS",
+        "currency": [
+          "EUR",
+          "!"
+        ]
+      }
+    },
+    {
+      "bits": "8000000000000000",
+      "format": ".17g",
+      "expected": "0,0000000000000000",
+      "locale": {
+        "decimal": ",",
+        "thousands": ".",
+        "grouping": [
+          3
+        ],
+        "minus": "MINUS",
+        "currency": [
+          "EUR",
+          "!"
+        ]
+      }
+    },
+    {
+      "bits": "3efa36e2eb1c432d",
+      "format": "($28.17g",
+      "expected": " EUR0,000025000000000000001!",
+      "locale": {
+        "decimal": ",",
+        "thousands": ".",
+        "grouping": [
+          3
+        ],
+        "minus": "MINUS",
+        "currency": [
+          "EUR",
+          "!"
+        ]
+      }
+    },
+    {
+      "bits": "befa36e2eb1c432d",
+      "format": "($28.17g",
+      "expected": "(EUR0,000025000000000000001!)",
+      "locale": {
+        "decimal": ",",
+        "thousands": ".",
+        "grouping": [
+          3
+        ],
+        "minus": "MINUS",
+        "currency": [
+          "EUR",
+          "!"
+        ]
+      }
+    },
+    {
+      "bits": "0000000000000000",
+      "format": "($28.17g",
+      "expected": "      EUR0,0000000000000000!",
+      "locale": {
+        "decimal": ",",
+        "thousands": ".",
+        "grouping": [
+          3
+        ],
+        "minus": "MINUS",
+        "currency": [
+          "EUR",
+          "!"
+        ]
+      }
+    },
+    {
+      "bits": "8000000000000000",
+      "format": "($28.17g",
+      "expected": "      EUR0,0000000000000000!",
+      "locale": {
+        "decimal": ",",
+        "thousands": ".",
+        "grouping": [
+          3
+        ],
+        "minus": "MINUS",
+        "currency": [
+          "EUR",
+          "!"
+        ]
+      }
+    },
+    {
+      "bits": "3efa36e2eb1c432d",
+      "format": ".0g",
+      "expected": "0.00003"
+    },
+    {
+      "bits": "befa36e2eb1c432d",
+      "format": ".0g",
+      "expected": "−0.00003"
+    },
+    {
+      "bits": "408f3f3333333333",
+      "format": ".0g",
+      "expected": "1e+3"
+    },
+    {
+      "bits": "3eb0c689ad36862e",
+      "format": ".0g",
+      "expected": "0.000001"
+    }
+  ]
+}

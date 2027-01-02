@@ -272,18 +272,102 @@ fn scientific(x: f64, decimals: usize) -> String {
     }
 }
 fn significant(x: f64, precision: usize, scientific_allowed: bool) -> String {
-    let exp = if x == 0. { 0 } else { x.log10().floor() as i32 };
-    if scientific_allowed && (exp < -4 || exp >= precision as i32) {
-        scientific(x, precision - 1)
-    } else {
-        let decimals = (precision as i32 - 1 - exp).clamp(0, 320) as usize;
-        format!("{x:.decimals$}")
+    if scientific_allowed {
+        let raw = scientific(x, precision - 1);
+        let (mantissa, exponent) = raw.split_once('e').unwrap();
+        let exponent = exponent.parse::<i32>().unwrap();
+        if exponent < -6 || exponent >= precision as i32 {
+            return raw;
+        }
+        let mut digits = mantissa.replace('.', "");
+        if exponent < 0 {
+            return format!("0.{}{}", "0".repeat((-exponent - 1) as usize), digits);
+        }
+        let decimal = exponent as usize + 1;
+        if decimal < digits.len() {
+            digits.insert(decimal, '.');
+        }
+        return digits;
     }
+    let exp = if x == 0. { 0 } else { x.log10().floor() as i32 };
+    let decimals = (precision as i32 - 1 - exp).clamp(0, 320) as usize;
+    format!("{x:.decimals$}")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn general_notation_matches_recorded_reference_and_preserves_other_types() {
+        let fixture = mcp_protocol_rust::json::parse(
+            include_bytes!("../test/format-general-reference.json"),
+            Default::default(),
+        )
+        .unwrap();
+        let Value::Array(cases) = fixture.get("cases").unwrap() else {
+            panic!()
+        };
+        let mut failures = Vec::new();
+        for case in cases {
+            let bits = crate::value::text(case.get("bits").unwrap());
+            let value = f64::from_bits(u64::from_str_radix(&bits, 16).unwrap());
+            let spec = crate::value::text(case.get("format").unwrap());
+            let expected = crate::value::text(case.get("expected").unwrap());
+            let actual = format(
+                &E::Number(value),
+                &spec,
+                case.get("locale").unwrap_or(&Value::Null),
+                &mut Budget::new(10_000, 1000),
+            )
+            .unwrap();
+            if actual.text() != expected {
+                failures.push(format!(
+                    "{bits} {spec:?}: {:?} != {expected:?}",
+                    actual.text()
+                ));
+            }
+        }
+        assert_eq!(cases.len(), 244);
+        assert!(
+            failures.is_empty(),
+            "{} mismatches:\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
+    }
+
+    #[test]
+    fn general_notation_charges_output_bytes_and_padding() {
+        for (value, spec, width, expected) in [
+            (0.000025, ".17g", 0, "0.000025000000000000001"),
+            (-0.000025, ".17g", 0, "−0.000025000000000000001"),
+            (0.000025, ">28.17g", 28, "     0.000025000000000000001"),
+        ] {
+            let operations = width + expected.len();
+            assert_eq!(
+                format(
+                    &E::Number(value),
+                    spec,
+                    &Value::Null,
+                    &mut Budget::new(operations, 1000)
+                )
+                .unwrap()
+                .text(),
+                expected
+            );
+            assert_eq!(
+                format(
+                    &E::Number(value),
+                    spec,
+                    &Value::Null,
+                    &mut Budget::new(operations - 1, 1000)
+                )
+                .unwrap_err(),
+                "Vega operation limit exceeded"
+            );
+        }
+    }
 
     #[test]
     fn nonfinite_signs_preserve_numeric_format_and_locale_controls() {

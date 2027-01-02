@@ -188,8 +188,9 @@ This is an independent engine, with compatibility still being expanded.
 Text supports CFF2 default instances, contextual glyph substitution and
 contextual kerning. Horizontal and vertical text support combining-mark anchors; horizontal
 ligatures retain accents on their individual components. Unicode normalization
-uses the selected font’s available glyphs. Shaping for complex scripts other than Arabic
-and Devanagari, selecting variable font axes,
+uses the selected font’s available glyphs. Hebrew vowel points and kerning follow
+the script's reading order. Shaping for complex scripts other than Arabic,
+Hebrew and Devanagari, selecting variable font axes,
 3MF textures and some newer
 OpenSCAD language features are not supported yet. It does not launch a native
 OpenSCAD process or load OpenSCAD's WebAssembly runtime.

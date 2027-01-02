@@ -889,18 +889,16 @@ describe("makeFsModule", () => {
                 'fs.readFile("/b.txt", "utf8");',
                 "return 0;"
             ].join("\n");
-            it("refuses a file larger than the string budget", async () => {
-                const { fs } = await createFs({ "/b.txt": OVERSIZED_CONTENTS });
+            it("refuses an oversized file before reading it into the sandbox", async () => {
+                const { fs, volume } = await createFs({ "/b.txt": OVERSIZED_CONTENTS });
+                const read = vi.spyOn(volume, "read");
                 await expect(run(READ_SCRIPT, {
                     budget: new Budget({ stringLength: STRING_BUDGET }),
                     modules: { fs }
                 })).rejects.toMatchObject({
-                    name: "SandboxError",
-                    code: "budgetExceeded",
-                    budget: "stringLength",
-                    current: expect.any(Number),
-                    limit: STRING_BUDGET
+                    code: "EFBIG"
                 });
+                expect(read).not.toHaveBeenCalled();
             });
             it("refuses a directory holding more entries than the array budget", async () => {
                 const { fs } = await createFs({ "/d/a.txt": "a", "/d/b.txt": "b", "/d/c.txt": "c" });
@@ -947,21 +945,22 @@ describe("makeFsModule", () => {
                     limit: STRING_BUDGET
                 });
             });
-            it("does not let a script catch the refusal", async () => {
-                const { fs } = await createFs({ "/b.txt": OVERSIZED_CONTENTS });
+            it("lets a script catch the filesystem refusal without reading the file", async () => {
+                const { fs, volume } = await createFs({ "/b.txt": OVERSIZED_CONTENTS });
+                const read = vi.spyOn(volume, "read");
                 await expect(run([
                     'import * as fs from "fs";',
                     "try {",
                     '  await fs.readFile("/b.txt", "utf8");',
-                    "} catch {",
-                    '  return "caught";',
+                    "} catch (error) {",
+                    '  return error.code;',
                     "}",
                     'return "read";'
-                ].join("\n"), { budget: new Budget({ stringLength: STRING_BUDGET }), modules: { fs } })).rejects.toMatchObject({
-                    name: "SandboxError",
-                    code: "budgetExceeded",
-                    budget: "stringLength"
+                ].join("\n"), { budget: new Budget({ stringLength: STRING_BUDGET }), modules: { fs } })).resolves.toMatchObject({
+                    ok: true,
+                    returnValue: "EFBIG"
                 });
+                expect(read).not.toHaveBeenCalled();
             });
             it("refuses a file that overruns the data budget", async () => {
                 const baseline = new Budget();
@@ -979,21 +978,23 @@ describe("makeFsModule", () => {
                     budget: "dataSize"
                 });
             });
-            it("charges the contents of a read the script never awaits", async () => {
+            it("reports an unawaited read refusal without reading the contents", async () => {
                 const baseline = new Budget();
                 await run(UNAWAITED_READ_SCRIPT, {
                     budget: baseline,
                     modules: { fs: (await createFs({ "/b.txt": "" })).fs }
                 });
-                const { fs } = await createFs({ "/b.txt": OVERSIZED_CONTENTS });
+                const { fs, volume, io } = await createFs({ "/b.txt": "x".repeat(baseline.peakDataSize) });
+                const read = vi.spyOn(volume, "read");
                 await expect(run(UNAWAITED_READ_SCRIPT, {
                     budget: new Budget({ dataSize: baseline.peakDataSize }),
                     modules: { fs }
                 })).rejects.toMatchObject({
-                    name: "SandboxError",
-                    code: "budgetExceeded",
-                    budget: "dataSize"
+                    name: "UnhandledRejectionError",
+                    reason: { code: "EFBIG" }
                 });
+                expect(io).toHaveBeenCalled();
+                expect(read).not.toHaveBeenCalled();
             });
             it("hands a script a file that fits the measured data budget", async () => {
                 const baseline = new Budget();

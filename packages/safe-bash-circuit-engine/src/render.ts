@@ -1327,7 +1327,8 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     const end = samples.at(-1)?.time ?? state.time, duration = slots * scope.speed * circuit.timeStep;
     emit(`<g data-scope="${index}">`);
     if (!embedded) emit(`<rect x="${f(x)}" y="${f(y)}" width="${f(panelWidth)}" height="${f(panelHeight)}" rx="8" fill="${palette.surface}" stroke="${palette.border}"/>`);
-    if (!embedded) emit(text(x + 16, y + 22, scope.label || `${circuit.elements[scope.element]!.kind} · ${scope.element + 1}`, palette.text, 12, "start"));
+    const element = circuit.elements[scope.element]!;
+    if (!embedded) emit(text(x + 16, y + 22, scope.label || (element.kind === "label" ? element.label : "") || `${element.kind} · ${scope.element + 1}`, palette.text, 12, "start"));
     const primary = plots[0];
     const statistics = primary && history && scope.flags & 0xc000 ? scopeStatistics(history, primary.plotIndex, slots) : undefined;
     const frequency = primary && history && scope.flags & 8 ? scopeFrequency(history, primary.plotIndex, slots, scope.speed * circuit.timeStep) : undefined;

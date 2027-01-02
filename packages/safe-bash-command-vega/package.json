@@ -1,0 +1,29 @@
+{
+  "name": "safe-bash-command-vega",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Vega charts and upstream-compatible rendering commands for Safe Bash",
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
+  "files": ["dist", "LICENSE", "README.md"],
+  "scripts": {
+    "build": "node ../../scripts/guard-package-dist.mjs && tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.test.json",
+    "lint": "eslint src && npm run typecheck",
+    "test": "vitest run --config vitest.config.ts",
+    "test:unit": "vitest run --config vitest.config.ts"
+  },
+  "dependencies": {
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.80",
+    "vega-engine": "npm:@poe-platform/vega-engine@0.0.1"
+  },
+  "devDependencies": {
+    "typescript": "https://registry.npmjs.org/@typescript/typescript6/-/typescript6-6.0.2.tgz",
+    "vitest": "https://registry.npmjs.org/vitest/-/vitest-4.1.11.tgz",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.920.tgz"
+  },
+  "sideEffects": false
+}

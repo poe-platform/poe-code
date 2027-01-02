@@ -222,12 +222,14 @@ This is an independent engine, with compatibility still being expanded.
 Models can use `sphere(r=10, style="octa", $fn=32)` for octahedral subdivision,
 including Boolean operations, PNG rendering and standalone HTML export.
 Text supports CFF2 default instances, contextual glyph substitution and
-contextual kerning. Horizontal and vertical text support combining-mark anchors; horizontal
+contextual kerning. TrueType variable fonts support named instances, including
+`Roboto:style=Condensed Bold` and `Roboto:weight=light:width=condensed`, with
+varied outlines, advances and positioning. Horizontal and vertical text support combining-mark anchors; horizontal
 ligatures retain accents on their individual components. Unicode normalization
 uses the selected font’s available glyphs. Hebrew vowel points and kerning follow
 the script's reading order. Thai and Lao vowel and tone marks are positioned
-before font substitutions. Shaping for complex scripts other than Arabic,
-Hebrew, Devanagari, Thai and Lao, selecting variable font axes,
+before font substitutions. Some complex-script shaping, arbitrary font axis settings,
+CFF2 named instances,
 3MF textures and some newer
 OpenSCAD language features are not supported yet. It does not launch a native
 OpenSCAD process or load OpenSCAD's WebAssembly runtime.

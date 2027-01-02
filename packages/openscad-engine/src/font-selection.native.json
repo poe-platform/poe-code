@@ -2572,5 +2572,161 @@
         1
       ]
     }
+  },
+  {
+    "font": "cousine:style=Regular",
+    "parameters": "\"Wi 01\",size=10,font=\"cousine:style=Regular\"",
+    "family": "Liberation Mono",
+    "style": "Regular",
+    "metrics": [
+      [
+        0,
+        -0.1408
+      ],
+      [
+        41.006,
+        10.208
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        41.6735,
+        0
+      ],
+      10.0672,
+      -0.1408
+    ],
+    "volume": 97.86396600735988,
+    "bounds": {
+      "min": [
+        0,
+        -0.1356,
+        0
+      ],
+      "max": [
+        41.0016,
+        10.0634,
+        1
+      ]
+    }
+  },
+  {
+    "font": "cousine:style=Bold",
+    "parameters": "\"Wi 01\",size=10,font=\"cousine:style=Bold\"",
+    "family": "Liberation Mono",
+    "style": "Bold",
+    "metrics": [
+      [
+        0,
+        -0.1408
+      ],
+      [
+        41.0892,
+        10.208
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        41.6735,
+        0
+      ],
+      10.0672,
+      -0.1408
+    ],
+    "volume": 134.9519850222,
+    "bounds": {
+      "min": [
+        0,
+        -0.1356,
+        0
+      ],
+      "max": [
+        41.083,
+        10.0634,
+        1
+      ]
+    }
+  },
+  {
+    "font": "cousine:style=Italic",
+    "parameters": "\"Wi 01\",size=10,font=\"cousine:style=Italic\"",
+    "family": "Liberation Mono",
+    "style": "Italic",
+    "metrics": [
+      [
+        0.7168,
+        -0.1408
+      ],
+      [
+        39.7644,
+        10.208
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        41.6735,
+        0
+      ],
+      10.0672,
+      -0.1408
+    ],
+    "volume": 97.94558075447489,
+    "bounds": {
+      "min": [
+        0.7188,
+        -0.1356,
+        0
+      ],
+      "max": [
+        40.4795,
+        10.0634,
+        1
+      ]
+    }
+  },
+  {
+    "font": "cousine:style=Bold Italic",
+    "parameters": "\"Wi 01\",size=10,font=\"cousine:style=Bold Italic\"",
+    "family": "Liberation Mono",
+    "style": "Bold Italic",
+    "metrics": [
+      [
+        0.7168,
+        -0.1408
+      ],
+      [
+        39.9372,
+        10.208
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        41.6735,
+        0
+      ],
+      10.0672,
+      -0.1408
+    ],
+    "volume": 134.99947697564,
+    "bounds": {
+      "min": [
+        0.7188,
+        -0.1356,
+        0
+      ],
+      "max": [
+        40.649,
+        10.0634,
+        1
+      ]
+    }
   }
 ]

@@ -11,7 +11,7 @@ const fontAliases: Readonly<Record<string, readonly string[]>> = {
   arial: ["liberationsans"], timesnewroman: ["liberationserif"], couriernew: ["liberationmono"],
   times: ["nimbusroman", "liberationserif"], helvetica: ["nimbussans", "liberationsans"], courier: ["nimbusmonops", "liberationmono"],
   nimbusromanno9l: ["nimbusroman", "liberationserif"], nimbussansl: ["nimbussans", "liberationsans"], nimbusmonol: ["nimbusmonops", "liberationmono"],
-  consolas: ["liberationmono"], mono: ["liberationmono"], georgia: ["liberationserif"],
+  consolas: ["liberationmono"], cousine: ["liberationmono"], mono: ["liberationmono"], georgia: ["liberationserif"],
   bitstreamverasans: ["dejavusans", "liberationsans"],
   arialnarrow: ["liberationsansnarrow", "liberationsans"], century: ["c059", "liberationserif"],
   "sans-serif": ["liberationsans"], sans: ["liberationsans"], serif: ["liberationserif"], monospace: ["liberationmono"]

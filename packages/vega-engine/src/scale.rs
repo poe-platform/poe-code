@@ -249,11 +249,12 @@ impl Scale {
             let span = (number(scale.range.last().unwrap()) - number(&scale.range[0])).abs();
             if span.is_finite() && span > 2. * padding {
                 let last = scale.domain.len() - 1;
-                let a = scale.transform(number(&scale.domain[0]));
-                let b = scale.transform(number(&scale.domain[last]));
+                let start = number(&scale.domain[0]);
+                let a = scale.transform(start, start);
+                let b = scale.transform(number(&scale.domain[last]), start);
                 let extra = (b - a) * padding / (span - 2. * padding);
-                scale.domain[0] = Value::Number(scale.untransform(a - extra));
-                scale.domain[last] = Value::Number(scale.untransform(b + extra));
+                scale.domain[0] = Value::Number(scale.untransform(a - extra, start));
+                scale.domain[last] = Value::Number(scale.untransform(b + extra, start));
             }
         }
         if !raw_domain
@@ -328,10 +329,10 @@ impl Scale {
         Ok(scale)
     }
 
-    fn transform(&self, x: f64) -> f64 {
+    fn transform(&self, x: f64, start: f64) -> f64 {
         match self.kind.as_str() {
             "log" => {
-                if x < 0. {
+                if start < 0. {
                     -(-x).ln()
                 } else {
                     x.ln()
@@ -357,10 +358,10 @@ impl Scale {
             _ => x,
         }
     }
-    fn untransform(&self, x: f64) -> f64 {
+    fn untransform(&self, x: f64, start: f64) -> f64 {
         match self.kind.as_str() {
             "log" => {
-                if self.domain.first().is_some_and(|v| number(v) < 0.) {
+                if start < 0. {
                     -(-x).exp()
                 } else {
                     x.exp()
@@ -454,8 +455,8 @@ impl Scale {
         if start == stop || !(stop - start).is_finite() {
             return 0.5;
         }
-        let low = self.transform(start);
-        let fraction = (self.transform(value) - low) / (self.transform(stop) - low);
+        let low = self.transform(start, start);
+        let fraction = (self.transform(value, start) - low) / (self.transform(stop, start) - low);
         if self.clamp {
             fraction.clamp(0., 1.)
         } else {
@@ -673,11 +674,12 @@ impl Scale {
             };
         }
         if self.interpolating && self.domain.len() >= 2 && self.range.len() >= 2 {
-            let a = self.transform(numeric(&self.domain[0], budget)?);
-            let b = self.transform(numeric(self.domain.last().unwrap(), budget)?);
-            let x = self.transform(x);
+            let start = numeric(&self.domain[0], budget)?;
+            let a = self.transform(start, start);
+            let b = self.transform(numeric(self.domain.last().unwrap(), budget)?, start);
+            let x = self.transform(x, start);
             let mut t = if self.domain.len() == 3 {
-                let mid = self.transform(numeric(&self.domain[1], budget)?);
+                let mid = self.transform(numeric(&self.domain[1], budget)?, start);
                 if (b >= a && x < mid) || (b < a && x > mid) {
                     if mid == a {
                         0.5
@@ -735,7 +737,8 @@ impl Scale {
         if n < 2 {
             return R::from_value(&self.range[0], budget, 0);
         }
-        let descending = numeric(&self.domain[0], budget)? > numeric(&self.domain[n - 1], budget)?;
+        let start = numeric(&self.domain[0], budget)?;
+        let descending = start > numeric(&self.domain[n - 1], budget)?;
         let mut boundary = n - 1;
         for (i, endpoint) in self.domain.iter().enumerate().take(n).skip(1) {
             let endpoint = numeric(endpoint, budget)?;
@@ -754,12 +757,12 @@ impl Scale {
         } else {
             (index, index + 1)
         };
-        let a = self.transform(numeric(&self.domain[left], budget)?);
-        let b = self.transform(numeric(&self.domain[right], budget)?);
+        let a = self.transform(numeric(&self.domain[left], budget)?, start);
+        let b = self.transform(numeric(&self.domain[right], budget)?, start);
         let mut t = if a == b {
             0.5
         } else {
-            (self.transform(x) - a) / (b - a)
+            (self.transform(x, start) - a) / (b - a)
         };
         if self.clamp {
             t = t.clamp(0., 1.);
@@ -810,12 +813,14 @@ impl Scale {
         let a = numeric(&self.range[index], budget)?;
         let b = numeric(&self.range[index + 1], budget)?;
         let t = if a == b { 0.5 } else { (value - a) / (b - a) };
-        let da = self.transform(numeric(&self.domain[index], budget)?);
-        let db = self.transform(numeric(&self.domain[index + 1], budget)?);
-        if self.kind == "log" {
-            numeric(&self.domain[0], budget)?;
-        }
-        let value = self.untransform(da * (1. - t) + db * t);
+        let start = if self.kind == "log" {
+            numeric(&self.domain[0], budget)?
+        } else {
+            0.
+        };
+        let da = self.transform(numeric(&self.domain[index], budget)?, start);
+        let db = self.transform(numeric(&self.domain[index + 1], budget)?, start);
+        let value = self.untransform(da * (1. - t) + db * t, start);
         if self.clamp {
             let a = numeric(&self.domain[0], budget)?;
             let b = numeric(&self.domain[n - 1], budget)?;
@@ -2363,5 +2368,103 @@ mod tests {
         assert!((s.map(&R::Number(100.), &mut budget).unwrap().number() - 190.).abs() < 1e-10);
         let s = Scale::new(&parse(r#"{"domain":[0,10],"range":[0,100],"unknown":5}"#)).unwrap();
         assert_eq!(s.map(&R::Null, &mut budget).unwrap(), R::Number(5.));
+    }
+    #[test]
+    fn logarithmic_transform_uses_the_domain_sign() {
+        for (domain, invalid, valid) in [
+            ("[1,100]", -10., 10.),
+            ("[100,1]", -10., 10.),
+            ("[-100,-1]", 10., -10.),
+            ("[-1,-100]", 10., -10.),
+        ] {
+            let scale = Scale::new(&parse(&format!(
+                r#"{{"type":"log","domain":{domain},"range":[0,100]}}"#
+            )))
+            .unwrap();
+            assert!(
+                scale
+                    .map(&R::Number(invalid), &mut Budget::new(1000, 100))
+                    .unwrap()
+                    .number()
+                    .is_nan(),
+                "{domain}"
+            );
+            assert_eq!(
+                scale
+                    .map(&R::Number(valid), &mut Budget::new(1000, 100))
+                    .unwrap()
+                    .number(),
+                50.,
+                "{domain}"
+            );
+        }
+    }
+    #[test]
+    fn logarithmic_domain_sign_coercion_is_charged_once_before_mapping() {
+        for nested in [false, true] {
+            for colors in [false, true] {
+                let make = |padding: usize| {
+                    let value = string(&format!("{}-100", " ".repeat(padding)));
+                    let first = if nested {
+                        Value::Array(vec![value])
+                    } else {
+                        value
+                    };
+                    let range = if colors {
+                        parse(r##"["#000000","#888888","#ffffff"]"##)
+                    } else {
+                        parse("[0,50,100]")
+                    };
+                    let scale = Scale::new(&crate::value::object([
+                        ("type".into(), string("log")),
+                        (
+                            "domain".into(),
+                            Value::Array(vec![
+                                first.clone(),
+                                Value::Number(-10.),
+                                Value::Number(-1.),
+                            ]),
+                        ),
+                        ("range".into(), range),
+                    ]))
+                    .unwrap();
+                    (scale, first)
+                };
+                let (short, first) = make(0);
+                let (long, long_first) = make(4096);
+                let work = |value: &Value| {
+                    let mut budget = Budget::new(1_000_000, 1000);
+                    value_work(value, &mut budget, 0).unwrap();
+                    1_000_000 - budget.remaining
+                };
+                for invert in [false, true] {
+                    if colors && invert {
+                        continue;
+                    }
+                    let run = |scale: &Scale, budget: &mut Budget| {
+                        if invert {
+                            scale.invert(75., budget).map(R::Number)
+                        } else {
+                            scale.map(&R::Number(-2.), budget)
+                        }
+                    };
+                    let mut small = Budget::new(1_000_000, 1000);
+                    let expected = run(&short, &mut small).unwrap();
+                    let mut large = Budget::new(1_000_000, 1000);
+                    assert_eq!(run(&long, &mut large).unwrap(), expected);
+                    let used = 1_000_000 - large.remaining;
+                    assert_eq!(
+                        small.remaining - large.remaining,
+                        work(&long_first) - work(&first)
+                    );
+                    assert!(
+                        run(&long, &mut Budget::new(used - 1, 1000))
+                            .unwrap_err()
+                            .contains("operation limit")
+                    );
+                    assert_eq!(run(&long, &mut Budget::new(used, 1000)).unwrap(), expected);
+                }
+            }
+        }
     }
 }

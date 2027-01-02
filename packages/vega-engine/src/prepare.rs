@@ -50,14 +50,14 @@ pub(crate) struct DataNode {
     dirty: bool,
     pending_force: Option<(usize, String)>,
     pending_pulse: data::Pulse,
-    pulse: data::Pulse,
+    pub(crate) pulse: data::Pulse,
     signals: BTreeMap<String, R>,
     signal_versions: BTreeMap<String, u64>,
     revisions: BTreeMap<String, u64>,
-    output: Vec<R>,
+    pub(crate) output: Vec<R>,
     output_signals: BTreeMap<String, R>,
     hierarchy: Option<crate::data::hierarchy::Hierarchy>,
-    revision: u64,
+    pub(crate) revision: u64,
 }
 
 pub(crate) fn data_changed(context: &RenderContext, name: &str, pulse: data::Pulse) {

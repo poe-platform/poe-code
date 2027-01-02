@@ -1608,12 +1608,18 @@ impl Renderer<'_> {
                             )
                     });
                 }
+                let source_name = mark.get("from").and_then(|from| from.get("data")).map(text);
+                let source_dependency = source_name.as_ref().is_some_and(|name| {
+                    update_inputs
+                        .as_ref()
+                        .is_some_and(|inputs| inputs.revisions.contains_key(name))
+                });
                 if let Some(inputs) = &mut update_inputs
-                    && let Some(name) = mark.get("from").and_then(|from| from.get("data")).map(text)
+                    && let Some(name) = &source_name
                 {
                     inputs.revisions.insert(
                         name.clone(),
-                        context.revisions.get(&name).copied().unwrap_or(0),
+                        context.revisions.get(name).copied().unwrap_or(0),
                     );
                 }
                 let update = update_inputs.is_none() || update_inputs != membership.update_inputs;
@@ -1630,6 +1636,57 @@ impl Renderer<'_> {
                                 })
                     }
                     _ => true,
+                };
+                let dataflow = context.dataflow.borrow();
+                let pulse = if let Some(name) =
+                    source_name.as_ref().filter(|_| update_inputs.is_some())
+                {
+                    let mut scope = context.scope.as_str();
+                    loop {
+                        self.budget.charge(
+                            scope.len() + name.len() + dataflow.len().max(1).ilog2() as usize + 1,
+                        )?;
+                        if let Some(node) = dataflow.get(&format!("{scope}:{name}")) {
+                            self.budget.charge(data.len())?;
+                            break (context.revisions.get(name) == Some(&node.revision)
+                                && node.output == data)
+                                .then_some((
+                                    &node.pulse,
+                                    membership
+                                        .update_inputs
+                                        .as_ref()
+                                        .and_then(|previous| previous.revisions.get(name))
+                                        != Some(&node.revision),
+                                ));
+                        }
+                        let Some((parent, _)) = scope.rsplit_once('/') else {
+                            break None;
+                        };
+                        scope = parent;
+                    }
+                } else {
+                    None
+                };
+                let reflow = if pulse.is_some() {
+                    match (&update_inputs, &membership.update_inputs) {
+                        (Some(current), Some(previous)) => {
+                            current.definition != previous.definition
+                                || current.signals != previous.signals
+                                || current.scales != previous.scales
+                                || !current
+                                    .revisions
+                                    .iter()
+                                    .filter(|(name, _)| {
+                                        source_dependency || Some(*name) != source_name.as_ref()
+                                    })
+                                    .eq(previous.revisions.iter().filter(|(name, _)| {
+                                        source_dependency || Some(*name) != source_name.as_ref()
+                                    }))
+                        }
+                        _ => update,
+                    }
+                } else {
+                    update && !source_update
                 };
                 membership.update_inputs = update_inputs;
                 let mut scene_mark = group_marks
@@ -1695,6 +1752,20 @@ impl Renderer<'_> {
                         membership.next += 1;
                         (index, datum.clone())
                     });
+                    let modified = if let Some((pulse, fresh)) = pulse {
+                        self.budget.charge(
+                            pulse.added.len().max(1).ilog2() as usize
+                                + pulse.modified.len().max(1).ilog2() as usize
+                                + 2,
+                        )?;
+                        *source != datum
+                            || fresh
+                                && context.graph.borrow().tuple_id(&datum).is_some_and(|id| {
+                                    pulse.added.contains(&id) || pulse.modified.contains(&id)
+                                })
+                    } else {
+                        update && source_update
+                    };
                     *source = datum.clone();
                     let index = *index;
                     source_positions.insert(index, joined.len());
@@ -1724,8 +1795,9 @@ impl Renderer<'_> {
                     };
                     item.set_field("datum", datum, self.budget)?;
                     item.set_field("mark", scene_mark.clone(), self.budget)?;
-                    joined.push((item, entered, index, usize::MAX));
+                    joined.push((item, entered, index, usize::MAX, modified));
                 }
+                drop(dataflow);
                 membership.sources.retain(|key, _| seen.contains(key));
                 membership
                     .removed
@@ -1737,7 +1809,7 @@ impl Renderer<'_> {
                 )?;
                 let indices = joined
                     .iter()
-                    .map(|(item, _, index, _)| (item.field("id").text(), *index))
+                    .map(|(item, _, index, _, _)| (item.field("id").text(), *index))
                     .collect::<BTreeMap<_, _>>();
                 let mut rows = Vec::with_capacity(joined.len().min(10_000));
                 let previous = children.as_array().unwrap();
@@ -1757,7 +1829,7 @@ impl Renderer<'_> {
                 let mut changed = rows.len() != previous.len();
                 drop(previous);
                 self.budget.charge(joined.len())?;
-                for (item, _, _, position) in &mut joined {
+                for (item, _, _, position, _) in &mut joined {
                     if *position == usize::MAX {
                         changed = true;
                         *position = rows.len();
@@ -1777,13 +1849,24 @@ impl Renderer<'_> {
                             .len()
                             .saturating_mul(joined.len().max(1).ilog2() as usize + 1),
                     )?;
-                    joined.sort_by_key(|(_, entered, _, position)| {
-                        (*entered, if source_update { 0 } else { *position })
+                    joined.sort_by_key(|(_, entered, _, position, modified)| {
+                        if !entered {
+                            (0, 0)
+                        } else if *modified {
+                            (1, 0)
+                        } else {
+                            (2, *position)
+                        }
                     });
-                    for (item, entered, _, _) in &joined {
+                    for (item, entered, _, _, modified) in &joined {
                         let datum = item.field("datum");
-                        let p =
-                            self.properties(mark, &datum, &kind, Some((item, *entered)), update)?;
+                        let p = self.properties(
+                            mark,
+                            &datum,
+                            &kind,
+                            Some((item, *entered)),
+                            *modified || reflow,
+                        )?;
                         self.scene_item(mark, &datum, &p, &kind, &item.field("id").text())?;
                     }
                 }
@@ -11593,6 +11676,257 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn ordinary_pulses_are_shared_by_siblings_and_follow_scoped_bindings() {
+        let fixture = spec(include_str!("../test/mark-pulse-scoped-reference.json"));
+        let source = fixture.get("spec").unwrap();
+        let Value::Array(states) = fixture.get("states").unwrap() else {
+            panic!()
+        };
+        let mut budget = Budget::new(20_000_000, 100_000);
+        let mut context =
+            crate::prepare::prepare(source, &Value::Null, &BTreeMap::new(), &mut budget).unwrap();
+        let mut first = BTreeMap::new();
+        let mut modified = None;
+        for (step, state) in states.iter().enumerate() {
+            if let Some(Value::Object(signals)) = state.get("signals") {
+                for (name, value) in signals {
+                    context
+                        .state
+                        .as_ref()
+                        .unwrap()
+                        .borrow_mut()
+                        .signals
+                        .get_mut("$")
+                        .unwrap()
+                        .insert(String::from_utf16_lossy(name), runtime(value.clone()));
+                }
+            }
+            if state.get("modify") == Some(&Value::Bool(true)) {
+                let datum = &context.datasets["rootInput"][2];
+                let id = context.graph.borrow().tuple_id(datum).unwrap();
+                modified = Some(id);
+                crate::prepare::data_changed(
+                    &context,
+                    "rootInput",
+                    crate::data::Pulse {
+                        modified: [id].into_iter().collect(),
+                        fields: ["x".into()].into_iter().collect(),
+                        ..Default::default()
+                    },
+                );
+            }
+            crate::prepare::refresh(&mut context, source, &mut budget).unwrap();
+            render(source, &mut context, &mut budget).unwrap();
+            if let Some(id) = modified {
+                assert!(
+                    context.dataflow.borrow()["$:rows"]
+                        .pulse
+                        .modified
+                        .contains(&id),
+                    "render must not drain a shared pulse"
+                );
+            }
+            let Value::Object(marks) = state.get("marks").unwrap() else {
+                panic!()
+            };
+            for (name, rows) in marks {
+                let name = String::from_utf16_lossy(name);
+                let Value::Array(rows) = rows else { panic!() };
+                for row in rows {
+                    let key = text(row.get("key").unwrap());
+                    let item = context
+                        .scene
+                        .borrow()
+                        .values()
+                        .find(|item| {
+                            item.field("mark.name").text() == name
+                                && item.field("datum.k").text() == key
+                        })
+                        .unwrap()
+                        .clone();
+                    if step == 0 {
+                        first.insert((name.clone(), key.clone()), item.clone());
+                    }
+                    assert_eq!(&item, &first[&(name.clone(), key.clone())]);
+                    assert_eq!(item.field("self"), item);
+                    assert_eq!(
+                        item.field("counter").into_value(&mut budget, 0).unwrap(),
+                        *row.get("count").unwrap(),
+                        "{name}/{key} step {step}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn ordinary_pulse_budget_failures_leave_source_receipt_and_membership_intact() {
+        let Value::Array(cases) = spec(include_str!("../test/mark-pulse-reference.json")) else {
+            panic!()
+        };
+        let source = cases
+            .iter()
+            .find(|case| case.get("mode").map(text).as_deref() == Some("equal-mod"))
+            .unwrap()
+            .get("spec")
+            .unwrap();
+        let mut measured = 0;
+        for pass in 0..2 {
+            let limits = if pass == 0 {
+                vec![100_000]
+            } else {
+                (0..=measured)
+                    .step_by((measured / 64).max(1))
+                    .chain(std::iter::once(measured))
+                    .collect()
+            };
+            for operations in limits {
+                let mut budget = Budget::new(100_000, 1000);
+                let mut context =
+                    crate::prepare::prepare(source, &Value::Null, &BTreeMap::new(), &mut budget)
+                        .unwrap();
+                render(source, &mut context, &mut budget).unwrap();
+                context
+                    .state
+                    .as_ref()
+                    .unwrap()
+                    .borrow_mut()
+                    .signals
+                    .get_mut("$")
+                    .unwrap()
+                    .insert("go".into(), E::Bool(true));
+                crate::prepare::refresh(&mut context, source, &mut budget).unwrap();
+                let (revision, ids) = {
+                    let nodes = context.dataflow.borrow();
+                    (
+                        nodes["$:rows"].revision,
+                        nodes["$:rows"].pulse.modified.clone(),
+                    )
+                };
+                assert_eq!(ids.len(), 1);
+                budget.remaining = operations;
+                let result = render(source, &mut context, &mut budget);
+                assert!(
+                    context.mark_membership.borrow().contains_key("$/0"),
+                    "budget {operations}"
+                );
+                assert!(!context.signals.contains_key("item"));
+                let nodes = context.dataflow.borrow();
+                assert_eq!(nodes["$:rows"].revision, revision);
+                assert_eq!(nodes["$:rows"].pulse.modified, ids);
+                if pass == 0 {
+                    result.unwrap();
+                    measured = operations - budget.remaining;
+                } else if operations < measured {
+                    assert!(result.unwrap_err().contains("operation limit exceeded"));
+                } else {
+                    result.unwrap();
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn ordinary_pulse_admission_matches_recorded_source_and_parameter_changes() {
+        let Value::Array(cases) = spec(include_str!("../test/mark-pulse-reference.json")) else {
+            panic!()
+        };
+        let mut failures = Vec::new();
+        let mut checked = 0;
+        for case in cases {
+            let mode = text(case.get("mode").unwrap());
+            if case.get("excluded").is_some() {
+                assert!(matches!(
+                    mode.as_str(),
+                    "duplicates" | "mixed-replacement-reflow"
+                ));
+                continue;
+            }
+            let source = case.get("spec").unwrap();
+            let Value::Array(states) = case.get("states").unwrap() else {
+                panic!()
+            };
+            let mut budget = Budget::new(20_000_000, 100_000);
+            let mut context =
+                crate::prepare::prepare(source, &Value::Null, &BTreeMap::new(), &mut budget)
+                    .unwrap();
+            let mut first = BTreeMap::new();
+            let mut first_collection = E::Undefined;
+            for (step, state) in states.iter().enumerate() {
+                if let Some(Value::Object(signals)) = state.get("signals") {
+                    for (name, value) in signals {
+                        context
+                            .state
+                            .as_ref()
+                            .unwrap()
+                            .borrow_mut()
+                            .signals
+                            .get_mut("$")
+                            .unwrap()
+                            .insert(String::from_utf16_lossy(name), runtime(value.clone()));
+                    }
+                }
+                crate::prepare::refresh(&mut context, source, &mut budget).unwrap();
+                render(source, &mut context, &mut budget).unwrap();
+                let collection = context.data("tracked").unwrap()[0].field("mark.items");
+                let items = collection.as_array().unwrap();
+                if step == 0 {
+                    first.extend(items.iter().map(|i| (i.field("datum.k").text(), i.clone())));
+                    first_collection = collection.clone();
+                }
+                let expected = state.get("reference").unwrap();
+                let keys = E::array(items.iter().map(|i| i.field("datum.k")).collect())
+                    .into_value(&mut budget, 0)
+                    .unwrap();
+                assert_eq!(
+                    &keys,
+                    expected.get("scene").unwrap(),
+                    "{mode} step {step} scene"
+                );
+                assert_eq!(
+                    collection == first_collection,
+                    expected.get("sameCollection") == Some(&Value::Bool(true)),
+                    "{mode} step {step} collection"
+                );
+                let Value::Array(rows) = expected.get("rows").unwrap() else {
+                    panic!()
+                };
+                for row in rows {
+                    let key = text(row.get("key").unwrap());
+                    let item = items
+                        .iter()
+                        .find(|i| i.field("datum.k").text() == key)
+                        .unwrap();
+                    assert_eq!(item.field("self"), *item);
+                    if let Some(first) = first.get(&key) {
+                        assert_eq!(item, first);
+                    }
+                    for (field, expected_field) in [
+                        ("counter", "count"),
+                        ("seenKeys", "seenKeys"),
+                        ("seenCounts", "seenCounts"),
+                        ("x", "x"),
+                    ] {
+                        let actual = item.field(field).into_value(&mut budget, 0).unwrap();
+                        if actual != *row.get(expected_field).unwrap() {
+                            failures.push(format!(
+                                "{mode} step {step} {key}.{field}: {actual:?} != {:?}",
+                                row.get(expected_field).unwrap()
+                            ));
+                        }
+                    }
+                }
+                checked += 1;
+            }
+        }
+        assert_eq!(
+            checked, 22,
+            "six duplicate-key/multipass states remain explicitly excluded"
+        );
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
 
     #[test]

@@ -37,6 +37,7 @@ const geometry = await buildGeometry(scene, { fonts });
 - ASCII DXF drawings with lines, arcs, circles, ellipses, polylines, layers and
   transformed block instances, including origin, scale and centering controls;
   `dxf_dim()` measurements and `dxf_cross()` reference points for driving model dimensions.
+  Older models can use `dxf_linear_extrude()`, `dxf_rotate_extrude()` and extrusion with `file=`.
 - 3MF model packages with ZIP/ZIP64 containers, material colors, build items
   and nested component transforms; 3MF export retains model colors.
 - Text outlines with bundled Liberation Sans, Serif and Mono fonts in regular,

@@ -595,13 +595,19 @@ class Evaluator {
         return children.length ? children : [this.scene("union", {}, [], statement)];
       } finally { this.moduleNames.pop(); this.callDepth--; }
     }
-    const names = Object.hasOwn(geometryParameters, statement.name) ? geometryParameters[statement.name] : undefined;
+    const operation = statement.name === "dxf_linear_extrude" ? "linear_extrude" : statement.name === "dxf_rotate_extrude" ? "rotate_extrude" : statement.name;
+    const names = Object.hasOwn(geometryParameters, operation) ? geometryParameters[operation] : undefined;
     if (!names) { this.warn(`Ignoring unknown module '${statement.name}'`, statement.location); return []; }
     const args = yield* this.arguments(statement.arguments, scope);
+    const firstPositional = args.find(argument => argument.name === undefined);
+    const positionalNames = operation === "linear_extrude" && typeof firstPositional?.value === "string"
+      ? ["file", "layer", "height", "origin", "scale", "center", "twist", "slices"]
+      : operation === "rotate_extrude" && (typeof firstPositional?.value === "string" || statement.name === "dxf_rotate_extrude")
+        ? ["file", "layer", "origin", "scale"] : names;
     const parameters: Record<string, ScadValue> = Object.create(null); let position = 0;
     for (const argument of args) {
-      while (position < names.length && Object.hasOwn(parameters, names[position]!)) position++;
-      const name = argument.name ?? names[position++];
+      while (position < positionalNames.length && Object.hasOwn(parameters, positionalNames[position]!)) position++;
+      const name = argument.name ?? positionalNames[position++];
       if (name === undefined || !name.startsWith("$") && !names.includes(name)) { this.warn(`Unexpected argument to ${statement.name}`); continue; }
       parameters[name] = argument.value;
     }
@@ -615,14 +621,14 @@ class Evaluator {
         if (value !== undefined && typeof value !== "string") parameters[name] = formatValue(value);
       }
     }
-    if (statement.name === "linear_extrude" && parameters.height !== undefined && parameters.h !== undefined)
+    if (operation === "linear_extrude" && parameters.height !== undefined && parameters.h !== undefined)
       this.warn('Specified both "height" and "h"', statement.location);
     for (const name of ["$fn", "$fa", "$fs"]) if (!Object.hasOwn(parameters, name)) parameters[name] = lookup(scope, name)?.value;
     const childScope = newScope(scope);
     for (const [name, value] of Object.entries(parameters)) if (name.startsWith("$")) childScope.values.set(name, value);
     // Normalize the node after copying dynamic values: children still observe
     // the caller's values and perform their own quality checks.
-    const warnQuality = ["sphere", "circle", "cylinder", "linear_extrude", "rotate_extrude", "import"].includes(statement.name) || legacyImportFormats.has(statement.name);
+    const warnQuality = ["sphere", "circle", "cylinder", "linear_extrude", "rotate_extrude", "import"].includes(operation) || legacyImportFormats.has(operation);
     if (warnQuality || statement.name === "text" || statement.name === "offset") {
       for (const name of ["$fn", "$fs", "$fa"]) {
         const value = parameters[name], numeric = typeof value === "number" ? value : 0, minimum = name === "$fn" ? 0 : 0.01;
@@ -641,7 +647,29 @@ class Evaluator {
         this.warn(`sphere(style=${formatValue(style)}) is not "orig" or "octa", using "orig"`, statement.location);
       parameters.style = style === "octa" ? "octa" : "orig";
     }
-    return [this.scene(statement.name, parameters, yield* this.scope(statement.children, childScope, childScope), statement)];
+    if (operation === "linear_extrude" || operation === "rotate_extrude") {
+      const file = typeof parameters.file === "string" ? parameters.file
+        : operation === "rotate_extrude" && parameters.file !== undefined ? formatValue(parameters.file) : "";
+      const layer = parameters.layer, origin = parameters.origin;
+      delete parameters.file; delete parameters.layer; delete parameters.origin;
+      if (file) {
+        // The legacy file path scales the drawing before extrusion. Linear
+        // extrusion also applies its scale to the top profile independently.
+        const suppliedScale = operation === "linear_extrude" && Array.isArray(parameters.scale) ? parameters.scale[0] : parameters.scale;
+        const scale = typeof suppliedScale === "number" && Number.isFinite(suppliedScale)
+          ? operation === "rotate_extrude" && suppliedScale <= 0 ? 1 : Math.max(0, suppliedScale) : 1;
+        let imported = this.scene("import_dxf", { file, layer: layer === undefined || typeof layer === "string" ? layer : formatValue(layer), origin, scale: scale || 1,
+          $fn: parameters.$fn, $fa: parameters.$fa, $fs: parameters.$fs }, [], statement);
+        imported.modifiers = [];
+        if (scale === 0) {
+          imported = this.scene("scale", { v: [0, 0, 1] }, [imported], statement);
+          imported.modifiers = [];
+        }
+        if (operation === "rotate_extrude") delete parameters.scale;
+        return [this.scene(operation, parameters, [imported], statement)];
+      }
+    }
+    return [this.scene(operation, parameters, yield* this.scope(statement.children, childScope, childScope), statement)];
   }
 
   private scene(operation: string, parameters: Record<string, ScadValue>, children: SceneNode[], statement: Extract<Statement, { kind: "call" | "if" }>): SceneNode {

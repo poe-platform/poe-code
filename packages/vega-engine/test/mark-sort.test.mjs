@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {createVegaView} from '../dist/index.js';
 import fixture from './mark-sort-reference.json' with {type:'json'};
 
-test('retained scene sorting resolves signal parameters',async()=>{
- for(const name of ['rect']){
+test('retained scene sorting resolves signal parameters and restores creation-order ties',async()=>{
+ for(const name of ['rect','rect-ties']){
   const control=fixture.find(c=>c.kind===name),view=createVegaView(structuredClone(control.spec));
   await view.render();await view.dispatch({type:'click',item:{id:'$/0:0'}});
   const initial=view.signal('selected');

@@ -2040,7 +2040,7 @@ impl Renderer<'_> {
                     .len()
                     .saturating_mul(items.len().max(1).ilog2() as usize + 1),
             )?;
-            items.sort_by(|(a, pa, _), (b, pb, _)| {
+            items.sort_by(|(a, pa, a_index), (b, pb, b_index)| {
                 for (i, field) in fields.iter().enumerate() {
                     let va = if let Some(path) = field.strip_prefix("datum.") {
                         a.field(path)
@@ -2067,7 +2067,11 @@ impl Renderer<'_> {
                         };
                     }
                 }
-                std::cmp::Ordering::Equal
+                if fields.is_empty() {
+                    std::cmp::Ordering::Equal
+                } else {
+                    a_index.cmp(b_index)
+                }
             });
             self.budget.charge(rows.len())?;
             let rows_by_index = rows
@@ -11987,8 +11991,7 @@ mod tests {
 
     #[test]
     fn ordinary_comparators_match_recorded_order_and_visits() {
-        let Value::Array(cases) = spec(include_str!("../test/mark-sort-reference.json"))
-        else {
+        let Value::Array(cases) = spec(include_str!("../test/mark-sort-reference.json")) else {
             panic!()
         };
         let mut failures = Vec::new();

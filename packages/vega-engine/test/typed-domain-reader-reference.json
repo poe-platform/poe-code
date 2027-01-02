@@ -1,0 +1,467 @@
+{
+  "reference": "Published 0.0.10 at acdadc2f; preservation controls, not promotion of excluded semantics",
+  "cases": [
+    {
+      "id": "threshold-string-domain",
+      "spec": {
+        "scales": [
+          {
+            "name": "s",
+            "type": "threshold",
+            "domain": [
+              "10",
+              "2"
+            ],
+            "range": [
+              "low",
+              "mid",
+              "high"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "domain": [
+          "10",
+          "2"
+        ],
+        "range": [
+          "low",
+          "mid",
+          "high"
+        ]
+      }
+    },
+    {
+      "id": "quantile-null-filter",
+      "spec": {
+        "scales": [
+          {
+            "name": "s",
+            "type": "quantile",
+            "domain": [
+              null,
+              0,
+              1,
+              2,
+              3
+            ],
+            "range": [
+              "low",
+              "high"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "domain": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "range": [
+          "low",
+          "high"
+        ]
+      }
+    },
+    {
+      "id": "data-domain-sorted",
+      "spec": {
+        "data": [
+          {
+            "name": "t",
+            "values": [
+              {
+                "k": "b"
+              },
+              {
+                "k": "a"
+              },
+              {
+                "k": "b"
+              }
+            ]
+          }
+        ],
+        "scales": [
+          {
+            "name": "s",
+            "type": "ordinal",
+            "domain": {
+              "data": "t",
+              "field": "k",
+              "sort": true
+            },
+            "range": [
+              "red",
+              "blue"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "domain": [
+          "a",
+          "b"
+        ],
+        "range": [
+          "red",
+          "blue"
+        ]
+      }
+    },
+    {
+      "id": "aggregate-domain-descending",
+      "spec": {
+        "data": [
+          {
+            "name": "t",
+            "values": [
+              {
+                "k": "A",
+                "x": 1
+              },
+              {
+                "k": "B",
+                "x": 4
+              },
+              {
+                "k": "A",
+                "x": 2
+              }
+            ]
+          }
+        ],
+        "scales": [
+          {
+            "name": "s",
+            "type": "ordinal",
+            "domain": {
+              "data": "t",
+              "field": "k",
+              "sort": {
+                "op": "sum",
+                "field": "x",
+                "order": "descending"
+              }
+            },
+            "range": [
+              "red",
+              "blue"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "domain": [
+          "B",
+          "A"
+        ],
+        "range": [
+          "red",
+          "blue"
+        ]
+      }
+    },
+    {
+      "id": "fields-signal-and-data-descending",
+      "spec": {
+        "signals": [
+          {
+            "name": "extra",
+            "value": [
+              2,
+              4
+            ]
+          }
+        ],
+        "data": [
+          {
+            "name": "t",
+            "values": [
+              {
+                "k": 3
+              },
+              {
+                "k": 1
+              }
+            ]
+          }
+        ],
+        "scales": [
+          {
+            "name": "s",
+            "type": "ordinal",
+            "domain": {
+              "fields": [
+                {
+                  "data": "t",
+                  "field": "k"
+                },
+                {
+                  "signal": "extra"
+                }
+              ],
+              "sort": {
+                "order": "descending"
+              }
+            },
+            "range": [
+              "a",
+              "b",
+              "c",
+              "d"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "domain": [
+          4,
+          3,
+          2,
+          1
+        ],
+        "range": [
+          "a",
+          "b",
+          "c",
+          "d"
+        ]
+      }
+    },
+    {
+      "id": "data-range-sorted",
+      "spec": {
+        "data": [
+          {
+            "name": "t",
+            "values": [
+              {
+                "v": "red"
+              },
+              {
+                "v": "blue"
+              }
+            ]
+          }
+        ],
+        "scales": [
+          {
+            "name": "s",
+            "type": "ordinal",
+            "domain": [
+              "a",
+              "b"
+            ],
+            "range": {
+              "data": "t",
+              "field": "v",
+              "sort": true
+            }
+          }
+        ]
+      },
+      "expected": {
+        "domain": [
+          "a",
+          "b"
+        ],
+        "range": [
+          "blue",
+          "red"
+        ]
+      }
+    },
+    {
+      "id": "data-range-aggregate-sort",
+      "spec": {
+        "data": [
+          {
+            "name": "t",
+            "values": [
+              {
+                "v": "red",
+                "n": 1
+              },
+              {
+                "v": "blue",
+                "n": 3
+              },
+              {
+                "v": "red",
+                "n": 1
+              }
+            ]
+          }
+        ],
+        "scales": [
+          {
+            "name": "s",
+            "type": "ordinal",
+            "domain": [
+              "a",
+              "b"
+            ],
+            "range": {
+              "data": "t",
+              "field": "v",
+              "sort": {
+                "op": "sum",
+                "field": "n",
+                "order": "descending"
+              }
+            }
+          }
+        ]
+      },
+      "expected": {
+        "domain": [
+          "a",
+          "b"
+        ],
+        "range": [
+          "blue",
+          "red"
+        ]
+      }
+    },
+    {
+      "id": "threshold-data-fields-extent",
+      "spec": {
+        "data": [
+          {
+            "name": "t",
+            "values": [
+              {
+                "a": 3,
+                "b": 8
+              },
+              {
+                "a": null,
+                "b": 2
+              }
+            ]
+          }
+        ],
+        "scales": [
+          {
+            "name": "s",
+            "type": "threshold",
+            "domain": {
+              "data": "t",
+              "fields": [
+                "a",
+                "b"
+              ]
+            },
+            "range": [
+              "low",
+              "mid",
+              "high"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "domain": [
+          2,
+          8
+        ],
+        "range": [
+          "low",
+          "mid",
+          "high"
+        ]
+      }
+    },
+    {
+      "id": "quantile-data-values",
+      "spec": {
+        "data": [
+          {
+            "name": "t",
+            "values": [
+              {
+                "v": 3
+              },
+              {
+                "v": null
+              },
+              {
+                "v": 1
+              },
+              {
+                "v": 2
+              }
+            ]
+          }
+        ],
+        "scales": [
+          {
+            "name": "s",
+            "type": "quantile",
+            "domain": {
+              "data": "t",
+              "field": "v"
+            },
+            "range": [
+              "low",
+              "high"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "domain": [
+          1,
+          2,
+          3
+        ],
+        "range": [
+          "low",
+          "high"
+        ]
+      }
+    },
+    {
+      "id": "literal-range-signal-preservation",
+      "spec": {
+        "signals": [
+          {
+            "name": "r",
+            "value": "blue"
+          }
+        ],
+        "scales": [
+          {
+            "name": "s",
+            "type": "ordinal",
+            "domain": [
+              "a",
+              "b"
+            ],
+            "range": [
+              "red",
+              {
+                "signal": "r"
+              }
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "domain": [
+          "a",
+          "b"
+        ],
+        "range": [
+          "red",
+          "blue"
+        ]
+      }
+    }
+  ]
+}

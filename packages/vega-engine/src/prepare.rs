@@ -1750,6 +1750,12 @@ fn initialize_pass(
                         budget,
                         numeric.then_some(extent_name.as_str()),
                     )
+                    .and_then(|values| {
+                        values
+                            .into_iter()
+                            .map(|value| value.into_value(budget, 0))
+                            .collect()
+                    })
                 })
                 .transpose()?
                 .unwrap_or_else(|| {
@@ -1998,10 +2004,7 @@ fn initialize_pass(
                     let inner = if kind == "point" {
                         1.
                     } else {
-                        resolved
-                            .get("paddingInner")
-                            .map(number)
-                            .unwrap_or(padding)
+                        resolved.get("paddingInner").map(number).unwrap_or(padding)
                     };
                     let outer = resolved.get("paddingOuter").map(number).unwrap_or(padding);
                     vec![
@@ -2011,6 +2014,9 @@ fn initialize_pass(
                 }
                 Some(value) if value.get("data").is_some() => {
                     domain_values(value, context, budget, None)?
+                        .into_iter()
+                        .map(|value| value.into_value(budget, 0))
+                        .collect::<Result<Vec<_>, _>>()?
                 }
                 Some(Value::Array(values)) => {
                     let literal = |value: &Value, budget: &mut Budget| {
@@ -2145,24 +2151,32 @@ pub fn domain_values(
     context: &RenderContext,
     budget: &mut Budget,
     numeric: Option<&str>,
-) -> Result<Vec<Value>, String> {
+) -> Result<Vec<R>, String> {
     budget.charge(1)?;
     if let Value::Array(values) = domain {
+        budget.items(values.len())?;
+        budget.charge(values.len())?;
         return values
             .iter()
-            .map(|v| {
-                context
-                    .encode(v, &R::Undefined, budget)
-                    .and_then(|value| value.into_value(budget, 0))
-            })
+            .map(|v| context.encode(v, &R::Undefined, budget))
             .collect();
     }
     if domain.get("signal").is_some() {
-        return match context
-            .encode(domain, &R::Undefined, budget)
-            .and_then(|value| value.into_value(budget, 0))?
-        {
-            Value::Array(v) => Ok(v),
+        return match context.encode(domain, &R::Undefined, budget)? {
+            R::Array(values) => {
+                let values = values.borrow();
+                budget.items(values.values.len())?;
+                for value in &values.values {
+                    budget.charge(
+                        1 + if let R::String(value) = value {
+                            value.len()
+                        } else {
+                            0
+                        },
+                    )?;
+                }
+                Ok(values.values.clone())
+            }
             _ => Err("Scale domain signal must return an array".into()),
         };
     }
@@ -2170,14 +2184,27 @@ pub fn domain_values(
         let mut all = Vec::new();
         for (index, f) in fields.iter().enumerate() {
             if f.get("signal").is_some() {
-                match context
-                    .encode(f, &R::Undefined, budget)
-                    .and_then(|value| value.into_value(budget, 0))?
-                {
-                    Value::Array(values) => all.extend(values),
-                    value => all.push(value),
+                match context.encode(f, &R::Undefined, budget)? {
+                    R::Array(values) => {
+                        let values = values.borrow();
+                        budget.items(all.len().saturating_add(values.values.len()))?;
+                        for value in &values.values {
+                            budget.charge(
+                                1 + if let R::String(value) = value {
+                                    value.len()
+                                } else {
+                                    0
+                                },
+                            )?;
+                        }
+                        all.extend(values.values.iter().cloned());
+                    }
+                    value => {
+                        budget.items(all.len().saturating_add(1))?;
+                        budget.charge(1)?;
+                        all.push(value);
+                    }
                 }
-                budget.items(all.len())?;
                 continue;
             }
             let reference = if matches!(f, Value::String(_)) {
@@ -2194,20 +2221,39 @@ pub fn domain_values(
                 budget.charge(name.len() + 1)?;
             }
             let producer = numeric.map(|name| format!("{name}/{index}"));
-            all.extend(domain_values(
-                &reference,
-                context,
-                budget,
-                producer.as_deref(),
-            )?);
-            budget.items(all.len())?;
+            let values = domain_values(&reference, context, budget, producer.as_deref())?;
+            budget.items(all.len().saturating_add(values.len()))?;
+            budget.charge(values.len())?;
+            all.extend(values);
         }
         if domain.get("sort").is_some_and(|v| *v != Value::Bool(false)) {
             budget.charge(
                 all.len()
                     .saturating_mul((all.len() + 1).ilog2() as usize + 1),
             )?;
-            all.sort_by(compare_domain);
+            budget.items(all.len())?;
+            let mut ranked = all
+                .into_iter()
+                .map(|value| {
+                    value.coercion_work(budget)?;
+                    let key = value.clone().into_value(budget, 0)?;
+                    Ok((value, key))
+                })
+                .collect::<Result<Vec<_>, String>>()?;
+            let mut failure = None;
+            ranked.sort_by(|a, b| {
+                if failure.is_some() {
+                    return std::cmp::Ordering::Equal;
+                }
+                compare_domain(&a.1, &b.1, budget).unwrap_or_else(|error| {
+                    failure = Some(error);
+                    std::cmp::Ordering::Equal
+                })
+            });
+            if let Some(error) = failure {
+                return Err(error);
+            }
+            all = ranked.into_iter().map(|(value, _)| value).collect();
             if domain
                 .get("sort")
                 .and_then(|sort| sort.get("order"))
@@ -2242,15 +2288,17 @@ pub fn domain_values(
     let mut extent = crate::diagnostics::Extent::default();
     for row in rows {
         budget.charge(1)?;
+        budget.items(values.len().saturating_add(1))?;
         let value = if key.is_empty() {
             row.clone()
         } else {
             row.field(&key)
         };
         if numeric.is_some() {
+            value.coercion_work(budget)?;
             extent.add(&value);
         }
-        values.push(value.into_value(budget, 0)?);
+        values.push(value);
     }
     if numeric.is_some() {
         let dynamic = domain
@@ -2280,22 +2328,27 @@ pub fn domain_values(
         }
         let descending = sort.get("order").is_some_and(|v| text(v) == "descending");
         if matches!(sort, Value::Object(_)) && sort.get("op").is_some() {
-            let mut groups: BTreeMap<String, (Value, Vec<usize>)> = BTreeMap::new();
+            let mut groups: BTreeMap<String, (R, Vec<usize>)> = BTreeMap::new();
             let mut order = Vec::new();
             for (index, value) in values.iter().enumerate() {
-                let key = mcp_protocol_rust::json::stringify(value);
+                value.coercion_work(budget)?;
+                let encoded = value.clone().into_value(budget, 0)?;
+                crate::value::work(&encoded, budget, 0)?;
+                let key = mcp_protocol_rust::json::stringify(&encoded);
+                budget.charge(key.len().saturating_mul(2).saturating_add(1))?;
                 if !groups.contains_key(&key) {
+                    budget.items(groups.len().saturating_add(1))?;
                     order.push(key.clone());
                 }
-                groups
-                    .entry(key)
-                    .or_insert_with(|| (value.clone(), vec![]))
-                    .1
-                    .push(index);
+                let group = groups.entry(key).or_insert_with(|| (value.clone(), vec![]));
+                budget.items(group.1.len().saturating_add(1))?;
+                group.1.push(index);
             }
             let field = sort.get("field").map(text);
             let op = sort.get("op").map(text).unwrap_or_else(|| "count".into());
             let mut ranked = Vec::new();
+            budget.items(order.len())?;
+            budget.charge(order.len())?;
             for key in order {
                 let (value, indices) = groups.remove(&key).unwrap();
                 ranked.push((
@@ -2309,10 +2362,20 @@ pub fn domain_values(
                     .len()
                     .saturating_mul((ranked.len() + 1).ilog2() as usize + 1),
             )?;
+            let mut failure = None;
             ranked.sort_by(|a, b| {
-                let cmp = compare_domain(&a.1, &b.1);
+                if failure.is_some() {
+                    return std::cmp::Ordering::Equal;
+                }
+                let cmp = compare_domain(&a.1, &b.1, budget).unwrap_or_else(|error| {
+                    failure = Some(error);
+                    std::cmp::Ordering::Equal
+                });
                 if descending { cmp.reverse() } else { cmp }
             });
+            if let Some(error) = failure {
+                return Err(error);
+            }
             values = ranked.into_iter().map(|(value, _)| value).collect();
         } else {
             budget.charge(
@@ -2320,25 +2383,58 @@ pub fn domain_values(
                     .len()
                     .saturating_mul((values.len() + 1).ilog2() as usize + 1),
             )?;
-            values.sort_by(|a, b| {
-                let cmp = compare_domain(a, b);
+            budget.items(values.len())?;
+            let mut ranked = values
+                .into_iter()
+                .map(|value| {
+                    value.coercion_work(budget)?;
+                    let key = value.clone().into_value(budget, 0)?;
+                    Ok((value, key))
+                })
+                .collect::<Result<Vec<_>, String>>()?;
+            let mut failure = None;
+            ranked.sort_by(|a, b| {
+                if failure.is_some() {
+                    return std::cmp::Ordering::Equal;
+                }
+                let cmp = compare_domain(&a.1, &b.1, budget).unwrap_or_else(|error| {
+                    failure = Some(error);
+                    std::cmp::Ordering::Equal
+                });
                 if descending { cmp.reverse() } else { cmp }
             });
+            if let Some(error) = failure {
+                return Err(error);
+            }
+            values = ranked.into_iter().map(|(value, _)| value).collect();
         }
     }
     Ok(values)
 }
 
-fn compare_domain(a: &Value, b: &Value) -> std::cmp::Ordering {
-    match (a, b) {
+fn compare_domain(a: &Value, b: &Value, budget: &mut Budget) -> Result<std::cmp::Ordering, String> {
+    budget.charge(1)?;
+    Ok(match (a, b) {
         (Value::Null, Value::Null) => std::cmp::Ordering::Equal,
         (Value::Null, _) => std::cmp::Ordering::Less,
         (_, Value::Null) => std::cmp::Ordering::Greater,
-        (Value::String(a), Value::String(b)) => a.cmp(b),
-        _ => number(a)
-            .partial_cmp(&number(b))
-            .unwrap_or(std::cmp::Ordering::Equal),
-    }
+        (Value::String(a), Value::String(b)) => {
+            budget.charge(a.len().min(b.len()))?;
+            a.cmp(b)
+        }
+        _ => {
+            for value in [a, b] {
+                if matches!(value, Value::String(_) | Value::Array(_)) {
+                    crate::value::work(value, budget, 0)?;
+                } else {
+                    budget.charge(1)?;
+                }
+            }
+            number(a)
+                .partial_cmp(&number(b))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        }
+    })
 }
 
 fn category() -> Vec<Value> {
@@ -3760,6 +3856,187 @@ mod domain_sort_signal_tests {
             domain_values(&missing, &context, &mut Budget::new(1000, 100), None)
                 .unwrap_err()
                 .contains("absent")
+        );
+    }
+}
+
+#[cfg(test)]
+mod typed_domain_reader_tests {
+    use super::*;
+    use std::{cell::Cell, rc::Rc};
+
+    fn parse(source: &str) -> Value {
+        mcp_protocol_rust::json::parse(source.as_bytes(), Default::default()).unwrap()
+    }
+
+    #[test]
+    fn domain_reader_preserves_signal_types_before_consumer_conversion() {
+        let mut context = RenderContext::default();
+        let values = R::array(vec![
+            R::Undefined,
+            R::Null,
+            R::Date(Rc::new(Cell::new(123.))),
+        ]);
+        context.signals.insert("values".into(), values);
+        context.signals.insert("missing".into(), R::Undefined);
+        for domain in [
+            parse(r#"{"signal":"values"}"#),
+            parse(r#"[{"signal":"missing"},null,{"signal":"datetime(123)"}]"#),
+        ] {
+            let values =
+                domain_values(&domain, &context, &mut Budget::new(10_000, 100), None).unwrap();
+            assert!(matches!(values[0], R::Undefined));
+            assert!(matches!(values[1], R::Null));
+            assert!(matches!(&values[2], R::Date(value) if value.get() == 123.));
+        }
+    }
+
+    #[test]
+    fn domain_reader_does_not_serialize_cyclic_signal_entries() {
+        let mut context = RenderContext::default();
+        let mut budget = Budget::new(10_000, 100);
+        let mut value = R::object([]);
+        value.set_field("self", value.clone(), &mut budget).unwrap();
+        context.signals.insert(
+            "values".into(),
+            R::array(vec![value.clone(), value.clone()]),
+        );
+        let result = domain_values(
+            &parse(r#"{"signal":"values"}"#),
+            &context,
+            &mut budget,
+            None,
+        );
+        value.set_field("self", R::Null, &mut budget).unwrap();
+        assert!(
+            result.is_ok(),
+            "typed reader serialized its input: {result:?}"
+        );
+        assert_eq!(result.unwrap(), [value.clone(), value]);
+    }
+
+    #[test]
+    fn typed_reader_keeps_recorded_scale_sort_and_range_outputs() {
+        let fixture = parse(include_str!("../test/typed-domain-reader-reference.json"));
+        let Value::Array(cases) = fixture.get("cases").unwrap() else {
+            panic!()
+        };
+        for case in cases {
+            let context = prepare(
+                case.get("spec").unwrap(),
+                &Value::Null,
+                &BTreeMap::new(),
+                &mut Budget::new(1_000_000, 1000),
+            )
+            .unwrap();
+            let expected = case.get("expected").unwrap();
+            assert_eq!(
+                Value::Array(context.scales["s"].domain.clone()),
+                *expected.get("domain").unwrap(),
+                "{} domain",
+                text(case.get("id").unwrap())
+            );
+            assert_eq!(
+                Value::Array(context.scales["s"].range.clone()),
+                *expected.get("range").unwrap(),
+                "{} range",
+                text(case.get("id").unwrap())
+            );
+        }
+    }
+
+    #[test]
+    fn typed_reader_sort_keeps_accessor_conversion_and_charges_repeated_comparisons() {
+        let mut context = RenderContext::default();
+        let mut budget = Budget::new(100_000, 1000);
+        let accessor =
+            R::selection_getter(&R::object([("field".into(), R::string("x"))]), &mut budget)
+                .unwrap();
+        assert!(accessor.number().is_nan());
+        assert_eq!(
+            accessor.clone().into_value(&mut budget, 0).unwrap(),
+            Value::Null
+        );
+        let nested = R::array(vec![accessor.clone()]);
+        let one = R::array(vec![R::Number(1.)]);
+        let empty = R::array(vec![]);
+        context.signals.insert(
+            "values".into(),
+            R::array(vec![nested.clone(), one.clone(), empty.clone()]),
+        );
+        let domain = parse(r#"{"fields":[{"signal":"values"}],"sort":true}"#);
+        let values = domain_values(&domain, &context, &mut budget, None).unwrap();
+        assert_eq!(values, [nested, empty, one]);
+        context.signals.insert(
+            "values".into(),
+            R::array(vec![R::Number(1.), accessor.clone(), R::Null]),
+        );
+        assert_eq!(
+            domain_values(&domain, &context, &mut budget, None).unwrap(),
+            [accessor, R::Null, R::Number(1.)]
+        );
+
+        // Each comparison prepays the existing Value numeric coercion again.
+        let a = Value::Array(vec![string(&"2".repeat(128))]);
+        let b = Value::Array(vec![string("1")]);
+        let mut measured = Budget::new(100_000, 1000);
+        compare_domain(&a, &b, &mut measured).unwrap();
+        let cost = 100_000 - measured.remaining;
+        assert!(cost > 128);
+        let mut twice = Budget::new(cost * 2 - 1, 1000);
+        compare_domain(&a, &b, &mut twice).unwrap();
+        assert!(
+            compare_domain(&a, &b, &mut twice)
+                .unwrap_err()
+                .contains("operation limit")
+        );
+        compare_domain(&a, &b, &mut Budget::new(cost, 1000)).unwrap();
+    }
+
+    #[test]
+    fn typed_reader_precharges_copy_items_and_recovers_without_mutation() {
+        let mut context = RenderContext::default();
+        let mut setup = Budget::new(100_000, 1000);
+        let mut hole = R::array(vec![]);
+        hole.set_field("1", R::Number(2.), &mut setup).unwrap();
+        context.signals.insert("values".into(), hole.clone());
+        let domain = parse(r#"{"signal":"values"}"#);
+        assert_eq!(
+            domain_values(&domain, &context, &mut setup, None).unwrap(),
+            [R::Undefined, R::Number(2.)]
+        );
+        assert_eq!(hole.get("0"), None);
+        assert!(
+            domain_values(&domain, &context, &mut Budget::new(10_000, 1), None)
+                .unwrap_err()
+                .contains("item limit")
+        );
+        let source = R::array(vec![R::string("x".repeat(512)), R::string("y")]);
+        context.signals.insert("values".into(), source.clone());
+        let mut measured = Budget::new(100_000, 1000);
+        let expected = domain_values(&domain, &context, &mut measured, None).unwrap();
+        let cost = 100_000 - measured.remaining;
+        assert!(cost > 512);
+        assert!(
+            domain_values(&domain, &context, &mut Budget::new(cost - 1, 1000), None)
+                .unwrap_err()
+                .contains("operation limit")
+        );
+        assert_eq!(context.signals["values"], source);
+        assert_eq!(
+            domain_values(&domain, &context, &mut Budget::new(cost, 1000), None).unwrap(),
+            expected
+        );
+        context.signals.insert("values".into(), R::Number(1.));
+        assert!(
+            domain_values(&domain, &context, &mut setup, None)
+                .unwrap_err()
+                .contains("must return an array")
+        );
+        context.signals.insert("values".into(), source);
+        assert_eq!(
+            domain_values(&domain, &context, &mut setup, None).unwrap(),
+            expected
         );
     }
 }

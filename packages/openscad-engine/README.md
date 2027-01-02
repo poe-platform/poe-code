@@ -359,8 +359,9 @@ if (geometry) {
 ```
 
 The HTML file contains compressed model data, styles and viewer code. Open it offline in a
-browser with WebGL; no server or external assets are needed. Image rendering
-uses a software renderer and works without a browser. Solid shading follows
+browser with WebGL; no server or external assets are needed. The viewer recovers
+after a graphics reset without reopening the file. Image rendering uses a
+software renderer and works without a browser. Solid shading follows
 the camera with two opposing lights, matching native OpenSCAD. Planar output
 uses unshaded colors by default; `lighting: true` enables preview-style
 shading for planar geometry, and `lighting: false` disables shading for solids. `camera` accepts `eye`,

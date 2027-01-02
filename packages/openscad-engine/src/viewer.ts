@@ -11,6 +11,18 @@ export async function mountViewer(guides: typeof axisPixels): Promise<void> {
   };
   const gl = canvas.getContext("webgl", { antialias: true, alpha: true, stencil: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
   if (!gl) { status.textContent = "This browser could not start the 3D viewer. Enable WebGL and reopen this file."; return; }
+  const controls = new AbortController(), { signal } = controls;
+  let frame = 0;
+  const observer = new ResizeObserver(() => { if (!signal.aborted) schedule(); });
+  canvas.addEventListener("webglcontextlost", event => {
+    event.preventDefault();
+    controls.abort(); cancelAnimationFrame(frame); observer.disconnect();
+    delete canvas.dataset.rendered;
+    status.textContent = "Graphics context lost. Waiting for recovery…";
+    canvas.addEventListener("webglcontextrestored", () => {
+      void mountViewer(guides).catch(() => { status.textContent = "Could not open this model."; });
+    }, { once: true });
+  }, { once: true });
   const shader = (type: number, source: string): WebGLShader => {
     const shader = gl.createShader(type)!; gl.shaderSource(shader, source); gl.compileShader(shader);
     if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader) ?? "Could not compile viewer shader");
@@ -63,6 +75,7 @@ export async function mountViewer(guides: typeof axisPixels): Promise<void> {
   gl.useProgram(program);
   const compressed = data.vertices.map(chunk => Uint8Array.from(atob(chunk), character => character.charCodeAt(0)));
   const unpacked = await new Response(new Blob(compressed).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+  if (signal.aborted) return;
   const bytes = new Uint8Array(unpacked), view = new DataView(unpacked);
   const vertices = new Float32Array(bytes.length / 4);
   for (let i = 0; i < vertices.length; i++) vertices[i] = view.getFloat32(i * 4, true);
@@ -96,7 +109,7 @@ export async function mountViewer(guides: typeof axisPixels): Promise<void> {
   gl.bindBuffer(gl.ARRAY_BUFFER, backgroundBuffer); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,3,-1,-1,3]), gl.STATIC_DRAW);
   const projection = document.querySelector<HTMLButtonElement>("#projection")!;
   const rotatable = !data.flat || data.view.custom;
-  let azimuth = 0, elevation = 0, zoom = 1, perspective = data.view.perspective, frame = 0;
+  let azimuth = 0, elevation = 0, zoom = 1, perspective = data.view.perspective;
   const draw = (): void => {
     frame = 0;
     const ratio = Math.min(window.devicePixelRatio || 1, 2), bounds = canvas.getBoundingClientRect();
@@ -191,7 +204,7 @@ export async function mountViewer(guides: typeof axisPixels): Promise<void> {
   const changeZoom = (factor: number): void => { zoom = Math.max(0.05, Math.min(20, zoom * factor)); schedule(); };
   const orbit = (x: number, y: number): void => { if (!rotatable) return; azimuth += x; elevation = Math.max(-1.55, Math.min(1.55, elevation + y)); schedule(); };
   const pointers = new Map<number, { x: number; y: number }>();
-  canvas.addEventListener("pointerdown", event => { canvas.setPointerCapture(event.pointerId); pointers.set(event.pointerId, { x: event.clientX, y: event.clientY }); });
+  canvas.addEventListener("pointerdown", event => { canvas.setPointerCapture(event.pointerId); pointers.set(event.pointerId, { x: event.clientX, y: event.clientY }); }, { signal });
   canvas.addEventListener("pointermove", event => {
     const previous = pointers.get(event.pointerId); if (!previous) return;
     const other = [...pointers].find(([id]) => id !== event.pointerId)?.[1];
@@ -200,9 +213,9 @@ export async function mountViewer(guides: typeof axisPixels): Promise<void> {
       if (after > 0) changeZoom(before / after);
     } else orbit((previous.x - event.clientX) * 0.008, (event.clientY - previous.y) * 0.008);
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-  });
-  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) canvas.addEventListener(type, event => { pointers.delete((event as PointerEvent).pointerId); });
-  canvas.addEventListener("wheel", event => { event.preventDefault(); changeZoom(Math.exp(event.deltaY * 0.001)); }, { passive: false });
+  }, { signal });
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) canvas.addEventListener(type, event => { pointers.delete((event as PointerEvent).pointerId); }, { signal });
+  canvas.addEventListener("wheel", event => { event.preventDefault(); changeZoom(Math.exp(event.deltaY * 0.001)); }, { passive: false, signal });
   canvas.addEventListener("keydown", event => {
     if (event.key === "ArrowLeft") orbit(-0.1, 0);
     else if (event.key === "ArrowRight") orbit(0.1, 0);
@@ -213,16 +226,15 @@ export async function mountViewer(guides: typeof axisPixels): Promise<void> {
     else if (event.key.toLowerCase() === "r") reset();
     else return;
     event.preventDefault();
-  });
-  document.querySelector("#reset")!.addEventListener("click", reset);
-  document.querySelector("#zoom-in")!.addEventListener("click", () => changeZoom(0.8));
-  document.querySelector("#zoom-out")!.addEventListener("click", () => changeZoom(1.25));
-  projection.addEventListener("click", () => { perspective = !perspective; schedule(); });
+  }, { signal });
+  document.querySelector("#reset")!.addEventListener("click", reset, { signal });
+  document.querySelector("#zoom-in")!.addEventListener("click", () => changeZoom(0.8), { signal });
+  document.querySelector("#zoom-out")!.addEventListener("click", () => changeZoom(1.25), { signal });
+  projection.addEventListener("click", () => { perspective = !perspective; schedule(); }, { signal });
   document.querySelector("#save-image")!.addEventListener("click", () => {
     draw(); const link = document.createElement("a"); link.download = "model.png"; link.href = canvas.toDataURL("image/png"); link.click();
-  });
-  canvas.addEventListener("webglcontextlost", event => { event.preventDefault(); status.textContent = "Graphics context lost. Reopen the file to restore the view."; });
-  new ResizeObserver(schedule).observe(canvas);
+  }, { signal });
+  observer.observe(canvas);
   status.textContent = rotatable ? "Drag to orbit · Scroll to zoom · Arrow keys to rotate" : "Scroll to zoom · R to reset";
   draw();
 }

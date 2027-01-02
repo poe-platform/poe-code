@@ -493,6 +493,14 @@ impl RuntimeValue {
             array_text(self, Some(budget), false)?;
         } else if let Self::String(value) = self {
             budget.charge(value.len())?;
+        } else if let Self::Regex(pattern) = self {
+            budget.charge(
+                pattern
+                    .source
+                    .len()
+                    .saturating_add(pattern.flags.len())
+                    .saturating_add(2),
+            )?;
         } else {
             budget.charge(1)?;
         }
@@ -830,10 +838,11 @@ fn array_text(
             Step::Value(RuntimeValue::Null | RuntimeValue::Undefined) => {}
             Step::Value(value) => {
                 if let Some(budget) = budget.as_deref_mut() {
-                    budget.charge(match &value {
-                        RuntimeValue::String(v) => v.len().saturating_mul(3),
-                        _ => 1,
-                    })?;
+                    if let RuntimeValue::String(v) = &value {
+                        budget.charge(v.len().saturating_mul(3))?;
+                    } else {
+                        value.coercion_work(budget)?;
+                    }
                 }
                 if emit {
                     output.extend(value.units());
@@ -935,12 +944,30 @@ fn int32(v: f64) -> i32 {
         v.trunc().rem_euclid(4294967296.) as u32 as i32
     }
 }
-fn binary(op: &str, a: E, b: E, budget: &mut Budget) -> Result<E> {
+pub(crate) fn binary(op: &str, a: E, b: E, budget: &mut Budget) -> Result<E> {
     if op == "===" || op == "!==" {
         return Ok(E::Bool(strict(&a, &b) == (op == "===")));
     }
     a.coercion_work(budget)?;
     b.coercion_work(budget)?;
+    if matches!(op, "<" | ">" | "<=" | ">=") {
+        let [a, b] = [a, b].map(|value| match value {
+            E::Array(_) | E::Object(_) | E::Color(_) | E::Regex(_) | E::Accessor(_) | E::Set(_) => {
+                E::String(value.units())
+            }
+            _ => value,
+        });
+        let cmp = match (&a, &b) {
+            (E::String(a), E::String(b)) => Some(a.cmp(b)),
+            _ => a.number().partial_cmp(&b.number()),
+        };
+        return Ok(E::Bool(cmp.is_some_and(|c| match op {
+            "<" => c.is_lt(),
+            ">" => c.is_gt(),
+            "<=" => c.is_le(),
+            _ => c.is_ge(),
+        })));
+    }
     let x = a.number();
     let y = b.number();
     Ok(match op {
@@ -983,18 +1010,6 @@ fn binary(op: &str, a: E, b: E, budget: &mut Budget) -> Result<E> {
         "!==" => E::Bool(!strict(&a, &b)),
         "==" => E::Bool(loose(&a, &b)),
         "!=" => E::Bool(!loose(&a, &b)),
-        "<" | ">" | "<=" | ">=" => {
-            let cmp = match (&a, &b) {
-                (E::String(a), E::String(b)) => Some(a.cmp(b)),
-                _ => x.partial_cmp(&y),
-            };
-            E::Bool(cmp.is_some_and(|c| match op {
-                "<" => c.is_lt(),
-                ">" => c.is_gt(),
-                "<=" => c.is_le(),
-                _ => c.is_ge(),
-            }))
-        }
         "&" => E::Number((int32(x) & int32(y)) as f64),
         "|" => E::Number((int32(x) | int32(y)) as f64),
         "^" => E::Number((int32(x) ^ int32(y)) as f64),
@@ -2144,6 +2159,69 @@ mod function_dependencies_tests {
 mod cyclic_coercion_tests {
     use super::RuntimeValue as R;
     use super::*;
+
+    #[test]
+    fn relational_operators_match_recorded_primitive_coercion() {
+        let fixture = mcp_protocol_rust::json::parse(
+            include_bytes!("../test/relational-reference.json"),
+            Default::default(),
+        )
+        .unwrap();
+        let Value::Array(cases) = fixture.get("cases").unwrap() else {
+            panic!()
+        };
+        let mut failures = Vec::new();
+        for case in cases {
+            let source = crate::value::text(case.get("expression").unwrap());
+            let actual =
+                evaluate(&source, &BTreeMap::new(), &mut Budget::new(100_000, 10_000)).unwrap();
+            let expected = case.get("expected").unwrap();
+            if &actual != expected {
+                failures.push(format!("{source}: {actual:?} != {expected:?}"));
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn relational_regex_coercion_is_precharged_directly_and_inside_arrays() {
+        let mut setup = Budget::new(100_000, 10000);
+        let pattern = Rc::new(regex::Pattern::compile(&"é".repeat(256), "gi", &mut setup).unwrap());
+        pattern.last_index.set(7.);
+        for value in [
+            R::Regex(pattern.clone()),
+            R::array(vec![R::Regex(pattern.clone())]),
+        ] {
+            for op in ["<", ">", "<=", ">="] {
+                let mut budget = Budget::new(10000, 1000);
+                let actual = binary(op, value.clone(), R::string("z"), &mut budget).unwrap();
+                let used = 10000 - budget.remaining;
+                assert!(used >= pattern.source.len() + pattern.flags.len() + 2);
+                assert_eq!(actual, R::Bool(matches!(op, "<" | "<=")));
+                assert_eq!(
+                    binary(
+                        op,
+                        value.clone(),
+                        R::string("z"),
+                        &mut Budget::new(used, 1000)
+                    )
+                    .unwrap(),
+                    actual
+                );
+                assert!(
+                    binary(
+                        op,
+                        value.clone(),
+                        R::string("z"),
+                        &mut Budget::new(used - 1, 1000)
+                    )
+                    .unwrap_err()
+                    .contains("operation limit")
+                );
+                assert_eq!(pattern.last_index.get(), 7.);
+            }
+        }
+    }
 
     #[test]
     fn array_string_coercion_preserves_recorded_utf16_units() {

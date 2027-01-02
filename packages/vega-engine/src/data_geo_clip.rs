@@ -25,6 +25,113 @@ fn boundary_angle(p: Point) -> f64 {
 fn geographic(projection: &Projection, p: Point) -> [f64; 2] {
     projection.unrotate(p[1].atan2(p[0]), p[2].clamp(-1., 1.).asin())
 }
+
+pub(super) fn line(
+    projection: &Projection,
+    points: &[[f64; 2]],
+    budget: &mut Budget,
+) -> Result<Vec<Vec<[f64; 2]>>> {
+    budget.charge(points.len())?;
+    budget.items(points.len().saturating_mul(4))?;
+    let threshold = projection.clip_angle.to_radians().cos();
+    let visible = |p: [f64; 2]| p[0].cos() * p[1].cos() > threshold;
+    let equal = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).abs() < 1e-6 && (a[1] - b[1]).abs() < 1e-6;
+    // Intersect the great-circle plane with x = cos(clipAngle) and the unit sphere.
+    let intersections = |a: [f64; 2], b: [f64; 2]| -> Option<[[f64; 2]; 2]> {
+        let normal = cross(xyz(a), xyz(b));
+        let norm = dot(normal, normal);
+        let determinant = norm - normal[0] * normal[0];
+        if determinant == 0. {
+            return None;
+        }
+        let factor = -threshold * normal[0] / determinant;
+        let center = [
+            threshold * norm / determinant + factor * normal[0],
+            factor * normal[1],
+            factor * normal[2],
+        ];
+        let direction = [0., -normal[2], normal[1]];
+        let length = dot(direction, direction);
+        let offset = dot(center, direction);
+        let discriminant = offset * offset - length * (dot(center, center) - 1.);
+        if discriminant < 0. {
+            return None;
+        }
+        Some([-1., 1.].map(|sign| {
+            let t = (-offset + sign * discriminant.sqrt()) / length;
+            let p = std::array::from_fn::<_, 3, _>(|i| center[i] + t * direction[i]);
+            [p[1].atan2(p[0]), p[2].clamp(-1., 1.).asin()]
+        }))
+    };
+    let between = |a: [f64; 2], b: [f64; 2], p: [f64; 2]| {
+        let left = a[0].min(b[0]);
+        let right = a[0].max(b[0]);
+        let delta = right - left;
+        if (delta - PI).abs() < 1e-6 {
+            (a[1] + b[1] > 0.)
+                ^ (p[1]
+                    < if (p[0] - left).abs() < 1e-6 {
+                        a[1]
+                    } else {
+                        b[1]
+                    })
+        } else if delta < 1e-6 {
+            p[1] >= a[1].min(b[1]) && p[1] <= a[1].max(b[1])
+        } else {
+            (delta > PI) ^ (p[0] >= left && p[0] <= right)
+        }
+    };
+    let mut result = Vec::new();
+    let mut current = Vec::new();
+    let mut previous = None;
+    for point in points {
+        budget.charge(1)?;
+        let point = projection.spherical(point[0], point[1]);
+        let shown = visible(point);
+        if let Some(before) = previous {
+            let was_shown = visible(before);
+            if shown != was_shown {
+                let (a, b) = if shown {
+                    (point, before)
+                } else {
+                    (before, point)
+                };
+                let edge = intersections(a, b).map_or(a, |pair| pair[0]);
+                current.push(edge);
+                if !shown {
+                    result.push(std::mem::take(&mut current));
+                }
+            } else if threshold.abs() > 1e-6
+                && ((threshold > 0.) ^ shown)
+                && let Some(pair) = intersections(point, before)
+                && between(point, before, pair[0])
+            {
+                if threshold > 0. {
+                    result.push(pair.to_vec());
+                } else {
+                    current.push(pair[1]);
+                    result.push(std::mem::take(&mut current));
+                    current.push(pair[0]);
+                }
+            }
+        }
+        if shown && current.last().is_none_or(|last| !equal(*last, point)) {
+            current.push(point);
+        }
+        previous = Some(point);
+    }
+    if !current.is_empty() {
+        result.push(current);
+    }
+    for segment in &mut result {
+        budget.charge(segment.len())?;
+        for point in segment {
+            *point = projection.unrotate(point[0], point[1]);
+        }
+    }
+    Ok(result)
+}
+
 // Intersect a minor great-circle arc with x >= cos(radius). The arc is a*cos(t)+u*sin(t),
 // so intersections are roots of a scalar sinusoid, including two crossings when both ends are hidden.
 fn edge(a: Point, b: Point, threshold: f64, budget: &mut Budget) -> Result<Vec<(Point, Point)>> {

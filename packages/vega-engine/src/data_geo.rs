@@ -162,6 +162,65 @@ mod tests {
         .unwrap();
         assert_eq!(field(&rows[0], "path"), string("M0,0L10,20"));
     }
+
+    #[test]
+    fn projection_line_clipping_precedes_resampling() {
+        let Value::Array(cases) =
+            parse(include_str!("../test/projection-line-clip-reference.json"))
+        else {
+            panic!()
+        };
+        let mut failures = Vec::new();
+        for case in cases {
+            let mut budget = Budget::new(1_000_000, 10_000);
+            let projection = Projection::new(case.get("projection").unwrap()).unwrap();
+            let geometry = runtime(case.get("geometry").unwrap());
+            let actual = projection.path(&geometry, &mut budget).unwrap();
+            // This internal string API represents an empty path with no bytes.
+            let expected = case
+                .get("path")
+                .filter(|v| !matches!(v, Value::Null))
+                .map(text)
+                .unwrap_or_default();
+            if actual != expected {
+                failures.push(format!(
+                    "{}: {actual:?} != {expected:?}",
+                    text(case.get("name").unwrap())
+                ));
+            }
+            let mut bounds = [
+                f64::INFINITY,
+                f64::INFINITY,
+                f64::NEG_INFINITY,
+                f64::NEG_INFINITY,
+            ];
+            projection
+                .projected_lines(&geometry, &mut budget, &mut |points, _, _, _| {
+                    for point in points {
+                        bounds[0] = bounds[0].min(point[0]);
+                        bounds[1] = bounds[1].min(point[1]);
+                        bounds[2] = bounds[2].max(point[0]);
+                        bounds[3] = bounds[3].max(point[1]);
+                    }
+                    Ok(())
+                })
+                .unwrap();
+            for (i, actual) in bounds.iter().enumerate() {
+                let expected = field(&case, &format!("bounds[{}][{}]", i / 2, i % 2));
+                let expected = if let Some(value) = expected.get("value") {
+                    text(value).parse::<f64>().unwrap()
+                } else {
+                    number(&expected)
+                };
+                assert!(
+                    actual == &expected || (actual - expected).abs() < 1e-8,
+                    "{} bounds {i}: {actual} != {expected}",
+                    text(case.get("name").unwrap())
+                );
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -846,6 +905,17 @@ impl Projection {
                             emit(&polygon, true, false, budget)?;
                         }
                     } else {
+                        if prepared
+                            && segment.len() == 1
+                            && clip_extent.is_none_or(|e| {
+                                segment[0][0] >= e[0]
+                                    && segment[0][0] <= e[2]
+                                    && segment[0][1] >= e[1]
+                                    && segment[0][1] <= e[3]
+                            })
+                        {
+                            emit(segment, false, false, budget)?;
+                        }
                         let mut clipped = Vec::new();
                         for pair in segment.windows(2) {
                             budget.charge(1)?;
@@ -965,7 +1035,19 @@ impl Projection {
                     budget,
                     depth,
                     &mut |line, closed, point, budget| {
-                        process(line, closed, point, kind == "Sphere", false, budget)
+                        if !closed
+                            && !point
+                            && kind != "Sphere"
+                            && self.kind != "identity"
+                            && self.clip_angle > 0.
+                        {
+                            for segment in circle_clip::line(self, line, budget)? {
+                                process(&segment, false, false, false, true, budget)?;
+                            }
+                            Ok(())
+                        } else {
+                            process(line, closed, point, kind == "Sphere", false, budget)
+                        }
                     },
                 )?,
             }

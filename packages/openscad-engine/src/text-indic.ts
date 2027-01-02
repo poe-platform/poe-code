@@ -9,12 +9,14 @@ export const indicBlocks: Readonly<Record<number, number>> = {
   0x62656e67: 0x980, // Bengali
   0x67757275: 0xa00, // Gurmukhi
   0x67756a72: 0xa80, // Gujarati
-  0x74616d6c: 0xb80 // Tamil
+  0x74616d6c: 0xb80, // Tamil
+  0x74656c75: 0xc00 // Telugu
 };
 
-// Shaping follows the OpenType dev2, bng2, gur2, gjr2 and tml2 models.
+// Shaping follows the OpenType dev2, bng2, gur2, gjr2, tml2 and tel2 models.
 // https://learn.microsoft.com/en-us/typography/script-development/devanagari
 // https://learn.microsoft.com/en-us/typography/script-development/bengali
+// https://learn.microsoft.com/en-us/typography/script-development/telugu
 function category(code: number): string {
   let lower = 0, upper = categories.length;
   while (lower < upper) {
@@ -42,7 +44,7 @@ export function* shapeIndic(glyphs: GlyphPosition[], substitution: GlyphSubstitu
   const block = indicBlocks[script]!;
   const halantCode = block + 0x4d;
   const ra = (code: number | undefined): boolean => script !== 0x67757275 && script !== 0x74616d6c && (code === block + 0x30 || script === 0x62656e67 && code === 0x9f0);
-  const prebase = (code: number): boolean => script === 0x74616d6c ? code >= 0xbc6 && code <= 0xbc8
+  const prebase = (code: number): boolean => script === 0x74656c75 ? false : script === 0x74616d6c ? code >= 0xbc6 && code <= 0xbc8
     : code === block + 0x3f || script === 0x62656e67 && (code === 0x9c7 || code === 0x9c8);
   allocate(glyphs.length);
   const source = glyphs.slice(); glyphs.length = 0;
@@ -88,7 +90,9 @@ export function* shapeIndic(glyphs: GlyphPosition[], substitution: GlyphSubstitu
     }
     if (substitution) yield* substitution.apply(syllable, vertical, step, allocate, script, language, [0x63636d70, 0x6c6f636c]);
     let base = -1, seenBelow = false;
-    let reph = ra(syllable[0]?.indic?.code) && syllable[1]?.indic?.code === halantCode && !syllable[2]?.joinControl && syllable.length > 2 ? syllable[0] : undefined;
+    let reph = ra(syllable[0]?.indic?.code) && syllable[1]?.indic?.code === halantCode
+      && (script === 0x74656c75 ? syllable[2]?.joinControl === 0x200d : !syllable[2]?.joinControl)
+      && syllable.length > 2 ? syllable[0] : undefined;
     const initialReph = reph;
     for (let i = syllable.length - 1; i >= 0; i--) {
       if (step()) yield;
@@ -116,7 +120,7 @@ export function* shapeIndic(glyphs: GlyphPosition[], substitution: GlyphSubstitu
       if (!(forms & 1) && (!(forms & 2) || seenBelow)) break;
       if (forms & 1) seenBelow = true;
     }
-    if (base < 0) { base = 0; reph = undefined; }
+    if (base < 0) { base = 0; if (script !== 0x74656c75) reph = undefined; }
     if (syllable[base]?.indic) syllable[base]!.indic!.base = true;
     for (let i = 0; i < syllable.length; i++) {
       if (step()) yield;
@@ -130,7 +134,10 @@ export function* shapeIndic(glyphs: GlyphPosition[], substitution: GlyphSubstitu
     const matras: GlyphPosition[] = [], above: GlyphPosition[] = [], rest: GlyphPosition[] = [];
     for (const glyph of syllable) {
       if (step()) yield;
-      (prebase(glyph.indic!.code) ? matras : script === 0x74616d6c && glyph.indic!.code === 0xbc0 ? above : rest).push(glyph);
+      const code = glyph.indic!.code;
+      (prebase(code) ? matras : script === 0x74616d6c && code === 0xbc0
+        || script === 0x74656c75 && category(code) === "Vowel_Dependent" && code !== 0xc43 && code !== 0xc44
+        ? above : rest).push(glyph);
     }
     // Tamil places successive left vowels nearest the start and above vowels
     // before right vowels, including in syllables with a dotted-circle base.
@@ -141,7 +148,9 @@ export function* shapeIndic(glyphs: GlyphPosition[], substitution: GlyphSubstitu
     for (let i = 0; i <= rest.length; i++) {
       if (step()) yield;
       if (i === prefix) for (const glyph of matras) { if (step()) yield; syllable.push(glyph); }
-      if (!placedAbove && (i === rest.length || category(rest[i]!.indic!.code) === "Vowel_Dependent"
+      // Telugu vowels precede subscript consonants; vocalic R and RR follow them.
+      if (!placedAbove && (script === 0x74656c75 ? i > 0 && rest[i - 1]!.indic!.base
+        : i === rest.length || category(rest[i]!.indic!.code) === "Vowel_Dependent"
         || i === rest.length - 1 && rest[i]!.indic!.code === halantCode)) {
         for (const glyph of above) { if (step()) yield; syllable.push(glyph); }
         placedAbove = true;

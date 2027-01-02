@@ -243,6 +243,8 @@ Gurmukhi text places pre-base vowels, below-base and post-base consonants,
 half forms, addak and tippi, including join controls and broken syllables.
 Tamil text splits two-part vowels, orders vowel signs around their base,
 and selects conjuncts, including join controls and broken syllables.
+Telugu text places vowels around subscript consonants, splits the AI vowel,
+selects conjuncts and explicit reph, and retains the font's mark advances.
 Metrics and outlines share these rules in horizontal and vertical text.
 Canonical normalization uses the selected font’s available glyphs, retaining
 separate letters and accents when a precomposed glyph is unavailable.

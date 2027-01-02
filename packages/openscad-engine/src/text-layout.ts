@@ -166,6 +166,17 @@ export function* layoutText(parameters: TextParameters, font: OpenTypeFont, step
     for (let i = clusters.length - 1; i >= 0; i--) for (const character of clusters[i]!) { if (step()) yield; characters.push(character); }
   }
   characters = yield* normalizeText(characters.join(""), font, step, allocate);
+  if (script === 0x74656c75) {
+    // Telugu AI combines an above-base vowel with its length mark.
+    const split: string[] = [];
+    allocate(characters.length);
+    for (const character of characters) {
+      if (step()) yield;
+      if (character === "\u0c48") { allocate(1); split.push("\u0c46", "\u0c56"); }
+      else split.push(character);
+    }
+    characters = split;
+  }
   if (script === 0x74616d6c) {
     // Tamil O, OO and AU surround their base with separate vowel components.
     const split: string[] = [];

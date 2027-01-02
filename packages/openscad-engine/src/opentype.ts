@@ -353,7 +353,8 @@ export class OpenTypeFont {
         : Math.round((this.advance(glyph.id) + (yield* this.advanceVariation("HVAR", glyph.id, step))) * scale) / scale;
       // Unicode mark classes are a fallback only when GDEF supplies none.
       glyph.mark = !!(layout?.isMark(glyph.id) || !glyphClasses && glyph.mark) && !glyph.indic?.spacing;
-      if (glyph.mark && !vertical) glyph.advanceX -= glyph.advance;
+      // Telugu fonts retain advances on subscript consonants and vowel marks.
+      if (glyph.mark && !vertical && script !== 0x74656c75) glyph.advanceX -= glyph.advance;
     }
     for (const glyph of glyphs) if (glyph.joinControl) {
       if (step()) yield;

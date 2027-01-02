@@ -26,6 +26,23 @@ test.each([open,`render(){${open}}`,`union(){${open}cube(0);}`])("retains standa
   expect(mesh.faces).toHaveLength(3);expect(diagnostics).toEqual([]);
 });
 
+test.each([3, 5, 6, 7])("rejects every open operand in a union of %s surfaces", async count => {
+  const diagnostics: Diagnostic[] = [];
+  const mesh = await buildGeometry((await evaluateScad(`union(){${open.repeat(count)}}`)).scene, { onDiagnostic: d => diagnostics.push(d) });
+  if (mesh?.dimension !== 3) throw new Error("Expected a mesh");
+  expect(mesh.faces).toEqual([]);
+  expect(diagnostics.filter(d => d.message.includes("not closed"))).toHaveLength(count);
+});
+
+test.each([
+  `union(){${open}cube(0);cube(0);}`,
+  `union(){union(){${open}${open}}${open}}`
+])("retains a single surface after evaluating empty child groups: %s", async source => {
+  const mesh = await buildGeometry((await evaluateScad(source)).scene);
+  if (mesh?.dimension !== 3) throw new Error("Expected a mesh");
+  expect(mesh.faces).toHaveLength(3);
+});
+
 test("hulls the referenced points of an open surface",async()=>{
   const mesh=await buildGeometry((await evaluateScad(`hull(){${open}}`)).scene);
   if(mesh?.dimension!==3)throw new Error("Expected a mesh");

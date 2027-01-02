@@ -186,6 +186,18 @@ function* combine(nodes: readonly SceneNode[], operation: "union" | "difference"
       return yield* quantizeRegion(yield* unionRegions(rounded, budget), budget, "intersection");
     }
     let level = geometries as Mesh[];
+    if (level.length > 2 && level.filter(mesh => mesh.faces.length && !collapsedVertices.has(mesh.vertices)).length > 1) {
+      // Convert all operands before reducing a multiway union. Rejected
+      // siblings can otherwise leave an unconverted open surface alone.
+      const solids: Mesh[] = [];
+      for (const mesh of level) {
+        if (!mesh.faces.length || collapsedVertices.has(mesh.vertices)) continue;
+        const solid = yield* orientSolid(mesh, budget);
+        if (solid) solids.push(solid); else invalidSolid(mesh);
+      }
+      if (!solids.length) return { dimension: 3, vertices: [], faces: [] };
+      level = solids;
+    }
     while (level.length > 1) {
       const next: Mesh[] = [];
       for (let i = 0; i < level.length; i += 2) {

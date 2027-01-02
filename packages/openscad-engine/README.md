@@ -29,7 +29,7 @@ const geometry = await buildGeometry(scene, { fonts });
 - Independent polygon and solid Boolean operations, primitives, affine
   transforms, resizing, polyhedra, convex hulls, linear extrusion and revolved
   profiles; offsets, planar hole filling, projection, cross sections and concave
-  Minkowski sums.
+  Minkowski sums; straight-skeleton and Voronoi roofs.
 - STL, OFF, OBJ and SVG assets read through your supplied filesystem callback.
   SVG supports paths, curves, strokes, transforms, internal references and
   selection by ID or Inkscape layer, with OpenSCAD's closed-path fill rules.

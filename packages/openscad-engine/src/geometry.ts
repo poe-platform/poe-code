@@ -16,6 +16,7 @@ import { linearExtrude, rotateExtrude } from "./extrude.js";
 import { convexHull } from "./hull.js";
 import { namedColors } from "./named-colors.js";
 import { offsetRegion } from "./offset.js";
+import { roofRegion } from "./roof.js";
 import { projectMesh } from "./projection.js";
 import { minkowski } from "./minkowski.js";
 import { finalizeMesh, triangulateFace, weldMesh } from "./topology.js";
@@ -447,6 +448,13 @@ function* build(node: SceneNode, context: BuildContext, depth: number, hullInput
         if (regionArea(contour) > 0) regions.push({ ...child, contours: [contour] });
       }
       return yield* unionRegions(regions, budget);
+    }
+    case "roof": {
+      const child = yield* combine(node.children, "union", context, depth + 1, 2);
+      if (child?.dimension !== 2) return undefined;
+      if (p.method !== undefined && p.method !== "straight" && p.method !== "voronoi")
+        context.onDiagnostic?.({ severity: "warning", message: `Unknown roof method '${formatValue(p.method, false)}'. Using 'voronoi'.`, location: node.location });
+      return yield* roofRegion(child, p.method === "straight" ? "straight" : "voronoi", quality, budget);
     }
     case "offset": {
       const child = yield* combine(node.children, "union", context, depth + 1, 2);

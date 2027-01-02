@@ -20,5 +20,5 @@ export const geometryParameters: Readonly<Record<string, readonly string[]>> = {
   rotate_extrude: ["angle", "start", "convexity"], surface: ["file", "center", "invert", "convexity"],
   import: ["file", "convexity", "layer", "origin", "scale", "center", "dpi", "id"],
   text: ["text", "size", "font", "direction", "language", "script", "halign", "valign", "spacing"],
-  fill: []
+  fill: [], roof: ["method", "convexity"]
 };

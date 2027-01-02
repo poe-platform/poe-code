@@ -1381,7 +1381,7 @@ fn interpolate(
             let blend = |a: f64, b: f64, t: f64| {
                 if a.is_nan() {
                     b
-                } else if b.is_nan() {
+                } else if b.is_nan() || a == b {
                     a
                 } else {
                     a + (b - a) * t
@@ -2990,5 +2990,105 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn color_constant_channels_match_recorded_extrapolation() {
+        let fixture = parse(include_str!("../test/color-constant-reference.json"));
+        let Value::Array(cases) = fixture.get("cases").unwrap() else {
+            panic!()
+        };
+        let mut failures = Vec::new();
+        for case in cases {
+            let spec = crate::value::object([(
+                "scales".into(),
+                Value::Array(vec![case.get("scale").unwrap().clone()]),
+            )]);
+            let context = crate::prepare::prepare(
+                &spec,
+                &Value::Null,
+                &Default::default(),
+                &mut Budget::new(1_000_000, 10_000),
+            )
+            .unwrap();
+            let scale = &context.scales["s"];
+            let Value::Array(samples) = case.get("samples").unwrap() else {
+                panic!()
+            };
+            for (index, sample) in samples.iter().enumerate() {
+                let raw = sample.get("input").unwrap();
+                let input = if let Some(tag) = raw.get("$number") {
+                    match text(tag).as_str() {
+                        "Infinity" => f64::INFINITY,
+                        "-Infinity" => f64::NEG_INFINITY,
+                        "NaN" => f64::NAN,
+                        _ => panic!(),
+                    }
+                } else {
+                    number(raw)
+                };
+                let actual = scale
+                    .map(&R::Number(input), &mut Budget::new(100_000, 1000))
+                    .unwrap();
+                let expected = sample.get("expected").unwrap();
+                let exact = if expected.get("$undefined").is_some() {
+                    matches!(actual, R::Undefined)
+                } else if let Some(tag) = expected.get("$number") {
+                    match (text(tag).as_str(), &actual) {
+                        ("NaN", R::Number(value)) => value.is_nan(),
+                        ("Infinity", R::Number(value)) => *value == f64::INFINITY,
+                        ("-Infinity", R::Number(value)) => *value == f64::NEG_INFINITY,
+                        _ => false,
+                    }
+                } else {
+                    actual
+                        .clone()
+                        .into_value(&mut Budget::new(100_000, 1000), 0)
+                        .unwrap()
+                        == *expected
+                };
+                if !exact {
+                    failures.push((
+                        text(case.get("id").unwrap()),
+                        index,
+                        format!("{actual:?}"),
+                        expected.clone(),
+                    ));
+                }
+                let before = scale.clone();
+                for array in [false, true] {
+                    let input = if array {
+                        R::array(vec![R::Number(input)])
+                    } else {
+                        R::Number(input)
+                    };
+                    let items = if array { 3 } else { 0 };
+                    let mut measured = Budget::new(100_000, items);
+                    let mapped = scale.map(&input, &mut measured).unwrap();
+                    let used = 100_000 - measured.remaining;
+                    assert!(
+                        scale
+                            .map(&input, &mut Budget::new(used - 1, items))
+                            .unwrap_err()
+                            .contains("operation limit")
+                    );
+                    if array {
+                        assert!(
+                            scale
+                                .map(&input, &mut Budget::new(used, items - 1))
+                                .unwrap_err()
+                                .contains("item limit")
+                        );
+                    }
+                    let recovered = scale.map(&input, &mut Budget::new(used, items)).unwrap();
+                    assert!(
+                        recovered == mapped
+                            || matches!((&recovered, &mapped), (R::Number(a), R::Number(b)) if a.is_nan() && b.is_nan())
+                    );
+                    assert_eq!(scale, &before);
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{failures:?}");
     }
 }

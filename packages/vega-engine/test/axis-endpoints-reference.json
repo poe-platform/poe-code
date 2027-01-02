@@ -1,0 +1,1502 @@
+[
+  {
+    "name": "bottom-unbound",
+    "spec": {
+      "width": 150,
+      "height": 100,
+      "padding": 8,
+      "autosize": {
+        "type": "pad",
+        "resize": true
+      },
+      "signals": [
+        {
+          "name": "reverse",
+          "value": false
+        },
+        {
+          "name": "offset",
+          "value": 6
+        },
+        {
+          "name": "bound",
+          "value": false
+        }
+      ],
+      "scales": [
+        {
+          "name": "s",
+          "type": "linear",
+          "domain": [
+            0,
+            1000
+          ],
+          "range": {
+            "signal": "reverse ? [150,0] : [0,150]"
+          },
+          "zero": false,
+          "nice": false
+        }
+      ],
+      "axes": [
+        {
+          "scale": "s",
+          "orient": "bottom",
+          "values": [
+            0,
+            500,
+            1000
+          ],
+          "format": ".1f",
+          "labelFont": "Arial",
+          "labelFontSize": 12,
+          "labelOverlap": true,
+          "labelBound": false,
+          "labelFlush": false,
+          "labelFlushOffset": 0,
+          "encode": {
+            "labels": {
+              "name": "endpointLabels"
+            }
+          }
+        }
+      ]
+    },
+    "states": [
+      {
+        "name": "initial",
+        "signals": {},
+        "dimensions": [
+          194,
+          134
+        ],
+        "labels": [
+          {
+            "text": "0.0",
+            "x": 0,
+            "y": 7,
+            "align": "center",
+            "baseline": "top",
+            "opacity": 1
+          },
+          {
+            "text": "500.0",
+            "x": 75,
+            "y": 7,
+            "align": "center",
+            "baseline": "top",
+            "opacity": 1
+          },
+          {
+            "text": "1000.0",
+            "x": 150,
+            "y": 7,
+            "align": "center",
+            "baseline": "top",
+            "opacity": 1
+          }
+        ]
+      },
+      {
+        "name": "reversed",
+        "signals": {
+          "reverse": true
+        },
+        "dimensions": [
+          194,
+          134
+        ],
+        "labels": [
+          {
+            "text": "0.0",
+            "x": 150,
+            "y": 7,
+            "align": "center",
+            "baseline": "top",
+            "opacity": 1
+          },
+          {
+            "text": "500.0",
+            "x": 75,
+            "y": 7,
+            "align": "center",
+            "baseline": "top",
+            "opacity": 1
+          },
+          {
+            "text": "1000.0",
+            "x": 0,
+            "y": 7,
+            "align": "center",
+            "baseline": "top",
+            "opacity": 1
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bottom-bound",
+    "spec": {
+      "width": 150,
+      "height": 100,
+      "padding": 8,
+      "autosize": {
+        "type": "pad",
+        "resize": true
+      },
+      "signals": [
+        {
+          "name": "reverse",
+          "value": false
+        },
+        {
+          "name": "offset",
+          "value": 6
+        },
+        {
+          "name": "bound",
+          "value": true
+        }
+      ],
+      "scales": [
+        {
+          "name": "s",
+          "type": "linear",
+          "domain": [
+            0,
+            1000
+          ],
+          "range": {
+            "signal": "reverse ? [150,0] : [0,150]"
+          },
+          "zero": false,
+          "nice": false
+        }
+      ],
+      "axes": [
+        {
+          "scale": "s",
+          "orient": "bottom",
+          "values": [
+            0,
+            500,
+            1000
+          ],
+          "format": ".1f",
+          "labelFont": "Arial",
+          "labelFontSize": 12,
+          "labelOverlap": true,
+          "labelBound": true,
+          "labelFlush": false,
+          "labelFlushOffset": 0,
+          "encode": {
+            "labels": {
+              "name": "endpointLabels"
+            }
+          }
+        }
+      ]
+    },
+    "states": [
+      {
+        "name": "initial",
+        "signals": {},
+        "dimensions": [
+          168,
+          134
+        ],
+        "labels": [
+          {
+            "text": "0.0",
+            "x": 0,
+            "y": 7,
+            "align": "center",
+            "baseline": "top",
+            "opacity": 0
+          },
+          {
+            "text": "500.0",
+            "x": 75,
+            "y": 7,
+            "align": "center",
+            "baseline": "top",
+            "opacity": 1
+          },
+          {
+            "text": "1000.0",
+            "x": 150,
+            "y": 7,
+            "align": "center",
+            "baseline": "top",
+            "opacity": 0
+          }
+        ]
+      },
+      {
+        "name": "reversed",
+        "signals": {
+          "reverse": true
+        },
+        "dimensions": [
+          168,
+          134
+        ],
+        "labels": [
+          {
+            "text": "0.0",
+            "x": 150,
+            "y": 7,
+            "align": "center",
+            "baseline": "top",
+            "opacity": 0
+          },
+          {
+            "text": "500.0",
+            "x": 75,
+            "y": 7,
+            "align": "center",
+            "baseline": "top",
+            "opacity": 1
+          },
+          {
+            "text": "1000.0",
+            "x": 0,
+            "y": 7,
+            "align": "center",
+            "baseline": "top",
+            "opacity": 0
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bottom-tolerance",
+    "spec": {
+      "width": 150,
+      "height": 100,
+      "padding": 8,
+      "autosize": {
+        "type": "pad",
+        "resize": true
+      },
+      "signals": [
+        {
+          "name": "reverse",
+          "value": false
+        },
+        {
+          "name": "offset",
+          "value": 6
+        },
+        {
+          "name": "bound",
+          "value": 18
+        }
+      ],
+      "scales": [
+        {
+          "name": "s",
+          "type": "linear",
+          "domain": [
+            0,
+            1000
+          ],
+          "range": {
+            "signal": "reverse ? [150,0] : [0,150]"
+          },
+          "zero": false,
+          "nice": false
+        }
+      ],
+      "axes": [
+        {
+          "scale": "s",
+          "orient": "bottom",
+          "values": [
+            0,
+            500,
+            1000
+          ],
+          "format": ".1f",
+          "labelFont": "Arial",
+          "labelFontSize": 12,
+          "labelOverlap": true,
+          "labelBound": 18,
+          "labelFlush": false,
+          "labelFlushOffset": 0,
+          "encode": {
+            "labels": {
+              "name": "endpointLabels"
+            }
+          }
+        }
+      ]
+    },
+    "states": [
+      {
+        "name": "initial",
+        "signals": {},
+        "dimensions": [
+          176,
+          134
+        ],
+        "labels": [
+          {
+            "text": "0.0",
+            "x": 0,
+            "y": 7,
+            "align": "center",
+            "baseline": "top",
+            "opacity": 1
+          },
+          {
+            "text": "500.0",
+            "x": 75,
+            "y": 7,
+            "align": "center",
+            "baseline": "top",
+            "opacity": 1
+          },
+          {
+            "text": "1000.0",
+            "x": 150,
+            "y": 7,
+            "align": "center",
+            "baseline": "top",
+            "opacity": 0
+          }
+        ]
+      },
+      {
+        "name": "reversed",
+        "signals": {
+          "reverse": true
+        },
+        "dimensions": [
+          176,
+          134
+        ],
+        "labels": [
+          {
+            "text": "0.0",
+            "x": 150,
+            "y": 7,
+            "align": "center",
+            "baseline": "top",
+            "opacity": 1
+          },
+          {
+            "text": "500.0",
+            "x": 75,
+            "y": 7,
+            "align": "center",
+            "baseline": "top",
+            "opacity": 1
+          },
+          {
+            "text": "1000.0",
+            "x": 0,
+            "y": 7,
+            "align": "center",
+            "baseline": "top",
+            "opacity": 0
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "left-bound",
+    "spec": {
+      "width": 150,
+      "height": 100,
+      "padding": 8,
+      "autosize": {
+        "type": "pad",
+        "resize": true
+      },
+      "signals": [
+        {
+          "name": "reverse",
+          "value": false
+        },
+        {
+          "name": "offset",
+          "value": 6
+        },
+        {
+          "name": "bound",
+          "value": true
+        }
+      ],
+      "scales": [
+        {
+          "name": "s",
+          "type": "linear",
+          "domain": [
+            0,
+            1000
+          ],
+          "range": {
+            "signal": "reverse ? [0,100] : [100,0]"
+          },
+          "zero": false,
+          "nice": false
+        }
+      ],
+      "axes": [
+        {
+          "scale": "s",
+          "orient": "left",
+          "values": [
+            0,
+            500,
+            1000
+          ],
+          "format": ".1f",
+          "labelFont": "Arial",
+          "labelFontSize": 12,
+          "labelOverlap": true,
+          "labelBound": true,
+          "labelFlush": false,
+          "labelFlushOffset": 0,
+          "encode": {
+            "labels": {
+              "name": "endpointLabels"
+            }
+          }
+        }
+      ]
+    },
+    "states": [
+      {
+        "name": "initial",
+        "signals": {},
+        "dimensions": [
+          204,
+          118
+        ],
+        "labels": [
+          {
+            "text": "0.0",
+            "x": -7,
+            "y": 100,
+            "align": "right",
+            "baseline": "middle",
+            "opacity": 0
+          },
+          {
+            "text": "500.0",
+            "x": -7,
+            "y": 50,
+            "align": "right",
+            "baseline": "middle",
+            "opacity": 1
+          },
+          {
+            "text": "1000.0",
+            "x": -7,
+            "y": 0,
+            "align": "right",
+            "baseline": "middle",
+            "opacity": 0
+          }
+        ]
+      },
+      {
+        "name": "reversed",
+        "signals": {
+          "reverse": true
+        },
+        "dimensions": [
+          204,
+          118
+        ],
+        "labels": [
+          {
+            "text": "0.0",
+            "x": -7,
+            "y": 0,
+            "align": "right",
+            "baseline": "middle",
+            "opacity": 0
+          },
+          {
+            "text": "500.0",
+            "x": -7,
+            "y": 50,
+            "align": "right",
+            "baseline": "middle",
+            "opacity": 1
+          },
+          {
+            "text": "1000.0",
+            "x": -7,
+            "y": 100,
+            "align": "right",
+            "baseline": "middle",
+            "opacity": 0
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "left-tolerance",
+    "spec": {
+      "width": 150,
+      "height": 100,
+      "padding": 8,
+      "autosize": {
+        "type": "pad",
+        "resize": true
+      },
+      "signals": [
+        {
+          "name": "reverse",
+          "value": false
+        },
+        {
+          "name": "offset",
+          "value": 6
+        },
+        {
+          "name": "bound",
+          "value": 4
+        }
+      ],
+      "scales": [
+        {
+          "name": "s",
+          "type": "linear",
+          "domain": [
+            0,
+            1000
+          ],
+          "range": {
+            "signal": "reverse ? [0,100] : [100,0]"
+          },
+          "zero": false,
+          "nice": false
+        }
+      ],
+      "axes": [
+        {
+          "scale": "s",
+          "orient": "left",
+          "values": [
+            0,
+            500,
+            1000
+          ],
+          "format": ".1f",
+          "labelFont": "Arial",
+          "labelFontSize": 12,
+          "labelOverlap": true,
+          "labelBound": 4,
+          "labelFlush": false,
+          "labelFlushOffset": 0,
+          "encode": {
+            "labels": {
+              "name": "endpointLabels"
+            }
+          }
+        }
+      ]
+    },
+    "states": [
+      {
+        "name": "initial",
+        "signals": {},
+        "dimensions": [
+          204,
+          118
+        ],
+        "labels": [
+          {
+            "text": "0.0",
+            "x": -7,
+            "y": 100,
+            "align": "right",
+            "baseline": "middle",
+            "opacity": 0
+          },
+          {
+            "text": "500.0",
+            "x": -7,
+            "y": 50,
+            "align": "right",
+            "baseline": "middle",
+            "opacity": 1
+          },
+          {
+            "text": "1000.0",
+            "x": -7,
+            "y": 0,
+            "align": "right",
+            "baseline": "middle",
+            "opacity": 0
+          }
+        ]
+      },
+      {
+        "name": "reversed",
+        "signals": {
+          "reverse": true
+        },
+        "dimensions": [
+          204,
+          118
+        ],
+        "labels": [
+          {
+            "text": "0.0",
+            "x": -7,
+            "y": 0,
+            "align": "right",
+            "baseline": "middle",
+            "opacity": 0
+          },
+          {
+            "text": "500.0",
+            "x": -7,
+            "y": 50,
+            "align": "right",
+            "baseline": "middle",
+            "opacity": 1
+          },
+          {
+            "text": "1000.0",
+            "x": -7,
+            "y": 100,
+            "align": "right",
+            "baseline": "middle",
+            "opacity": 0
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bottom-bound-overlap-disabled",
+    "spec": {
+      "width": 150,
+      "height": 100,
+      "padding": 8,
+      "autosize": {
+        "type": "pad",
+        "resize": true
+      },
+      "signals": [
+        {
+          "name": "reverse",
+          "value": false
+        },
+        {
+          "name": "offset",
+          "value": 6
+        },
+        {
+          "name": "bound",
+          "value": true
+        }
+      ],
+      "scales": [
+        {
+          "name": "s",
+          "type": "linear",
+          "domain": [
+            0,
+            1000
+          ],
+          "range": {
+            "signal": "reverse ? [150,0] : [0,150]"
+          },
+          "zero": false,
+          "nice": false
+        }
+      ],
+      "axes": [
+        {
+          "scale": "s",
+          "orient": "bottom",
+          "values": [
+            0,
+            500,
+            1000
+          ],
+          "format": ".1f",
+          "labelFont": "Arial",
+          "labelFontSize": 12,
+          "labelOverlap": false,
+          "labelBound": true,
+          "labelFlush": false,
+          "labelFlushOffset": 0,
+          "encode": {
+            "labels": {
+              "name": "endpointLabels"
+            }
+          }
+        }
+      ]
+    },
+    "states": [
+      {
+        "name": "initial",
+        "signals": {},
+        "dimensions": [
+          194,
+          134
+        ],
+        "labels": [
+          {
+            "text": "0.0",
+            "x": 0,
+            "y": 7,
+            "align": "center",
+            "baseline": "top",
+            "opacity": 1
+          },
+          {
+            "text": "500.0",
+            "x": 75,
+            "y": 7,
+            "align": "center",
+            "baseline": "top",
+            "opacity": 1
+          },
+          {
+            "text": "1000.0",
+            "x": 150,
+            "y": 7,
+            "align": "center",
+            "baseline": "top",
+            "opacity": 1
+          }
+        ]
+      },
+      {
+        "name": "reversed",
+        "signals": {
+          "reverse": true
+        },
+        "dimensions": [
+          194,
+          134
+        ],
+        "labels": [
+          {
+            "text": "0.0",
+            "x": 150,
+            "y": 7,
+            "align": "center",
+            "baseline": "top",
+            "opacity": 1
+          },
+          {
+            "text": "500.0",
+            "x": 75,
+            "y": 7,
+            "align": "center",
+            "baseline": "top",
+            "opacity": 1
+          },
+          {
+            "text": "1000.0",
+            "x": 0,
+            "y": 7,
+            "align": "center",
+            "baseline": "top",
+            "opacity": 1
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bottom-flush",
+    "spec": {
+      "width": 150,
+      "height": 100,
+      "padding": 8,
+      "autosize": {
+        "type": "pad",
+        "resize": true
+      },
+      "signals": [
+        {
+          "name": "reverse",
+          "value": false
+        },
+        {
+          "name": "offset",
+          "value": 6
+        },
+        {
+          "name": "bound",
+          "value": false
+        }
+      ],
+      "scales": [
+        {
+          "name": "s",
+          "type": "linear",
+          "domain": [
+            0,
+            1000
+          ],
+          "range": {
+            "signal": "reverse ? [150,0] : [0,150]"
+          },
+          "zero": false,
+          "nice": false
+        }
+      ],
+      "axes": [
+        {
+          "scale": "s",
+          "orient": "bottom",
+          "values": [
+            0,
+            500,
+            1000
+          ],
+          "format": ".1f",
+          "labelFont": "Arial",
+          "labelFontSize": 12,
+          "labelOverlap": true,
+          "labelBound": {
+            "signal": "bound"
+          },
+          "labelFlush": true,
+          "labelFlushOffset": {
+            "signal": "offset"
+          },
+          "encode": {
+            "labels": {
+              "name": "endpointLabels"
+            }
+          }
+        }
+      ]
+    },
+    "states": [
+      {
+        "name": "positive",
+        "signals": {},
+        "dimensions": [
+          168,
+          134
+        ],
+        "labels": [
+          {
+            "text": "0.0",
+            "x": 0,
+            "y": 7,
+            "dx": -6,
+            "align": "left",
+            "baseline": "top",
+            "opacity": 0
+          },
+          {
+            "text": "500.0",
+            "x": 75,
+            "y": 7,
+            "dx": 0,
+            "align": "center",
+            "baseline": "top",
+            "opacity": 1
+          },
+          {
+            "text": "1000.0",
+            "x": 150,
+            "y": 7,
+            "dx": 6,
+            "align": "right",
+            "baseline": "top",
+            "opacity": 0
+          }
+        ]
+      },
+      {
+        "name": "negative",
+        "signals": {
+          "offset": -6
+        },
+        "dimensions": [
+          168,
+          134
+        ],
+        "labels": [
+          {
+            "text": "0.0",
+            "x": 0,
+            "y": 7,
+            "dx": 6,
+            "align": "left",
+            "baseline": "top",
+            "opacity": 1
+          },
+          {
+            "text": "500.0",
+            "x": 75,
+            "y": 7,
+            "dx": 0,
+            "align": "center",
+            "baseline": "top",
+            "opacity": 1
+          },
+          {
+            "text": "1000.0",
+            "x": 150,
+            "y": 7,
+            "dx": -6,
+            "align": "right",
+            "baseline": "top",
+            "opacity": 1
+          }
+        ]
+      },
+      {
+        "name": "reversed",
+        "signals": {
+          "reverse": true
+        },
+        "dimensions": [
+          168,
+          134
+        ],
+        "labels": [
+          {
+            "text": "0.0",
+            "x": 150,
+            "y": 7,
+            "dx": -6,
+            "align": "right",
+            "baseline": "top",
+            "opacity": 1
+          },
+          {
+            "text": "500.0",
+            "x": 75,
+            "y": 7,
+            "dx": 0,
+            "align": "center",
+            "baseline": "top",
+            "opacity": 1
+          },
+          {
+            "text": "1000.0",
+            "x": 0,
+            "y": 7,
+            "dx": 6,
+            "align": "left",
+            "baseline": "top",
+            "opacity": 1
+          }
+        ]
+      },
+      {
+        "name": "true-half-pixel",
+        "signals": {
+          "offset": 0.5,
+          "bound": true
+        },
+        "dimensions": [
+          168,
+          134
+        ],
+        "labels": [
+          {
+            "text": "0.0",
+            "x": 150,
+            "y": 7,
+            "dx": 0.5,
+            "align": "right",
+            "baseline": "top",
+            "opacity": 1
+          },
+          {
+            "text": "500.0",
+            "x": 75,
+            "y": 7,
+            "dx": 0,
+            "align": "center",
+            "baseline": "top",
+            "opacity": 1
+          },
+          {
+            "text": "1000.0",
+            "x": 0,
+            "y": 7,
+            "dx": -0.5,
+            "align": "left",
+            "baseline": "top",
+            "opacity": 1
+          }
+        ]
+      },
+      {
+        "name": "numeric-half-pixel",
+        "signals": {
+          "bound": 1
+        },
+        "dimensions": [
+          168,
+          134
+        ],
+        "labels": [
+          {
+            "text": "0.0",
+            "x": 150,
+            "y": 7,
+            "dx": 0.5,
+            "align": "right",
+            "baseline": "top",
+            "opacity": 1
+          },
+          {
+            "text": "500.0",
+            "x": 75,
+            "y": 7,
+            "dx": 0,
+            "align": "center",
+            "baseline": "top",
+            "opacity": 1
+          },
+          {
+            "text": "1000.0",
+            "x": 0,
+            "y": 7,
+            "dx": -0.5,
+            "align": "left",
+            "baseline": "top",
+            "opacity": 1
+          }
+        ]
+      },
+      {
+        "name": "bound-zero",
+        "signals": {
+          "bound": 0
+        },
+        "dimensions": [
+          168,
+          134
+        ],
+        "labels": [
+          {
+            "text": "0.0",
+            "x": 150,
+            "y": 7,
+            "dx": 0.5,
+            "align": "right",
+            "baseline": "top",
+            "opacity": 1
+          },
+          {
+            "text": "500.0",
+            "x": 75,
+            "y": 7,
+            "dx": 0,
+            "align": "center",
+            "baseline": "top",
+            "opacity": 1
+          },
+          {
+            "text": "1000.0",
+            "x": 0,
+            "y": 7,
+            "dx": -0.5,
+            "align": "left",
+            "baseline": "top",
+            "opacity": 1
+          }
+        ]
+      },
+      {
+        "name": "negative-tolerance",
+        "signals": {
+          "bound": -1
+        },
+        "dimensions": [
+          168,
+          134
+        ],
+        "labels": [
+          {
+            "text": "0.0",
+            "x": 150,
+            "y": 7,
+            "dx": 0.5,
+            "align": "right",
+            "baseline": "top",
+            "opacity": 1
+          },
+          {
+            "text": "500.0",
+            "x": 75,
+            "y": 7,
+            "dx": 0,
+            "align": "center",
+            "baseline": "top",
+            "opacity": 1
+          },
+          {
+            "text": "1000.0",
+            "x": 0,
+            "y": 7,
+            "dx": -0.5,
+            "align": "left",
+            "baseline": "top",
+            "opacity": 1
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "left-flush",
+    "spec": {
+      "width": 150,
+      "height": 100,
+      "padding": 8,
+      "autosize": {
+        "type": "pad",
+        "resize": true
+      },
+      "signals": [
+        {
+          "name": "reverse",
+          "value": false
+        },
+        {
+          "name": "offset",
+          "value": 6
+        },
+        {
+          "name": "bound",
+          "value": false
+        }
+      ],
+      "scales": [
+        {
+          "name": "s",
+          "type": "linear",
+          "domain": [
+            0,
+            1000
+          ],
+          "range": {
+            "signal": "reverse ? [0,100] : [100,0]"
+          },
+          "zero": false,
+          "nice": false
+        }
+      ],
+      "axes": [
+        {
+          "scale": "s",
+          "orient": "left",
+          "values": [
+            0,
+            500,
+            1000
+          ],
+          "format": ".1f",
+          "labelFont": "Arial",
+          "labelFontSize": 12,
+          "labelOverlap": true,
+          "labelBound": {
+            "signal": "bound"
+          },
+          "labelFlush": true,
+          "labelFlushOffset": {
+            "signal": "offset"
+          },
+          "encode": {
+            "labels": {
+              "name": "endpointLabels"
+            }
+          }
+        }
+      ]
+    },
+    "states": [
+      {
+        "name": "positive",
+        "signals": {},
+        "dimensions": [
+          204,
+          118
+        ],
+        "labels": [
+          {
+            "text": "0.0",
+            "x": -7,
+            "y": 100,
+            "dy": 6,
+            "align": "right",
+            "baseline": "bottom",
+            "opacity": 0
+          },
+          {
+            "text": "500.0",
+            "x": -7,
+            "y": 50,
+            "dy": 0,
+            "align": "right",
+            "baseline": "middle",
+            "opacity": 1
+          },
+          {
+            "text": "1000.0",
+            "x": -7,
+            "y": 0,
+            "dy": -6,
+            "align": "right",
+            "baseline": "top",
+            "opacity": 0
+          }
+        ]
+      },
+      {
+        "name": "negative",
+        "signals": {
+          "offset": -6
+        },
+        "dimensions": [
+          210,
+          118
+        ],
+        "labels": [
+          {
+            "text": "0.0",
+            "x": -7,
+            "y": 100,
+            "dy": -6,
+            "align": "right",
+            "baseline": "bottom",
+            "opacity": 1
+          },
+          {
+            "text": "500.0",
+            "x": -7,
+            "y": 50,
+            "dy": 0,
+            "align": "right",
+            "baseline": "middle",
+            "opacity": 1
+          },
+          {
+            "text": "1000.0",
+            "x": -7,
+            "y": 0,
+            "dy": 6,
+            "align": "right",
+            "baseline": "top",
+            "opacity": 1
+          }
+        ]
+      },
+      {
+        "name": "reversed",
+        "signals": {
+          "reverse": true
+        },
+        "dimensions": [
+          210,
+          118
+        ],
+        "labels": [
+          {
+            "text": "0.0",
+            "x": -7,
+            "y": 0,
+            "dy": 6,
+            "align": "right",
+            "baseline": "top",
+            "opacity": 1
+          },
+          {
+            "text": "500.0",
+            "x": -7,
+            "y": 50,
+            "dy": 0,
+            "align": "right",
+            "baseline": "middle",
+            "opacity": 1
+          },
+          {
+            "text": "1000.0",
+            "x": -7,
+            "y": 100,
+            "dy": -6,
+            "align": "right",
+            "baseline": "bottom",
+            "opacity": 1
+          }
+        ]
+      },
+      {
+        "name": "true-half-pixel",
+        "signals": {
+          "offset": 0.5,
+          "bound": true
+        },
+        "dimensions": [
+          210,
+          118
+        ],
+        "labels": [
+          {
+            "text": "0.0",
+            "x": -7,
+            "y": 0,
+            "dy": -0.5,
+            "align": "right",
+            "baseline": "top",
+            "opacity": 0
+          },
+          {
+            "text": "500.0",
+            "x": -7,
+            "y": 50,
+            "dy": 0,
+            "align": "right",
+            "baseline": "middle",
+            "opacity": 1
+          },
+          {
+            "text": "1000.0",
+            "x": -7,
+            "y": 100,
+            "dy": 0.5,
+            "align": "right",
+            "baseline": "bottom",
+            "opacity": 1
+          }
+        ]
+      },
+      {
+        "name": "numeric-half-pixel",
+        "signals": {
+          "bound": 1
+        },
+        "dimensions": [
+          210,
+          118
+        ],
+        "labels": [
+          {
+            "text": "0.0",
+            "x": -7,
+            "y": 0,
+            "dy": -0.5,
+            "align": "right",
+            "baseline": "top",
+            "opacity": 0
+          },
+          {
+            "text": "500.0",
+            "x": -7,
+            "y": 50,
+            "dy": 0,
+            "align": "right",
+            "baseline": "middle",
+            "opacity": 1
+          },
+          {
+            "text": "1000.0",
+            "x": -7,
+            "y": 100,
+            "dy": 0.5,
+            "align": "right",
+            "baseline": "bottom",
+            "opacity": 1
+          }
+        ]
+      },
+      {
+        "name": "bound-zero",
+        "signals": {
+          "bound": 0
+        },
+        "dimensions": [
+          210,
+          118
+        ],
+        "labels": [
+          {
+            "text": "0.0",
+            "x": -7,
+            "y": 0,
+            "dy": -0.5,
+            "align": "right",
+            "baseline": "top",
+            "opacity": 0
+          },
+          {
+            "text": "500.0",
+            "x": -7,
+            "y": 50,
+            "dy": 0,
+            "align": "right",
+            "baseline": "middle",
+            "opacity": 1
+          },
+          {
+            "text": "1000.0",
+            "x": -7,
+            "y": 100,
+            "dy": 0.5,
+            "align": "right",
+            "baseline": "bottom",
+            "opacity": 1
+          }
+        ]
+      },
+      {
+        "name": "negative-tolerance",
+        "signals": {
+          "bound": -1
+        },
+        "dimensions": [
+          210,
+          119
+        ],
+        "labels": [
+          {
+            "text": "0.0",
+            "x": -7,
+            "y": 0,
+            "dy": -0.5,
+            "align": "right",
+            "baseline": "top",
+            "opacity": 1
+          },
+          {
+            "text": "500.0",
+            "x": -7,
+            "y": 50,
+            "dy": 0,
+            "align": "right",
+            "baseline": "middle",
+            "opacity": 1
+          },
+          {
+            "text": "1000.0",
+            "x": -7,
+            "y": 100,
+            "dy": 0.5,
+            "align": "right",
+            "baseline": "bottom",
+            "opacity": 1
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -5097,11 +5097,11 @@ impl Renderer<'_> {
                 visible[i] = keep;
             }
             for ((bounds, mut p, item, scene, _), mut visible) in labels.into_iter().zip(visible) {
-                if cfg.get("labelBound").is_some_and(truthy) {
-                    let tolerance = match cfg.get("labelBound") {
-                        Some(Value::Number(n)) => *n,
-                        _ => 0.,
-                    };
+                if overlap != "false"
+                    && text_config.get("labelBound").is_some_and(truthy)
+                    && let Some(tolerance) = cfg.get("labelBound").map(number).filter(|n| *n >= 0.)
+                {
+                    let tolerance = if tolerance == 0. { 1. } else { tolerance };
                     let axis = usize::from(vertical);
                     visible &=
                         bounds[axis] >= low - tolerance && bounds[axis + 2] <= high + tolerance;
@@ -9358,6 +9358,95 @@ mod tests {
                 assert_eq!(visible, [0., 2.], "{method}: {values}");
             }
         }
+    }
+
+    #[test]
+    fn axis_endpoints_match_recorded_bounds_flush_and_reversed_ranges() {
+        let Value::Array(cases) = spec(include_str!("../test/axis-endpoints-reference.json"))
+        else {
+            panic!()
+        };
+        let mut failures = Vec::new();
+        let mut states = 0;
+        for case in cases {
+            let source = case.get("spec").unwrap();
+            let mut budget = Budget::new(1_000_000, 100_000);
+            let mut context =
+                crate::prepare::prepare(source, &Value::Null, &BTreeMap::new(), &mut budget)
+                    .unwrap();
+            let Value::Array(steps) = case.get("states").unwrap() else {
+                panic!()
+            };
+            for step in steps {
+                states += 1;
+                let name = format!(
+                    "{} / {}",
+                    text(case.get("name").unwrap()),
+                    text(step.get("name").unwrap())
+                );
+                let Value::Object(signals) = step.get("signals").unwrap() else {
+                    panic!()
+                };
+                for (key, value) in signals {
+                    let key = String::from_utf16_lossy(key);
+                    let value = runtime(value.clone());
+                    context.signals.insert(key.clone(), value.clone());
+                    context
+                        .state
+                        .as_ref()
+                        .unwrap()
+                        .borrow_mut()
+                        .signals
+                        .entry("$".into())
+                        .or_default()
+                        .insert(key, value);
+                }
+                crate::prepare::refresh(&mut context, source, &mut budget).unwrap();
+                let output = render(source, &mut context, &mut budget).unwrap();
+                let Value::Array(dimensions) = step.get("dimensions").unwrap() else {
+                    panic!()
+                };
+                let size = format!(
+                    "width=\"{}\" height=\"{}\"",
+                    number(&dimensions[0]),
+                    number(&dimensions[1])
+                );
+                if !output.contains(&size) {
+                    failures.push(format!("{name}: viewport differs from {size}"));
+                }
+                let Value::Array(expected) = step.get("labels").unwrap() else {
+                    panic!()
+                };
+                let labels = context.data("endpointLabels").unwrap();
+                assert_eq!(labels.len(), expected.len(), "{name}");
+                for (label, expected) in labels.iter().zip(expected) {
+                    for key in ["text", "align", "baseline", "opacity"] {
+                        if label.field(key) != runtime(expected.get(key).unwrap().clone()) {
+                            failures.push(format!("{name}: {} {key}", label.field("text").text()));
+                        }
+                    }
+                    // Flush offsets may be folded into the position by the renderer.
+                    for (axis, offset) in [("x", "dx"), ("y", "dy")] {
+                        let actual = label.field(axis).number()
+                            + label.get(offset).map_or(0., |value| value.number());
+                        let expected = number(expected.get(axis).unwrap())
+                            + expected.get(offset).map_or(0., number);
+                        if !actual.is_finite() || (actual - expected).abs() > 1e-9 {
+                            failures.push(format!("{name}: effective {axis} differs"));
+                        }
+                    }
+                }
+                let visible = expected
+                    .iter()
+                    .filter(|label| label.get("opacity").is_none_or(|value| number(value) != 0.))
+                    .count();
+                if output.matches("<text ").count() != visible {
+                    failures.push(format!("{name}: painted label count differs"));
+                }
+            }
+        }
+        assert_eq!(states, 26);
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
 
     #[test]

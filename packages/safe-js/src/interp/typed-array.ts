@@ -36,11 +36,11 @@ export function createOwnedTypedArray(
   const owned = createTrackedProxy(view, {
     get(target, key, receiver) {
       // Preserve native SDK reads and iteration without publishing the target.
-      const intrinsic = Object.getOwnPropertyDescriptor(
+      const intrinsic = Object.hasOwn(target, key) ? undefined : Object.getOwnPropertyDescriptor(
         typedArrayPrototype,
         key,
       );
-      if (!Object.hasOwn(target, key) && intrinsic !== undefined) {
+      if (intrinsic !== undefined) {
         if (intrinsic.get !== undefined)
           return Reflect.get(target, key, target);
         if (key !== "constructor" && typeof intrinsic.value === "function") {

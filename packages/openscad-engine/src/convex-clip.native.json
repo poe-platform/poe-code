@@ -207,5 +207,81 @@
         4.95722
       ]
     }
+  },
+  {
+    "operation": "difference",
+    "offset": 0,
+    "source": "$fn=16;difference(){translate([-5,-5,0])cube([10,10,3]);for(a=[0:5])rotate([0,0,a*7])translate([0,0,-1])cylinder(r1=1.5,r2=3.25,h=5);}",
+    "volume": 246.41111555078618,
+    "bounds": {
+      "min": [
+        -5,
+        -5,
+        0
+      ],
+      "max": [
+        5,
+        5,
+        3
+      ]
+    },
+    "mode": "six overlapping 16-facet tapered cutters"
+  },
+  {
+    "operation": "difference",
+    "offset": 0,
+    "source": "$fn=20;difference(){translate([-5,-5,0])cube([10,10,3]);for(a=[0:5])rotate([0,0,a*7])translate([0,0,-1])cylinder(r1=1.5,r2=3.25,h=5);}",
+    "volume": 246.20432935135784,
+    "bounds": {
+      "min": [
+        -5,
+        -5,
+        0
+      ],
+      "max": [
+        5,
+        5,
+        3
+      ]
+    },
+    "mode": "six overlapping 20-facet tapered cutters"
+  },
+  {
+    "operation": "difference",
+    "offset": 0,
+    "source": "$fn=24;difference(){translate([-5,-5,0])cube([10,10,3]);for(a=[0:5])rotate([0,0,a*7])translate([0,0,-1])cylinder(r1=1.5,r2=3.25,h=5);}",
+    "volume": 246.2086568014725,
+    "bounds": {
+      "min": [
+        -5,
+        -5,
+        0
+      ],
+      "max": [
+        5,
+        5,
+        3
+      ]
+    },
+    "mode": "six overlapping 24-facet tapered cutters"
+  },
+  {
+    "operation": "difference",
+    "offset": 0,
+    "source": "$fn=30;difference(){translate([-5,-5,0])cube([10,10,3]);for(a=[0:5])rotate([0,0,a*7])translate([0,0,-1])cylinder(r1=1.5,r2=3.25,h=5);}",
+    "volume": 246.07279192515625,
+    "bounds": {
+      "min": [
+        -5,
+        -5,
+        0
+      ],
+      "max": [
+        5,
+        5,
+        3
+      ]
+    },
+    "mode": "six overlapping 30-facet tapered cutters"
   }
 ]

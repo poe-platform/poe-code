@@ -534,7 +534,7 @@ function* meshTree(mesh: Mesh, epsilon: number, budget: GeometryBudget): Generat
   const root: BspNode = { polygons: [] };
   const faces = yield* polygons(mesh, budget);
   if (!mesh.convex) { yield* build(root, faces, epsilon, budget); return root; }
-  if (faces.length > 32) {
+  if (faces.length > 16) {
     const bounds = meshBounds(mesh), origin: Vec3 = [0, 0, 0];
     for (const axis of [0, 1, 2] as const) origin[axis] = bounds.min[axis] + (bounds.max[axis] - bounds.min[axis]) / 2;
     // Coplanar hull triangles share a half-space. Retain every boundary face

@@ -242,3 +242,8 @@ the affected tree; `--hardwarnings` stops the command. Solid exports and
 cutoffs than native OpenSCAD's repeated rewrite passes. CLI negative values
 effectively remove this preview limit; the engine's hard resource budgets still
 apply. SDK limits must be nonnegative safe integers.
+
+Enable `--check-parameter-ranges=true` or SDK `checkParameterRanges: true` to
+report nonpositive primitive dimensions, invalid radii and singular scale
+values. These opt-in warnings leave the model unchanged, respect `--quiet`,
+and stop exports when combined with `--hardwarnings`.

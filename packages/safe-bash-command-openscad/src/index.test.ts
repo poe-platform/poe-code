@@ -640,3 +640,40 @@ test("rejects repeated or missing preview limits", async () => {
   expect(missing.exitCode).toBe(1);
   expect(missing.stderr).toContain("--csglimit requires a value");
 });
+
+test.each(parameterChecks)("matches native range-check flag parsing: $args", async ({ args, exitCode, warns }) => {
+  const flags = args.map(argument => argument.replace("--check-parameters", "--check-parameter-ranges"));
+  const result = await run(["model.scad", "-o", "out.echo", ...flags], "cube(-1);");
+  expect(result.exitCode, result.stderr).toBe(exitCode);
+  if (exitCode === 0) expect(result.stderr.includes("cube(size=-1, ...)")).toBe(warns);
+});
+
+test("builtin range checks support SDK defaults, CLI overrides and hardwarnings", async () => {
+  for (const [options, flags, exitCode] of [
+    [{}, [], 0],
+    [{ checkParameterRanges: true }, [], 1],
+    [{ checkParameterRanges: true }, ["--check-parameter-ranges=false"], 0],
+    [{ checkParameterRanges: false }, ["--check-parameter-ranges=true"], 1]
+  ] as const) {
+    const result = await run(["model.scad", "-o", "out.csg", "--hardwarnings", ...flags], "cube(-1);", options);
+    expect(result.exitCode, result.stderr).toBe(exitCode);
+    if (exitCode === 1) {
+      expect(result.stderr).toContain("cube(size=-1, ...)");
+      await expect(readFuseFile(result.fs, "/out.csg")).rejects.toThrow();
+    } else expect(new TextDecoder().decode(await readFuseFile(result.fs, "/out.csg"))).toContain("cube");
+  }
+  expect(() => createOpenScadCommand({ checkParameterRanges: 1 as unknown as boolean })).toThrow("checkParameterRanges must be a boolean");
+});
+
+test("range checks remain independent of user parameter checks and quiet output", async () => {
+  const range = await run(["model.scad", "-o", "out.csg", "--check-parameters=false", "--check-parameter-ranges=true"], "module m(){}m(extra=1);cube(-1);");
+  expect(range.exitCode, range.stderr).toBe(0);
+  expect(range.stderr).toContain("cube(size=-1, ...)");
+  expect(range.stderr).not.toContain("not specified as parameter");
+  const quiet = await run(["model.scad", "-o", "out.csg", "--check-parameter-ranges=true", "--quiet"], "cube(-1);");
+  expect(quiet.exitCode).toBe(0);
+  expect(quiet.stderr).toBe("");
+  const invalidType = await run(["model.scad", "-o", "out.off", "--check-parameter-ranges=false", "--hardwarnings"], "cube(true);");
+  expect(invalidType.exitCode).toBe(1);
+  expect(invalidType.stderr).toContain("Unable to convert cube(size=true");
+});

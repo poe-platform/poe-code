@@ -26,6 +26,7 @@ export interface Arguments {
   quiet: boolean;
   hardwarnings: boolean;
   checkParameters?: boolean;
+  checkParameterRanges?: boolean;
   csgLimit?: number;
   preview?: boolean | "throwntogether";
   help: boolean;
@@ -58,6 +59,7 @@ export const help = `Usage: openscad [options] input.scad
   --render --preview[=throwntogether]  Select rendered or preview images
   --csglimit COUNT         Limit normalized preview operations (default 100000)
   --check-parameters BOOL  Warn about undeclared or excess user arguments (default true)
+  --check-parameter-ranges BOOL  Warn about invalid numeric ranges (default false)
   --hardwarnings           Stop when evaluation reports a warning
   -q, --quiet              Suppress echo messages and warnings
   --help --version
@@ -222,11 +224,12 @@ export function parseArguments(args: readonly string[]): Arguments {
       // independent hard budgets are reached long before this effective ceiling.
       result.csgLimit = limit < 0 ? Number.MAX_SAFE_INTEGER : limit;
     }
-    else if (!end && name === "--check-parameters") {
-      if (result.checkParameters !== undefined) throw new Error("--check-parameters cannot be specified more than once");
+    else if (!end && (name === "--check-parameters" || name === "--check-parameter-ranges")) {
+      const key = name === "--check-parameters" ? "checkParameters" : "checkParameterRanges";
+      if (result[key] !== undefined) throw new Error(`${name} cannot be specified more than once`);
       const setting = value();
-      if (!setting) throw new Error("--check-parameters requires a value");
-      result.checkParameters = !["false", "off", "0"].includes(setting.toLowerCase());
+      if (!setting) throw new Error(`${name} requires a value`);
+      result[key] = !["false", "off", "0"].includes(setting.toLowerCase());
     }
     else if (!end && name === "--render") result.preview ??= false;
     else if (!end && name === "--preview") {

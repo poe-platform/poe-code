@@ -1753,7 +1753,19 @@ fn initialize_pass(
                     .and_then(|values| {
                         values
                             .into_iter()
-                            .map(|value| value.into_value(budget, 0))
+                            .map(|value| {
+                                if matches!(
+                                    kind.as_str(),
+                                    "linear" | "log" | "pow" | "sqrt" | "symlog" | "time" | "utc"
+                                ) && (matches!(domain, Value::Array(_))
+                                    || domain.get("signal").is_some())
+                                {
+                                    value.coercion_work(budget)?;
+                                    Ok(Value::Number(value.number()))
+                                } else {
+                                    value.into_value(budget, 0)
+                                }
+                            })
                             .collect()
                     })
                 })
@@ -2004,7 +2016,10 @@ fn initialize_pass(
                     let inner = if kind == "point" {
                         1.
                     } else {
-                        resolved.get("paddingInner").map(number).unwrap_or(padding)
+                        resolved
+                            .get("paddingInner")
+                            .map(number)
+                            .unwrap_or(padding)
                     };
                     let outer = resolved.get("paddingOuter").map(number).unwrap_or(padding);
                     vec![
@@ -2223,7 +2238,6 @@ pub fn domain_values(
             let producer = numeric.map(|name| format!("{name}/{index}"));
             let values = domain_values(&reference, context, budget, producer.as_deref())?;
             budget.items(all.len().saturating_add(values.len()))?;
-            budget.charge(values.len())?;
             all.extend(values);
         }
         if domain.get("sort").is_some_and(|v| *v != Value::Bool(false)) {
@@ -2290,6 +2304,9 @@ pub fn domain_values(
         budget.charge(1)?;
         budget.items(values.len().saturating_add(1))?;
         let value = if key.is_empty() {
+            if let R::String(value) = row {
+                budget.charge(value.len())?;
+            }
             row.clone()
         } else {
             row.field(&key)
@@ -4038,6 +4055,143 @@ mod typed_domain_reader_tests {
             domain_values(&domain, &context, &mut setup, None).unwrap(),
             expected
         );
+    }
+}
+
+#[cfg(test)]
+mod typed_domain_coercion_tests {
+    use super::*;
+
+    fn parse(source: &str) -> Value {
+        mcp_protocol_rust::json::parse(source.as_bytes(), Default::default()).unwrap()
+    }
+
+    #[test]
+    fn authored_continuous_domains_match_recorded_typed_coercions() {
+        let fixture = parse(include_str!("../test/typed-domain-coercion-reference.json"));
+        let Value::Array(cases) = fixture.get("cases").unwrap() else {
+            panic!()
+        };
+        let Value::Array(inputs) = fixture.get("inputs").unwrap() else {
+            panic!()
+        };
+        let mut failures = Vec::new();
+        for case in cases {
+            let kind = text(case.get("kind").unwrap());
+            let mode = text(case.get("mode").unwrap());
+            let Value::Array(expected) = case.get("expected").unwrap() else {
+                panic!()
+            };
+            for (input, expected) in inputs.iter().zip(expected) {
+                let expression = text(input.get("expression").unwrap());
+                let domain = if mode == "signal" {
+                    crate::value::object([("signal".into(), string(&format!("[{expression},8]")))])
+                } else {
+                    Value::Array(vec![
+                        crate::value::object([("signal".into(), string(&expression))]),
+                        Value::Number(8.),
+                    ])
+                };
+                let mut scale = parse(&format!(
+                    r#"{{"name":"s","type":"{kind}","range":[0,100],"zero":false,"nice":false,"exponent":2}}"#
+                ));
+                set_field(&mut scale, "domain", domain).unwrap();
+                let spec = crate::value::object([("scales".into(), Value::Array(vec![scale]))]);
+                let mut budget = Budget::new(1_000_000, 1000);
+                let context = prepare(&spec, &Value::Null, &BTreeMap::new(), &mut budget).unwrap();
+                let Value::Array(expected_domain) = expected.get("domain").unwrap() else {
+                    panic!()
+                };
+                let domain = &context.scales["s"].domain;
+                let mapped = context.scale("s", &R::Number(4.), &mut budget).unwrap();
+                let exact = |actual: f64, expected: f64| {
+                    actual.to_bits() == expected.to_bits() || actual.is_nan() && expected.is_nan()
+                };
+                let expected_map = number(expected.get("mapped").unwrap());
+                let map_matches = exact(mapped.number(), expected_map)
+                    || matches!(kind.as_str(), "log" | "pow" | "sqrt" | "symlog")
+                        && mapped.number().is_finite()
+                        && expected_map.is_finite()
+                        && mapped.number() != 0.
+                        && expected_map != 0.
+                        && (mapped.number() - expected_map).abs()
+                            <= 1e-10 * expected_map.abs().max(1.);
+                if map_matches && !exact(mapped.number(), expected_map) {
+                    eprintln!(
+                        "mapping ULP difference {kind}/{mode}/{}: actual={:?} expected={expected_map:?}",
+                        text(input.get("id").unwrap()),
+                        mapped.number()
+                    );
+                }
+                if domain.len() != expected_domain.len()
+                    || !domain.iter().zip(expected_domain).all(|(value, expected)| {
+                        matches!(value, Value::Number(_)) && exact(number(value), number(expected))
+                    })
+                    || !matches!(mapped, R::Number(_))
+                    || !map_matches
+                {
+                    failures.push(format!(
+                        "{kind}/{mode}/{}: domain={domain:?}, mapped={mapped:?}",
+                        text(input.get("id").unwrap())
+                    ));
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn authored_domain_coercion_preserves_cycles_and_prepays_numeric_reads() {
+        let spec = parse(
+            r#"{"scales":[{"name":"s","type":"linear","domain":[{"signal":"input"},8],"range":[0,100],"zero":false}]}"#,
+        );
+        let mut setup = Budget::new(100_000, 1000);
+        let mut cycle = R::object([]);
+        cycle.set_field("self", cycle.clone(), &mut setup).unwrap();
+        let mut array = R::array(vec![]);
+        array.set_field("0", array.clone(), &mut setup).unwrap();
+        for (value, expected) in [
+            (R::Number(-0.), -0.),
+            (cycle.clone(), f64::NAN),
+            (array.clone(), 0.),
+            (R::Undefined, f64::NAN),
+            (R::Null, 0.),
+        ] {
+            let mut context = RenderContext::default();
+            context.signals.insert("input".into(), value.clone());
+            initialize(&mut context, &spec, &BTreeMap::new(), &mut setup).unwrap();
+            let actual = number(&context.scales["s"].domain[0]);
+            assert!(actual.to_bits() == expected.to_bits() || actual.is_nan() && expected.is_nan());
+            assert_eq!(context.signals["input"], value);
+        }
+        assert_eq!(cycle.get("self"), Some(cycle.clone()));
+        assert_eq!(array.get("0"), Some(array.clone()));
+        cycle.set_field("self", R::Null, &mut setup).unwrap();
+        array.set_field("0", R::Null, &mut setup).unwrap();
+
+        let value = R::string(format!("{}2", " ".repeat(2048)));
+        let run = |budget: &mut Budget| {
+            let mut context = RenderContext::default();
+            context.signals.insert("input".into(), value.clone());
+            initialize(&mut context, &spec, &BTreeMap::new(), budget)?;
+            Ok::<_, String>(context)
+        };
+        let mut budget = Budget::new(1_000_000, 1000);
+        let context = run(&mut budget).unwrap();
+        let used = 1_000_000 - budget.remaining;
+        assert!(used > 2048);
+        assert_eq!(
+            context.scales["s"].domain,
+            [Value::Number(2.), Value::Number(8.)]
+        );
+        assert!(
+            run(&mut Budget::new(used - 1, 1000))
+                .unwrap_err()
+                .contains("operation limit")
+        );
+        let recovered = run(&mut Budget::new(used, 1000)).unwrap();
+        assert_eq!(recovered.scales["s"].domain, context.scales["s"].domain);
+        assert_eq!(recovered.signals["input"], value);
     }
 }
 

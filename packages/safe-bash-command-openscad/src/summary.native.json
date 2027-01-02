@@ -1,0 +1,123 @@
+[
+  {
+    "name": "default-camera",
+    "flags": [
+      "--summary=camera"
+    ],
+    "expected": {
+      "camera": {
+        "distance": 140.0,
+        "fov": 22.5,
+        "rotation": [
+          55.0,
+          0.0,
+          25.0
+        ],
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    }
+  },
+  {
+    "name": "gimbal-camera",
+    "flags": [
+      "--summary=camera",
+      "--camera=1,2,3,4,5,6,90"
+    ],
+    "expected": {
+      "camera": {
+        "distance": 90.0,
+        "fov": 22.5,
+        "rotation": [
+          4.0,
+          5.0,
+          6.0
+        ],
+        "translation": [
+          1.0,
+          2.0,
+          3.0
+        ]
+      }
+    }
+  },
+  {
+    "name": "vector-camera",
+    "flags": [
+      "--summary=camera",
+      "--camera=10,20,30,1,2,3"
+    ],
+    "expected": {
+      "camera": {
+        "distance": 33.67491648096547,
+        "fov": 22.5,
+        "rotation": [
+          36.69922520048988,
+          0.0,
+          153.43494882292202
+        ],
+        "translation": [
+          1.0,
+          2.0,
+          3.0
+        ]
+      }
+    }
+  },
+  {
+    "name": "fit-off",
+    "flags": [
+      "--summary=camera",
+      "--viewall",
+      "--autocenter"
+    ],
+    "expected": {
+      "camera": {
+        "distance": 140.0,
+        "fov": 22.5,
+        "rotation": [
+          55.0,
+          0.0,
+          25.0
+        ],
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    }
+  },
+  {
+    "name": "quiet",
+    "flags": [
+      "--summary=geometry",
+      "--quiet"
+    ],
+    "expected": {
+      "geometry": {
+        "convex": true,
+        "dimensions": 3,
+        "facets": 6,
+        "triangular": false
+      }
+    }
+  },
+  {
+    "name": "only-bounds",
+    "flags": [
+      "--summary=bounding-box"
+    ],
+    "expected": null
+  },
+  {
+    "name": "unknown",
+    "flags": [
+      "--summary=foo"
+    ],
+    "expected": null
+  }
+]

@@ -17,6 +17,8 @@ export interface Arguments {
   title?: string;
   colorScheme?: string;
   dependencies?: string;
+  summary?: string[];
+  summaryFile?: string;
   parameterFile?: string;
   parameterSet?: string;
   animationFrames?: number;
@@ -49,6 +51,8 @@ export const help = `Usage: openscad [options] input.scad
   --colorscheme NAME       PNG/HTML palette (default Cornfield), e.g. Metallic
   --title TEXT             Model or HTML title
   -d FILE                  Write Makefile dependencies
+  --summary CATEGORY       Repeat for geometry, bounding-box, time, camera, cache, all
+  --summary-file FILE      Write summary JSON; - writes stdout
   --render --preview       Select rendered or preview images
   --hardwarnings           Stop when evaluation reports a warning
   -q, --quiet              Suppress echo messages and warnings
@@ -196,6 +200,11 @@ export function parseArguments(args: readonly string[]): Arguments {
     } else if (!end && name === "--colorscheme") result.colorScheme = value();
     else if (!end && name === "--title") result.title = value();
     else if (!end && name === "-d") result.dependencies = value();
+    else if (!end && name === "--summary") (result.summary ??= []).push(value());
+    else if (!end && name === "--summary-file") {
+      result.summaryFile = value();
+      if (!result.summaryFile) throw new Error("summary filename must not be empty");
+    }
     else if (!end && (arg === "--quiet" || arg === "-q")) result.quiet = true;
     else if (!end && arg === "--hardwarnings") result.hardwarnings = true;
     else if (!end && arg === "--render") result.preview ??= false;

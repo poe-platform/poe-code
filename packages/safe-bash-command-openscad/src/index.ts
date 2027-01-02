@@ -12,6 +12,7 @@ import { imageColors } from "./colors.js";
 import { imageCamera } from "./camera.js";
 import { customizerDefinitions } from "./customizer.js";
 import { exportSyntax } from "./ast.js";
+import { createSummary, summaryText } from "./summary.js";
 
 export interface OpenScadLimits {
   readonly maxInputBytes: number;
@@ -48,6 +49,8 @@ export interface OpenScadCommandsOptions {
   readonly scales?: boolean;
   readonly animationFrames?: number;
   readonly animationSharding?: string;
+  readonly summary?: readonly string[];
+  readonly summaryFile?: string;
 }
 
 export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): CommandDefinition {
@@ -57,6 +60,8 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
   if (options.animationFrames !== undefined && (!Number.isSafeInteger(options.animationFrames) || options.animationFrames < 0)) throw new RangeError("animationFrames must be a nonnegative safe integer");
   if (options.axes !== undefined && typeof options.axes !== "boolean") throw new TypeError("axes must be a boolean");
   if (options.scales !== undefined && typeof options.scales !== "boolean") throw new TypeError("scales must be a boolean");
+  if (options.summary !== undefined && (!Array.isArray(options.summary) || options.summary.some(value => typeof value !== "string"))) throw new TypeError("summary must be an array of categories");
+  if (options.summaryFile !== undefined && (typeof options.summaryFile !== "string" || !options.summaryFile)) throw new TypeError("summaryFile must be a nonempty filename");
   const animationSharding = options.animationSharding === undefined ? undefined : parseAnimationSharding(options.animationSharding);
   const limits: OpenScadLimits = {
     maxInputBytes: 16 * 1024 * 1024, maxOutputBytes: 128 * 1024 * 1024,
@@ -79,7 +84,8 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
           await writeBytes(context.stdout, new TextEncoder().encode(args.help ? help : args.helpExport ? exportHelp : "openscad (independent Safe Bash engine)\n"), context.signal);
           return { exitCode: 0 };
         }
-        if (args.outputs.some(output => output.filename === "-") && context.stdout.ownedOutput)
+        const summaryFields = args.summary ?? options.summary ?? [], summaryFile = args.summaryFile ?? options.summaryFile;
+        if ((args.outputs.some(output => output.filename === "-") || summaryFile === "-") && context.stdout.ownedOutput)
           context = { ...context, signal: AbortSignal.any([context.signal, context.stdout.ownedOutput.consumerClosed]) };
         const files = new Map<string, Uint8Array>();
         let inputBytes = 0, outputBytes = 0, hostFailure: { reason: unknown } | undefined;
@@ -114,6 +120,7 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
         let source: string | undefined;
         for (let frame = firstFrame; frame < endFrame; frame++) {
           if (frame > firstFrame) await new Promise<void>(resolve => setTimeout(resolve, 0));
+          const started = performance.now();
           const outputs = args.outputs.map(output => {
             let filename = output.filename;
             if (animationFrames && output.format !== "echo") {
@@ -127,7 +134,8 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
           let ast = "";
           const hardWarning = new Error("stopped because --hardwarnings is enabled");
           try {
-            if (args.outputs.length > Math.floor(limits.maxFiles / (endFrame - firstFrame))) throw new RangeError("output file limit exceeded");
+            const summaryFiles = summaryFile && summaryFile !== "-" && outputs.some(output => !["echo", "csg", "param", "ast"].includes(output.format)) ? 1 : 0;
+            if (args.outputs.length > Math.floor((limits.maxFiles - summaryFiles) / (endFrame - firstFrame))) throw new RangeError("output file limit exceeded");
             if (animationFrames && args.outputs.some(output => output.filename === "-")) throw new Error("--animate is not supported when exporting to stdout");
             if (source === undefined) {
               const bytes = args.input === "-" ? await collectBytes(context.stdin, { signal: context.signal, maxBytes: limits.maxInputBytes }) : await readFile(args.input);
@@ -259,6 +267,7 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
             }
             const { geometry, echoes, csg, parameters } = modes.get(output.preview)!;
             let bytes: Uint8Array;
+            let camera: Camera | undefined;
             try {
               check();
               if (geometry && output.format !== "png" && output.format !== "html" && output.format !== "echo" && output.format !== "csg" && output.format !== "param"
@@ -267,7 +276,6 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
                 return { exitCode: 1 };
               }
               const controls = { ...limits, maxOutputBytes: limits.maxOutputBytes - outputBytes, signal: context.signal };
-              let camera: Camera | undefined;
               if (output.format === "png" || output.format === "pov" || output.format === "html" && (args.camera || args.projection || options.camera || args.viewAll || options.viewAll))
                 camera = imageCamera(geometry!, { ...args, viewAll: args.viewAll ?? options.viewAll ?? false, autoCenter: args.autoCenter ?? options.autoCenter ?? false }, options.camera);
               if (output.format === "echo") bytes = new TextEncoder().encode(echoes);
@@ -286,6 +294,26 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
               return { exitCode: 1 };
             }
             await write(bytes, output.filename, context.stdout, output.format === "echo" && frame > firstFrame);
+            if (geometry && !["echo", "csg", "param"].includes(output.format) && (summaryFile || summaryFields.length && !args.quiet)) {
+              try {
+                check();
+                if (!camera && output.format !== "html") {
+                  const settings = { ...args, viewAll: false, autoCenter: false };
+                  if (!args.camera && !options.camera) settings.camera = [0, 0, 0, 55, 0, 25, 140];
+                  camera = imageCamera(geometry, settings, options.camera);
+                }
+                const rotation = args.camera?.length === 7 ? args.camera.slice(3, 6) : !args.camera && !options.camera ? [55, 0, 25] : undefined;
+                const summary = await createSummary(output.preview ? undefined : geometry, summaryFields, { ...limits, signal: context.signal, started,
+                  ...(camera ? { camera } : {}), ...(rotation ? { rotation } : {}),
+                  cache: { entries: files.size, bytes: [...files.values()].reduce((sum, bytes) => sum + bytes.length, 0), max_size: limits.maxInputBytes } });
+                const text = summaryFile ? JSON.stringify(summary) : summaryText(summary);
+                await write(new TextEncoder().encode(text), summaryFile ?? "-", summaryFile ? context.stdout : context.stderr);
+              } catch (error) {
+                context.signal.throwIfAborted(); if (hostFailure) throw hostFailure.reason;
+                await writeBytes(context.stderr, new TextEncoder().encode(`openscad: ${error instanceof Error ? error.message : String(error)}\n`), context.signal);
+                return { exitCode: 1 };
+              }
+            }
           }
         }
         if (args.dependencies) {

@@ -172,6 +172,26 @@ SCAD-compatible source syntax. It preserves references to asset filenames and
 font names, so keep those resources available when opening it. Empty scenes can
 be exported. Function-valued geometry parameters cannot be serialized.
 
+Use repeated `--summary=geometry --summary=bounding-box` flags with
+`--summary-file=model.json` to save model dimensions and mesh or contour counts.
+Other categories are `time`, `camera`, `cache` and `all`; `--summary-file=-`
+writes JSON to stdout. Without a summary filename, requested information goes
+to stderr; `--quiet` suppresses that text but retains requested JSON files.
+The SDK exposes `summary: ["geometry", "bounding-box"]` and `summaryFile`;
+explicit CLI values replace those defaults. Summaries share output byte and
+file limits. Repeated exports and animation replace the summary file, leaving
+the last model or frame; stdout receives one JSON value per geometry export.
+Textual AST, CSG, echo and parameter exports do not produce summaries.
+
+Mesh counts describe this engine's geometry, and `cache.input_files` reports
+the actual input-file cache rather than native CGAL caches. Timing uses integer
+milliseconds. Geometry statistics are omitted for preview images and viewers;
+use `--render` for those statistics. Camera summaries retain the fitted PNG or
+POV-Ray viewpoint; HTML reports a camera when one was explicitly configured.
+Its automatic interactive viewer pose has no native CLI camera summary.
+Unrecognized summary categories are ignored, matching native OpenSCAD; an
+empty selection writes JSON `null`. `bounding-box` adds bounds to `geometry`.
+
 PDF exports planar geometry at true millimeter scale, with configurable paper,
 orientation, outlines, fills, grids, rulers and document metadata. Oversized
 drawings are clipped to the page. Use `--help-export` to list the

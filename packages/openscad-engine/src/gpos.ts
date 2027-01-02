@@ -1,3 +1,4 @@
+import { indicBlocks } from "./text-indic.js";
 import { OpenTypeLayout } from "./opentype-layout.js";
 
 export interface GlyphPosition {
@@ -294,7 +295,7 @@ export class GlyphPositioning extends OpenTypeLayout {
   *apply(glyphs: GlyphPosition[], step: () => boolean, allocate: (count: number) => void, script = 0x6c61746e, language = 0, vertical = false): Generator<void, boolean> {
     // Native vertical text enables mark attachment but neither kern nor vkrn.
     const kerning = vertical ? undefined : yield* this.lookups([0x6b65726e], step, allocate, script, language);
-    const marks = yield* this.lookups(script === 0x64657661 || script === 0x62656e67 || script === 0x67756a72 ? [0x6d61726b, 0x6d6b6d6b, ...vertical ? [] : [0x64697374], 0x6162766d, 0x626c776d] : [0x6d61726b, 0x6d6b6d6b], step, allocate, script, language); // mark, mkmk; Indic also dist, abvm, blwm
+    const marks = yield* this.lookups(script in indicBlocks ? [0x6d61726b, 0x6d6b6d6b, ...vertical ? [] : [0x64697374], 0x6162766d, 0x626c776d] : [0x6d61726b, 0x6d6b6d6b], step, allocate, script, language); // mark, mkmk; Indic also dist, abvm, blwm
     const cursive = vertical ? undefined : yield* this.lookups([0x63757273], step, allocate, script, language); // curs
     if (!kerning && !marks && !cursive) return false;
     const selected = new Set([...kerning ?? [], ...marks ?? [], ...cursive ?? []]);

@@ -226,6 +226,8 @@ Bengali and Assamese text split two-part vowels, place pre-base vowels and reph,
 select conjuncts and initial vowel forms, and respect join controls.
 Gujarati text places pre-base vowels and reph, selects conjuncts and half forms,
 and positions vowel signs with the supplied font's anchors.
+Gurmukhi text places pre-base vowels, below-base and post-base consonants,
+half forms, addak and tippi, including join controls and broken syllables.
 Metrics and outlines share these rules in horizontal and vertical text.
 Canonical normalization uses the selected font’s available glyphs, retaining
 separate letters and accents when a precomposed glyph is unavailable.

@@ -3,7 +3,15 @@ import type { GlyphPosition } from "./gpos.js";
 import type { GlyphSubstitution } from "./gsub.js";
 
 // Unicode 17: https://www.unicode.org/Public/17.0.0/ucd/IndicSyllabicCategory.txt
-// Shaping follows the OpenType dev2, bng2 and gjr2 models.
+// Supported OpenType Indic scripts and their Unicode block starts.
+export const indicBlocks: Readonly<Record<number, number>> = {
+  0x64657661: 0x900, // Devanagari
+  0x62656e67: 0x980, // Bengali
+  0x67757275: 0xa00, // Gurmukhi
+  0x67756a72: 0xa80 // Gujarati
+};
+
+// Shaping follows the OpenType dev2, bng2, gur2 and gjr2 models.
 // https://learn.microsoft.com/en-us/typography/script-development/devanagari
 // https://learn.microsoft.com/en-us/typography/script-development/bengali
 function category(code: number): string {
@@ -29,13 +37,13 @@ function baseCharacter(glyph: GlyphPosition): boolean {
 
 /** Basic forms stay within syllables; final presentation sees adjacent text. */
 export function* shapeIndic(glyphs: GlyphPosition[], substitution: GlyphSubstitution | undefined, glyphId: (code: number) => number, vertical: boolean, script: number, language: number, step: () => boolean, allocate: (count: number) => void): Generator<void> {
-  const block = script === 0x62656e67 ? 0x980 : script === 0x67756a72 ? 0xa80 : 0x900;
+  const block = indicBlocks[script]!;
   const halantCode = block + 0x4d;
-  const ra = (code: number | undefined): boolean => code === block + 0x30 || script === 0x62656e67 && code === 0x9f0;
+  const ra = (code: number | undefined): boolean => script !== 0x67757275 && (code === block + 0x30 || script === 0x62656e67 && code === 0x9f0);
   const prebase = (code: number): boolean => code === block + 0x3f || script === 0x62656e67 && (code === 0x9c7 || code === 0x9c8);
   allocate(glyphs.length);
   const source = glyphs.slice(); glyphs.length = 0;
-  const belowForms = new Map<number, boolean>();
+  const consonantForms = new Map<number, number>();
   for (let start = 0; start < source.length;) {
     if (step()) yield;
     const initial = script === 0x62656e67 && (start === 0 || !/[\p{Letter}\p{Mark}\p{Format}]/u.test(String.fromCodePoint(source[start - 1]!.indic!.code)));
@@ -47,7 +55,7 @@ export function* shapeIndic(glyphs: GlyphPosition[], substitution: GlyphSubstitu
       if (source[prefixEnd]?.joinControl) prefixEnd++;
     }
     const brokenPrefix = prefixEnd > start && category(source[prefixEnd]?.indic?.code ?? 0) === "Vowel_Dependent";
-    let finalSigns = initialCategory === "Bindu" || initialCategory === "Visarga" || initialCategory === "Cantillation_Mark";
+    let finalSigns = initialCategory === "Gemination_Mark" || initialCategory === "Bindu" || initialCategory === "Visarga" || initialCategory === "Cantillation_Mark";
     if (initialCategory !== "Number" && initialCategory !== "Avagraha" && (initialCategory || baseCharacter(first))) {
       while (end < source.length) {
         if (step()) yield;
@@ -60,10 +68,10 @@ export function* shapeIndic(glyphs: GlyphPosition[], substitution: GlyphSubstitu
           halant = true;
         } else if (glyph.joinControl || kind === "Nukta") {
           if (glyph.joinControl === 0x200c && halant && !brokenPrefix) { end++; break; }
-        } else if (kind === "Vowel_Dependent") {
+        } else if (kind === "Vowel_Dependent" || kind === "Consonant_Medial") {
           if (finalSigns || halant && !brokenPrefix) break;
           halant = false;
-        } else if (kind === "Bindu" || kind === "Visarga" || kind === "Cantillation_Mark") {
+        } else if (kind === "Gemination_Mark" || kind === "Bindu" || kind === "Visarga" || kind === "Cantillation_Mark") {
           finalSigns = true; halant = false;
         } else break;
         end++;
@@ -76,7 +84,7 @@ export function* shapeIndic(glyphs: GlyphPosition[], substitution: GlyphSubstitu
       if (id) { allocate(10); syllable.unshift({ id, x: 0, y: 0, advanceX: 0, advanceY: 0, indic: { code: 0x25cc } }); }
     }
     if (substitution) yield* substitution.apply(syllable, vertical, step, allocate, script, language, [0x63636d70, 0x6c6f636c]);
-    let base = -1;
+    let base = -1, seenBelow = false;
     let reph = ra(syllable[0]?.indic?.code) && syllable[1]?.indic?.code === halantCode && !syllable[2]?.joinControl && syllable.length > 2 ? syllable[0] : undefined;
     const initialReph = reph;
     for (let i = syllable.length - 1; i >= 0; i--) {
@@ -90,15 +98,20 @@ export function* shapeIndic(glyphs: GlyphPosition[], substitution: GlyphSubstitu
       if (!baseCharacter(glyph) || glyph === reph) continue;
       base = i;
       if (!consonant(glyph) || i === 0 || syllable[i - 1]?.joinControl || !substitution) break;
-      let below = belowForms.get(glyph.id);
-      if (below === undefined) {
-        allocate(20);
-        const probe: GlyphPosition[] = [{ id: glyphId(halantCode), x: 0, y: 0, advanceX: 0, advanceY: 0 }, { id: glyph.id, x: 0, y: 0, advanceX: 0, advanceY: 0 }];
-        yield* substitution.apply(probe, vertical, step, allocate, script, language, [0x626c7766, 0x70737466]);
-        below = probe.length === 1;
-        belowForms.set(glyph.id, below);
+      let forms = consonantForms.get(glyph.id);
+      if (forms === undefined) {
+        forms = 0;
+        for (const [feature, flag] of [[0x626c7766, 1], [0x70737466, 2]] as const) {
+          allocate(20);
+          const probe: GlyphPosition[] = [{ id: glyphId(halantCode), x: 0, y: 0, advanceX: 0, advanceY: 0 }, { id: glyph.id, x: 0, y: 0, advanceX: 0, advanceY: 0 }];
+          yield* substitution.apply(probe, vertical, step, allocate, script, language, [feature]);
+          if (probe.length === 1) forms |= flag;
+        }
+        consonantForms.set(glyph.id, forms);
       }
-      if (!below) break;
+      // A post-base consonant becomes the base when a below-base form follows.
+      if (!(forms & 1) && (!(forms & 2) || seenBelow)) break;
+      if (forms & 1) seenBelow = true;
     }
     if (base < 0) { base = 0; reph = undefined; }
     if (syllable[base]?.indic) syllable[base]!.indic!.base = true;
@@ -121,18 +134,20 @@ export function* shapeIndic(glyphs: GlyphPosition[], substitution: GlyphSubstitu
       if (i < rest.length) syllable.push(rest[i]!);
     }
     if (substitution) {
-      for (const feature of [0x6e756b74, 0x616b686e, 0x72706866, 0x726b7266, 0x626c7766, 0x68616c66, ...(script === 0x62656e67 ? [0x70737466] : []), 0x76617475, 0x636a6374]) {
+      for (const feature of [0x6e756b74, 0x616b686e, 0x72706866, 0x726b7266, 0x626c7766, 0x68616c66, ...(script === 0x62656e67 || script === 0x67757275 ? [0x70737466] : []), 0x76617475, 0x636a6374]) {
         const before = reph?.id, components = reph?.ligatureComponents;
         const postbase = new Map<GlyphPosition, number>();
+        let afterBase = false;
         if (feature === 0x70737466) for (const glyph of syllable) {
           if (step()) yield;
-          allocate(2); postbase.set(glyph, glyph.id);
+          if (afterBase) { allocate(2); postbase.set(glyph, glyph.id); }
+          if (glyph.indic?.base) afterBase = true;
         }
         yield* substitution.apply(syllable, vertical, step, allocate, script, language, [feature],
-          feature === 0x72706866 ? glyph => glyph === reph : feature === 0x68616c66 ? glyph => !!glyph.indic?.half : undefined);
+          feature === 0x72706866 ? glyph => glyph === reph : feature === 0x68616c66 ? glyph => !!glyph.indic?.half : feature === 0x70737466 ? glyph => postbase.has(glyph) : undefined);
         if (feature === 0x70737466) for (const glyph of syllable) {
           if (step()) yield;
-          if (postbase.get(glyph) !== glyph.id) glyph.indic!.postbase = true;
+          if (postbase.has(glyph) && postbase.get(glyph) !== glyph.id) glyph.indic!.postbase = true;
         }
         if (feature === 0x72706866 && reph && (reph.id !== before || reph.ligatureComponents !== components)) reph.indic!.reph = true;
       }
@@ -172,7 +187,7 @@ export function* shapeIndic(glyphs: GlyphPosition[], substitution: GlyphSubstitu
         if (step()) yield;
         if (glyph === reph) continue;
         const kind = category(glyph.indic!.code);
-        if (!placed && !targetGlyph && (kind === "Bindu" || kind === "Visarga" || kind === "Cantillation_Mark" || script === 0x62656e67 && (glyph.indic!.postbase || glyph.indic!.code === 0x9be || glyph.indic!.code === 0x9d7))) { reordered.push(reph); placed = true; }
+        if (!placed && !targetGlyph && (kind === "Gemination_Mark" || kind === "Bindu" || kind === "Visarga" || kind === "Cantillation_Mark" || script === 0x62656e67 && (glyph.indic!.postbase || glyph.indic!.code === 0x9be || glyph.indic!.code === 0x9d7))) { reordered.push(reph); placed = true; }
         reordered.push(glyph);
         if (glyph === targetGlyph) { reordered.push(reph); placed = true; }
       }

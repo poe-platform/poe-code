@@ -1,0 +1,6231 @@
+{
+  "reference": "OpenSCAD 2026.11-RC1 Manifold, binary STL coordinates",
+  "fonts": [
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "sha256": "2f0738909283b02ebf2b9f2c9eb6d27c1de85dc69043e3a22c6d14dd088bfe31"
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "sha256": "9ba5409a4a4252109fc8320fc91b3bffdb18c21b815b1e3e6b75b7e9ad28de30"
+    }
+  ],
+  "cases": [
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਕ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਕ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          0
+        ],
+        [
+          10.6138,
+          10.368
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          10.3667,
+          0
+        ]
+      ],
+      "volume": 43.74834388739821,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          0,
+          0
+        ],
+        "max": [
+          10.483320236206055,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਕਿ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਕਿ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕਿ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          0
+        ],
+        [
+          14.9304,
+          14.9376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          14.6833,
+          0
+        ]
+      ],
+      "volume": 73.74385959807503,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          0,
+          0
+        ],
+        "max": [
+          14.799960136413574,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਕੀ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਕੀ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕੀ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          0
+        ],
+        [
+          14.9286,
+          14.9376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          14.6833,
+          0
+        ]
+      ],
+      "volume": 73.96898032201338,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          0,
+          0
+        ],
+        "max": [
+          14.799960136413574,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਕੁ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਕੁ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕੁ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          -3.0336
+        ],
+        [
+          10.6138,
+          13.4016
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          10.3667,
+          0
+        ]
+      ],
+      "volume": 51.22646434847222,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -3.033360004425049,
+          0
+        ],
+        "max": [
+          10.483320236206055,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਕੂ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਕੂ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕੂ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          -4.78464
+        ],
+        [
+          10.6138,
+          15.1526
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          10.3667,
+          0
+        ]
+      ],
+      "volume": 57.403473782408966,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -4.78331995010376,
+          0
+        ],
+        "max": [
+          10.483320236206055,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਕੇ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਕੇ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕੇ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          0
+        ],
+        [
+          10.6138,
+          14.9376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          10.3667,
+          0
+        ]
+      ],
+      "volume": 51.70860297828918,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          0,
+          0
+        ],
+        "max": [
+          10.483320236206055,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਕੈ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਕੈ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕੈ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          0
+        ],
+        [
+          10.6138,
+          14.9376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          10.3667,
+          0
+        ]
+      ],
+      "volume": 55.74571957875301,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          0,
+          0
+        ],
+        "max": [
+          10.483320236206055,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਕੋ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਕੋ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕੋ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          0
+        ],
+        [
+          10.6138,
+          14.9376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          10.3667,
+          0
+        ]
+      ],
+      "volume": 53.305907018836294,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          0,
+          0
+        ],
+        "max": [
+          10.483320236206055,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਕੌ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਕੌ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕੌ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          0
+        ],
+        [
+          10.6138,
+          14.9376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          10.3667,
+          0
+        ]
+      ],
+      "volume": 56.007578470448266,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          0,
+          0
+        ],
+        "max": [
+          10.483320236206055,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਕ੍ਰ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਕ੍ਰ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕ੍ਰ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          -4.46976
+        ],
+        [
+          10.6138,
+          14.8378
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          10.3667,
+          0
+        ]
+      ],
+      "volume": 56.80397850011762,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -4.466639995574951,
+          0
+        ],
+        "max": [
+          10.483320236206055,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਰ੍ਕ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਰ੍ਕ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਰ੍ਕ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          -4.10112
+        ],
+        [
+          20.2638,
+          14.4691
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          20.0167,
+          0
+        ]
+      ],
+      "volume": 90.48092234838595,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -4.100039958953857,
+          0
+        ],
+        "max": [
+          20.133359909057617,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਰ੍ਕਿ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਰ੍ਕਿ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਰ੍ਕਿ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          -4.10112
+        ],
+        [
+          24.5804,
+          19.0387
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          24.3334,
+          0
+        ]
+      ],
+      "volume": 120.47644361215636,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -4.100039958953857,
+          0
+        ],
+        "max": [
+          24.450000762939453,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਰ੍ਕੋ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਰ੍ਕੋ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਰ੍ਕੋ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          -4.10112
+        ],
+        [
+          20.2638,
+          19.0387
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          20.0167,
+          0
+        ]
+      ],
+      "volume": 100.03848644991122,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -4.100039958953857,
+          0
+        ],
+        "max": [
+          20.133359909057617,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਕ੍ਸ਼",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਕ੍ਸ਼\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕ੍ਸ਼\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          -4.10112
+        ],
+        [
+          20.6579,
+          14.4691
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          20.4167,
+          0
+        ]
+      ],
+      "volume": 93.66636619602154,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -4.100039958953857,
+          0
+        ],
+        "max": [
+          20.5333194732666,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਕ੍ਸ਼ਿ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਕ੍ਸ਼ਿ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕ੍ਸ਼ਿ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          -4.10112
+        ],
+        [
+          24.9745,
+          19.0387
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          24.7333,
+          0
+        ]
+      ],
+      "volume": 123.66190055905196,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -4.100039958953857,
+          0
+        ],
+        "max": [
+          24.849960327148438,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਕ੍ਤ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਕ੍ਤ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕ੍ਤ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          -4.10112
+        ],
+        [
+          19.6441,
+          14.4691
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          19.4,
+          0
+        ]
+      ],
+      "volume": 87.01150234643987,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -4.100039958953857,
+          0
+        ],
+        "max": [
+          19.516679763793945,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਕ੍ਤਿ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਕ੍ਤਿ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕ੍ਤਿ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          -4.10112
+        ],
+        [
+          23.9608,
+          19.0387
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          23.7167,
+          0
+        ]
+      ],
+      "volume": 117.00702162538376,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -4.100039958953857,
+          0
+        ],
+        "max": [
+          23.83332061767578,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਜ੍ਞ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਜ੍ਞ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਜ੍ਞ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          -4.10112
+        ],
+        [
+          19.9075,
+          14.4691
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          19.65,
+          0
+        ]
+      ],
+      "volume": 91.75734120595408,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -4.100039958953857,
+          0
+        ],
+        "max": [
+          19.7833194732666,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਤ੍ਰ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਤ੍ਰ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਤ੍ਰ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          -4.46976
+        ],
+        [
+          9.42552,
+          14.8378
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.03336,
+          0
+        ]
+      ],
+      "volume": 48.510540622537874,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -4.466639995574951,
+          0
+        ],
+        "max": [
+          9.300000190734863,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਸਤ੍ਰ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਸਤ੍ਰ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਸਤ੍ਰ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          -4.46976
+        ],
+        [
+          19.3589,
+          14.8378
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          18.9667,
+          0
+        ]
+      ],
+      "volume": 88.91035387601222,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -4.466639995574951,
+          0
+        ],
+        "max": [
+          19.233360290527344,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਸ਼੍ਰੀ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਸ਼੍ਰੀ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਸ਼੍ਰੀ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          -4.46976
+        ],
+        [
+          14.6119,
+          19.4074
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          14.3666,
+          0
+        ]
+      ],
+      "volume": 84.85519334237631,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -4.466639995574951,
+          0
+        ],
+        "max": [
+          14.483280181884766,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਕ੍ਯ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਕ੍ਯ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕ੍ਯ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          0
+        ],
+        [
+          21.71,
+          10.368
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          21.4667,
+          0
+        ]
+      ],
+      "volume": 83.98709325284719,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          0,
+          0
+        ],
+        "max": [
+          21.58332061767578,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਰ੍ਯ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਰ੍ਯ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਰ੍ਯ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          0
+        ],
+        [
+          20.9934,
+          10.368
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          20.75,
+          0
+        ]
+      ],
+      "volume": 80.74343545108648,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          0,
+          0
+        ],
+        "max": [
+          20.866680145263672,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਰ੍‍ਯ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਰ੍‍ਯ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਰ੍‍ਯ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          -4.10112
+        ],
+        [
+          21.4926,
+          14.4691
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          21.2334,
+          0
+        ]
+      ],
+      "volume": 93.04649853444931,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -4.100039958953857,
+          0
+        ],
+        "max": [
+          21.36672019958496,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਰ੍‌ਯ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਰ੍‌ਯ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਰ੍‌ਯ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          -4.10112
+        ],
+        [
+          21.4926,
+          14.4691
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          21.2334,
+          0
+        ]
+      ],
+      "volume": 93.04649853444931,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -4.100039958953857,
+          0
+        ],
+        "max": [
+          21.36672019958496,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਕ੍",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਕ੍\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕ੍\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          -4.10112
+        ],
+        [
+          12.6413,
+          14.4691
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          10.3667,
+          0
+        ]
+      ],
+      "volume": 50.252277353427466,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -4.100039958953857,
+          0
+        ],
+        "max": [
+          12.516599655151367,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਕ੍‍",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਕ੍‍\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕ੍‍\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          -4.10112
+        ],
+        [
+          12.6413,
+          14.4691
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          10.3667,
+          0
+        ]
+      ],
+      "volume": 50.252277353427466,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -4.100039958953857,
+          0
+        ],
+        "max": [
+          12.516599655151367,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਕ੍‌ਕ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਕ੍‌ਕ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕ੍‌ਕ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          -4.10112
+        ],
+        [
+          20.9804,
+          14.4691
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          20.7334,
+          0
+        ]
+      ],
+      "volume": 93.72457657879582,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -4.100039958953857,
+          0
+        ],
+        "max": [
+          20.850000381469727,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਿ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਿ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਿ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          0
+        ],
+        [
+          12.5419,
+          14.9376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          13.75,
+          0
+        ]
+      ],
+      "volume": 35.80597573216833,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          0,
+          0
+        ],
+        "max": [
+          12.416640281677246,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਿੁ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਿੁ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਿੁ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          -3.0336
+        ],
+        [
+          12.5419,
+          17.9712
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          13.75,
+          0
+        ]
+      ],
+      "volume": 43.284096382266576,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -3.033360004425049,
+          0
+        ],
+        "max": [
+          12.416640281677246,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਰ੍ਕ੍",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਰ੍ਕ੍\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਰ੍ਕ੍\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          -4.10112
+        ],
+        [
+          22.2913,
+          14.4691
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          20.0167,
+          0
+        ]
+      ],
+      "volume": 96.98485498885277,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -4.100039958953857,
+          0
+        ],
+        "max": [
+          22.16663932800293,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਕਿਁ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਕਿਁ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕਿਁ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          0
+        ],
+        [
+          15.4252,
+          14.9376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          14.6833,
+          0
+        ]
+      ],
+      "volume": 85.75503833946526,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          0,
+          0
+        ],
+        "max": [
+          15.300000190734863,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਪੰਜਾਬੀ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਪੰਜਾਬੀ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਪੰਜਾਬੀ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          0
+        ],
+        [
+          38.6953,
+          14.9376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          38.45,
+          0
+        ]
+      ],
+      "volume": 169.40394692923803,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          0,
+          0
+        ],
+        "max": [
+          38.566680908203125,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਪੰਜਾਬ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਪੰਜਾਬ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਪੰਜਾਬ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          0
+        ],
+        [
+          34.391,
+          14.5843
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          34.1334,
+          0
+        ]
+      ],
+      "volume": 139.20301608093138,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          0,
+          0
+        ],
+        "max": [
+          34.266719818115234,
+          14.583359718322754,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਸ਼ਕਤੀ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਸ਼ਕਤੀ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਸ਼ਕਤੀ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          -0.1536
+        ],
+        [
+          34.012,
+          15.0912
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          33.7667,
+          0
+        ]
+      ],
+      "volume": 154.14231738711544,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -0.15000000596046448,
+          0
+        ],
+        "max": [
+          33.88331985473633,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਸ਼ਰਧਾ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਸ਼ਰਧਾ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਸ਼ਰਧਾ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          -0.1536
+        ],
+        [
+          33.7459,
+          10.5216
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          33.5,
+          0
+        ]
+      ],
+      "volume": 133.12610188679156,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -0.15000000596046448,
+          0
+        ],
+        "max": [
+          33.61668014526367,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਪ੍ਰਕਿਰਿਆ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਪ੍ਰਕਿਰਿਆ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਪ੍ਰਕਿਰਿਆ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          -4.46976
+        ],
+        [
+          55.0607,
+          19.4074
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          54.8167,
+          0
+        ]
+      ],
+      "volume": 242.89165213231786,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -4.466639995574951,
+          0
+        ],
+        "max": [
+          54.9333610534668,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਵਿਦਿਆਰਥੀ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਵਿਦਿਆਰਥੀ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਵਿਦਿਆਰਥੀ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          0
+        ],
+        [
+          68.8288,
+          14.9376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          68.5835,
+          0
+        ]
+      ],
+      "volume": 310.7961361623409,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          0,
+          0
+        ],
+        "max": [
+          68.70011901855469,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਮਿੱਤਰ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਮਿੱਤਰ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਮਿੱਤਰ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          0
+        ],
+        [
+          33.1752,
+          14.9376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          32.9334,
+          0
+        ]
+      ],
+      "volume": 150.24689876698454,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          0,
+          0
+        ],
+        "max": [
+          33.05004119873047,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਗੁਰੂ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਗੁਰੂ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਗੁਰੂ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          -4.78464
+        ],
+        [
+          22.3919,
+          15.1526
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          22.1501,
+          0
+        ]
+      ],
+      "volume": 115.59017827407447,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -4.78331995010376,
+          0
+        ],
+        "max": [
+          22.266719818115234,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਸਤਿ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਸਤਿ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਸਤਿ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          0
+        ],
+        [
+          23.5274,
+          14.9376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          23.2834,
+          0
+        ]
+      ],
+      "volume": 107.43059525108508,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          0,
+          0
+        ],
+        "max": [
+          23.399999618530273,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਸ੍ਰੀ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਸ੍ਰੀ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਸ੍ਰੀ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          -4.46976
+        ],
+        [
+          14.4953,
+          19.4074
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          14.25,
+          0
+        ]
+      ],
+      "volume": 81.8409021971274,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -4.466639995574951,
+          0
+        ],
+        "max": [
+          14.366640090942383,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਵਾਹਿਗੁਰੂ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਵਾਹਿਗੁਰੂ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਵਾਹਿਗੁਰੂ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          -4.78464
+        ],
+        [
+          49.6752,
+          19.7222
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          49.4334,
+          0
+        ]
+      ],
+      "volume": 235.37039063041638,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -4.78331995010376,
+          0
+        ],
+        "max": [
+          49.55004119873047,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "੍ਵ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"੍ਵ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"੍ਵ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.32864,
+          -5.20704
+        ],
+        [
+          6.96036,
+          13.7779
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.43332,
+          0
+        ]
+      ],
+      "volume": 19.47183811564015,
+      "bounds": {
+        "min": [
+          1.3333200216293335,
+          -5.199960231781006,
+          0
+        ],
+        "max": [
+          8.28335952758789,
+          8.566679954528809,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ੵ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ੵ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ੵ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.32864,
+          -5.20704
+        ],
+        [
+          8.0586,
+          13.7779
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.43332,
+          0
+        ]
+      ],
+      "volume": 13.58370654695332,
+      "bounds": {
+        "min": [
+          1.3333200216293335,
+          -5.199960231781006,
+          0
+        ],
+        "max": [
+          9.383279800415039,
+          8.566679954528809,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ੱ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ੱ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ੱ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.32864,
+          1.79712
+        ],
+        [
+          8.42724,
+          12.672
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.43332,
+          0
+        ]
+      ],
+      "volume": 13.681268917513194,
+      "bounds": {
+        "min": [
+          1.3333200216293335,
+          1.7999999523162842,
+          0
+        ],
+        "max": [
+          9.75,
+          14.466719627380371,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ੰ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ੰ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ੰ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.32864,
+          1.79712
+        ],
+        [
+          6.77376,
+          12.7872
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.43332,
+          0
+        ]
+      ],
+      "volume": 14.254790403247398,
+      "bounds": {
+        "min": [
+          1.3333200216293335,
+          1.7999999523162842,
+          0
+        ],
+        "max": [
+          8.100000381469727,
+          14.583359718322754,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਂ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਂ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਂ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.32864,
+          1.79712
+        ],
+        [
+          6.77376,
+          12.1267
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.43332,
+          0
+        ]
+      ],
+      "volume": 8.264375825709408,
+      "bounds": {
+        "min": [
+          1.3333200216293335,
+          1.7999999523162842,
+          0
+        ],
+        "max": [
+          8.100000381469727,
+          13.916640281677246,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਃ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਃ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਃ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.32864,
+          0
+        ],
+        [
+          13.8416,
+          10.368
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          16.1833,
+          0
+        ]
+      ],
+      "volume": 29.640939067883316,
+      "bounds": {
+        "min": [
+          1.3333200216293335,
+          0,
+          0
+        ],
+        "max": [
+          15.166680335998535,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਁ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਁ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਁ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.32864,
+          1.79712
+        ],
+        [
+          6.77376,
+          13.1405
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.43332,
+          0
+        ]
+      ],
+      "volume": 17.545590585696687,
+      "bounds": {
+        "min": [
+          1.3333200216293335,
+          1.7999999523162842,
+          0
+        ],
+        "max": [
+          8.100000381469727,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਕ਼",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਕ਼\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕ਼\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          -0.70656
+        ],
+        [
+          10.6138,
+          11.0746
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          10.3667,
+          0
+        ]
+      ],
+      "volume": 46.47836174058095,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -0.7000799775123596,
+          0
+        ],
+        "max": [
+          10.483320236206055,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਖ਼",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਖ਼\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਖ਼\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          -0.13824
+        ],
+        [
+          10.2067,
+          10.5062
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.96672,
+          0
+        ]
+      ],
+      "volume": 40.764546206915334,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -0.13332000374794006,
+          0
+        ],
+        "max": [
+          10.083359718322754,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਗ਼",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਗ਼\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਗ਼\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          -2.27328
+        ],
+        [
+          12.7411,
+          12.6413
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.5,
+          0
+        ]
+      ],
+      "volume": 56.95839276222458,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -2.2666800022125244,
+          0
+        ],
+        "max": [
+          12.616680145263672,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਜ਼",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਜ਼\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਜ਼\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          -0.1536
+        ],
+        [
+          10.6906,
+          10.5216
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          10.4334,
+          0
+        ]
+      ],
+      "volume": 44.730146500463235,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -0.15000000596046448,
+          0
+        ],
+        "max": [
+          10.566720008850098,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਫ਼",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਫ਼\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਫ਼\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          -1.60512
+        ],
+        [
+          9.89184,
+          11.9731
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.65004,
+          0
+        ]
+      ],
+      "volume": 46.44227484577419,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -1.6000800132751465,
+          0
+        ],
+        "max": [
+          9.766679763793945,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਸ਼",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਸ਼\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਸ਼\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          -0.1536
+        ],
+        [
+          10.2912,
+          10.5216
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          10.05,
+          0
+        ]
+      ],
+      "volume": 43.69014793509415,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -0.15000000596046448,
+          0
+        ],
+        "max": [
+          10.166640281677246,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਲ਼",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਲ਼\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਲ਼\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          -2.55744
+        ],
+        [
+          11.4739,
+          12.9254
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          11.2333,
+          0
+        ]
+      ],
+      "volume": 50.370368792676544,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -2.549999952316284,
+          0
+        ],
+        "max": [
+          11.349960327148438,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਰ੍ਕਿ੍",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਰ੍ਕਿ੍\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਰ੍ਕਿ੍\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          -4.10112
+        ],
+        [
+          26.608,
+          19.0387
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          24.3334,
+          0
+        ]
+      ],
+      "volume": 126.98037655666398,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -4.100039958953857,
+          0
+        ],
+        "max": [
+          26.483280181884766,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਕ੍੍ਕ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਕ੍੍ਕ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕ੍੍ਕ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          -4.10112
+        ],
+        [
+          30.4138,
+          14.4691
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          30.1667,
+          0
+        ]
+      ],
+      "volume": 106.03893663244735,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -4.100039958953857,
+          0
+        ],
+        "max": [
+          30.2833194732666,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਿ੍",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਿ੍\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਿ੍\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          -4.10112
+        ],
+        [
+          15.478,
+          19.0387
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          13.75,
+          0
+        ]
+      ],
+      "volume": 42.3098792826517,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -4.100039958953857,
+          0
+        ],
+        "max": [
+          15.349920272827148,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਾ੍",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਾ੍\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਾ੍\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.32864,
+          -4.10112
+        ],
+        [
+          13.6265,
+          14.4691
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          13.35,
+          0
+        ]
+      ],
+      "volume": 23.393461753491806,
+      "bounds": {
+        "min": [
+          1.3333200216293335,
+          -4.100039958953857,
+          0
+        ],
+        "max": [
+          14.949959754943848,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "੧",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"੧\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"੧\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.9984,
+          0
+        ],
+        [
+          7.50336,
+          10.537
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.18336,
+          0
+        ]
+      ],
+      "volume": 27.462915256303408,
+      "bounds": {
+        "min": [
+          0.9999600052833557,
+          0,
+          0
+        ],
+        "max": [
+          8.499959945678711,
+          10.53335952758789,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ੴ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ੴ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ੴ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.9984,
+          0
+        ],
+        [
+          24.5376,
+          14.7072
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          24.7333,
+          0
+        ]
+      ],
+      "volume": 98.33833658757037,
+      "bounds": {
+        "min": [
+          0.9999600052833557,
+          0,
+          0
+        ],
+        "max": [
+          25.53335952758789,
+          14.699999809265137,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਰ੍ਯ੍ਕ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਰ੍ਯ੍ਕ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਰ੍ਯ੍ਕ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          -4.10112
+        ],
+        [
+          31.8472,
+          14.4691
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          31.6001,
+          0
+        ]
+      ],
+      "volume": 143.00299726259072,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -4.100039958953857,
+          0
+        ],
+        "max": [
+          31.716720581054688,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਰ੍ਯ੍ਕਿ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਰ੍ਯ੍ਕਿ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਰ੍ਯ੍ਕਿ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          -4.10112
+        ],
+        [
+          36.1638,
+          19.0387
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          35.9167,
+          0
+        ]
+      ],
+      "volume": 172.99849059256246,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -4.100039958953857,
+          0
+        ],
+        "max": [
+          36.03335952758789,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਰ੍ਯ੍ਰ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਰ੍ਯ੍ਰ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਰ੍ਯ੍ਰ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          -4.46976
+        ],
+        [
+          22.1089,
+          14.8378
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          21.2334,
+          0
+        ]
+      ],
+      "volume": 103.9909078939909,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -4.466639995574951,
+          0
+        ],
+        "max": [
+          21.983400344848633,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਰ੍ਯ੍ਰਿ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਰ੍ਯ੍ਰਿ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਰ੍ਯ੍ਰਿ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          -4.46976
+        ],
+        [
+          26.4256,
+          19.4074
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          25.55,
+          0
+        ]
+      ],
+      "volume": 133.9864020415577,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -4.466639995574951,
+          0
+        ],
+        "max": [
+          26.300039291381836,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਰ੍ਯ੍ਵ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਰ੍ਯ੍ਵ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਰ੍ਯ੍ਵ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          -5.20704
+        ],
+        [
+          21.4926,
+          15.575
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          21.2334,
+          0
+        ]
+      ],
+      "volume": 106.98392480901335,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -5.199960231781006,
+          0
+        ],
+        "max": [
+          21.36672019958496,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਰ੍ਯ੍ਹ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ਰ੍ਯ੍ਹ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਰ੍ਯ੍ਹ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          -5.20704
+        ],
+        [
+          21.4926,
+          15.575
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          21.2334,
+          0
+        ]
+      ],
+      "volume": 106.49707061687211,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -5.199960231781006,
+          0
+        ],
+        "max": [
+          21.36672019958496,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਕਿ",
+      "direction": "rtl",
+      "source": "use <sans.ttf> m=textmetrics(\"ਕਿ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"rtl\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕਿ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"rtl\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          0
+        ],
+        [
+          14.9304,
+          14.9376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          14.6833,
+          0
+        ]
+      ],
+      "volume": 73.74385959807503,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          0,
+          0
+        ],
+        "max": [
+          14.799960136413574,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਰ੍ਕੋ",
+      "direction": "rtl",
+      "source": "use <sans.ttf> m=textmetrics(\"ਰ੍ਕੋ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"rtl\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਰ੍ਕੋ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"rtl\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          -4.10112
+        ],
+        [
+          20.8422,
+          19.0387
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          20.0167,
+          0
+        ]
+      ],
+      "volume": 100.03848305181565,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -4.100039958953857,
+          0
+        ],
+        "max": [
+          20.7166805267334,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਪੰਜਾਬੀ",
+      "direction": "rtl",
+      "source": "use <sans.ttf> m=textmetrics(\"ਪੰਜਾਬੀ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"rtl\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਪੰਜਾਬੀ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"rtl\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          0
+        ],
+        [
+          38.8417,
+          14.9376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          38.45,
+          0
+        ]
+      ],
+      "volume": 169.40394921728398,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          0,
+          0
+        ],
+        "max": [
+          38.716678619384766,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਮਿੱਤਰ",
+      "direction": "rtl",
+      "source": "use <sans.ttf> m=textmetrics(\"ਮਿੱਤਰ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"rtl\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਮਿੱਤਰ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"rtl\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          0
+        ],
+        [
+          33.3788,
+          14.9376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          32.9334,
+          0
+        ]
+      ],
+      "volume": 150.24690428510291,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          0,
+          0
+        ],
+        "max": [
+          33.25008010864258,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਕ੍‌ਕ",
+      "direction": "rtl",
+      "source": "use <sans.ttf> m=textmetrics(\"ਕ੍‌ਕ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"rtl\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕ੍‌ਕ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"rtl\",$fn=12);",
+      "metrics": [
+        [
+          -0.12288,
+          -4.10112
+        ],
+        [
+          23.008,
+          14.4691
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          20.7334,
+          0
+        ]
+      ],
+      "volume": 93.72457757719256,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -4.100039958953857,
+          0
+        ],
+        "max": [
+          22.88327980041504,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਕਿ",
+      "direction": "ttb",
+      "source": "use <sans.ttf> m=textmetrics(\"ਕਿ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ttb\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕਿ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ttb\",$fn=12);",
+      "metrics": [
+        [
+          -5.30616,
+          -37.7833
+        ],
+        [
+          10.6138,
+          34.3876
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -43.4666
+        ]
+      ],
+      "volume": 74.01990997617105,
+      "bounds": {
+        "min": [
+          -5.299920082092285,
+          -37.783321380615234,
+          0
+        ],
+        "max": [
+          5.300039768218994,
+          -3.3999600410461426,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਰ੍ਕੋ",
+      "direction": "ttb",
+      "source": "use <sans.ttf> m=textmetrics(\"ਰ੍ਕੋ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ttb\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਰ੍ਕੋ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ttb\",$fn=12);",
+      "metrics": [
+        [
+          -5.30616,
+          -37.7833
+        ],
+        [
+          10.8338,
+          34.1513
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -65.2
+        ]
+      ],
+      "volume": 100.31453583038962,
+      "bounds": {
+        "min": [
+          -5.299920082092285,
+          -37.783321380615234,
+          0
+        ],
+        "max": [
+          5.525040149688721,
+          -3.633359909057617,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਪੰਜਾਬੀ",
+      "direction": "ttb",
+      "source": "use <sans.ttf> m=textmetrics(\"ਪੰਜਾਬੀ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ttb\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਪੰਜਾਬੀ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ttb\",$fn=12);",
+      "metrics": [
+        [
+          -5.22288,
+          -127
+        ],
+        [
+          10.4448,
+          121.318
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -130.4
+        ]
+      ],
+      "volume": 170.52782141843994,
+      "bounds": {
+        "min": [
+          -5.216639995574951,
+          -126.99996185302734,
+          0
+        ],
+        "max": [
+          5.216639995574951,
+          -5.683320045471191,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਮਿੱਤਰ",
+      "direction": "ttb",
+      "source": "use <sans.ttf> m=textmetrics(\"ਮਿੱਤਰ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ttb\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਮਿੱਤਰ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ttb\",$fn=12);",
+      "metrics": [
+        [
+          -5.08956,
+          -102.983
+        ],
+        [
+          10.2503,
+          99.5875
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -108.667
+        ]
+      ],
+      "volume": 151.075024491669,
+      "bounds": {
+        "min": [
+          -5.083320140838623,
+          -102.9832763671875,
+          0
+        ],
+        "max": [
+          5.15831995010376,
+          -3.3999600410461426,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਕ੍‌ਕ",
+      "direction": "ttb",
+      "source": "use <sans.ttf> m=textmetrics(\"ਕ੍‌ਕ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ttb\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕ੍‌ਕ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"ttb\",$fn=12);",
+      "metrics": [
+        [
+          -5.30616,
+          -37.7833
+        ],
+        [
+          12.6413,
+          34.1513
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -43.4666
+        ]
+      ],
+      "volume": 94.00062564641722,
+      "bounds": {
+        "min": [
+          -5.299920082092285,
+          -37.783321380615234,
+          0
+        ],
+        "max": [
+          7.333320140838623,
+          -3.633359909057617,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਕਿ",
+      "direction": "btt",
+      "source": "use <sans.ttf> m=textmetrics(\"ਕਿ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"btt\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕਿ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"btt\",$fn=12);",
+      "metrics": [
+        [
+          -5.30616,
+          -37.7833
+        ],
+        [
+          10.6138,
+          34.3876
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -43.4666
+        ]
+      ],
+      "volume": 74.01990997617105,
+      "bounds": {
+        "min": [
+          -5.299920082092285,
+          -37.783321380615234,
+          0
+        ],
+        "max": [
+          5.300039768218994,
+          -3.3999600410461426,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਰ੍ਕੋ",
+      "direction": "btt",
+      "source": "use <sans.ttf> m=textmetrics(\"ਰ੍ਕੋ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"btt\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਰ੍ਕੋ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"btt\",$fn=12);",
+      "metrics": [
+        [
+          -5.30616,
+          -61.5678
+        ],
+        [
+          10.8338,
+          60.4554
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -65.2
+        ]
+      ],
+      "volume": 100.31455209606438,
+      "bounds": {
+        "min": [
+          -5.299920082092285,
+          -61.56671905517578,
+          0
+        ],
+        "max": [
+          5.525040149688721,
+          -1.1166000366210938,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਪੰਜਾਬੀ",
+      "direction": "btt",
+      "source": "use <sans.ttf> m=textmetrics(\"ਪੰਜਾਬੀ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"btt\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਪੰਜਾਬੀ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"btt\",$fn=12);",
+      "metrics": [
+        [
+          -5.22288,
+          -121.171
+        ],
+        [
+          10.4448,
+          115.489
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -130.4
+        ]
+      ],
+      "volume": 170.52781443961052,
+      "bounds": {
+        "min": [
+          -5.216639995574951,
+          -121.16664123535156,
+          0
+        ],
+        "max": [
+          5.216639995574951,
+          -5.683320045471191,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਮਿੱਤਰ",
+      "direction": "btt",
+      "source": "use <sans.ttf> m=textmetrics(\"ਮਿੱਤਰ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"btt\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਮਿੱਤਰ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"btt\",$fn=12);",
+      "metrics": [
+        [
+          -5.08956,
+          -99.3209
+        ],
+        [
+          10.2503,
+          93.6389
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -108.667
+        ]
+      ],
+      "volume": 151.07507155633834,
+      "bounds": {
+        "min": [
+          -5.083320140838623,
+          -99.31668090820312,
+          0
+        ],
+        "max": [
+          5.15831995010376,
+          -5.683320045471191,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Sans Fixture",
+      "text": "ਕ੍‌ਕ",
+      "direction": "btt",
+      "source": "use <sans.ttf> m=textmetrics(\"ਕ੍‌ਕ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"btt\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕ੍‌ਕ\",size=12,font=\"SCAD Gurmukhi Sans Fixture\",direction=\"btt\",$fn=12);",
+      "metrics": [
+        [
+          -5.30616,
+          -39.8345
+        ],
+        [
+          12.6413,
+          34.1525
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -43.4666
+        ]
+      ],
+      "volume": 94.00061560324141,
+      "bounds": {
+        "min": [
+          -5.299920082092285,
+          -39.83340072631836,
+          0
+        ],
+        "max": [
+          7.333320140838623,
+          -5.683320045471191,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਕ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਕ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -0.50688
+        ],
+        [
+          10.7674,
+          10.8749
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.6,
+          0
+        ]
+      ],
+      "volume": 40.34588670603637,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -0.5000399947166443,
+          0
+        ],
+        "max": [
+          10.183320045471191,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਕਿ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਕਿ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕਿ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -0.50688
+        ],
+        [
+          15.0673,
+          15.744
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          13.9,
+          0
+        ]
+      ],
+      "volume": 70.44719602484747,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -0.5000399947166443,
+          0
+        ],
+        "max": [
+          14.483280181884766,
+          15.233400344848633,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਕੀ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਕੀ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕੀ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -0.50688
+        ],
+        [
+          15.3523,
+          15.8131
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          14.1833,
+          0
+        ]
+      ],
+      "volume": 70.8923706789114,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -0.5000399947166443,
+          0
+        ],
+        "max": [
+          14.766719818115234,
+          15.300000190734863,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਕੁ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਕੁ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕੁ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -3.28704
+        ],
+        [
+          10.7674,
+          13.655
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.6,
+          0
+        ]
+      ],
+      "volume": 47.066232822500865,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -3.2332799434661865,
+          0
+        ],
+        "max": [
+          10.183320045471191,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਕੂ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਕੂ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕੂ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -4.92288
+        ],
+        [
+          10.7674,
+          15.2909
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.6,
+          0
+        ]
+      ],
+      "volume": 52.340531138964,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -4.875,
+          0
+        ],
+        "max": [
+          10.183320045471191,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਕੇ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਕੇ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕੇ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -0.50688
+        ],
+        [
+          10.7674,
+          15.5443
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.6,
+          0
+        ]
+      ],
+      "volume": 47.92373747871485,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -0.5000399947166443,
+          0
+        ],
+        "max": [
+          10.183320045471191,
+          15.03335952758789,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਕੈ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਕੈ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕੈ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -0.50688
+        ],
+        [
+          10.7674,
+          16.297
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.6,
+          0
+        ]
+      ],
+      "volume": 53.10525984874059,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -0.5000399947166443,
+          0
+        ],
+        "max": [
+          10.183320045471191,
+          15.78335952758789,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਕੋ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਕੋ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕੋ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -0.50688
+        ],
+        [
+          10.7674,
+          15.6749
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.6,
+          0
+        ]
+      ],
+      "volume": 49.04202693173582,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -0.5000399947166443,
+          0
+        ],
+        "max": [
+          10.183320045471191,
+          15.166680335998535,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਕੌ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਕੌ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕੌ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -0.50688
+        ],
+        [
+          10.7674,
+          15.8976
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.6,
+          0
+        ]
+      ],
+      "volume": 52.66915919597401,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -0.5000399947166443,
+          0
+        ],
+        "max": [
+          10.183320045471191,
+          15.383399963378906,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਕ੍ਰ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਕ੍ਰ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕ੍ਰ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.89088,
+          -3.37152
+        ],
+        [
+          12.2419,
+          13.7395
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.8334,
+          0
+        ]
+      ],
+      "volume": 47.09473401870882,
+      "bounds": {
+        "min": [
+          -0.8833199739456177,
+          -3.366719961166382,
+          0
+        ],
+        "max": [
+          11.349960327148438,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਰ੍ਕ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਰ੍ਕ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਰ੍ਕ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -4.50048
+        ],
+        [
+          19.5508,
+          14.8685
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          18.3834,
+          0
+        ]
+      ],
+      "volume": 82.61085321657995,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -4.5,
+          0
+        ],
+        "max": [
+          18.966720581054688,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਰ੍ਕਿ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਰ੍ਕਿ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਰ੍ਕਿ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -4.50048
+        ],
+        [
+          23.8507,
+          19.7376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          22.6834,
+          0
+        ]
+      ],
+      "volume": 112.71215895129079,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -4.5,
+          0
+        ],
+        "max": [
+          23.266679763793945,
+          15.233400344848633,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਰ੍ਕੋ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਰ੍ਕੋ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਰ੍ਕੋ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -4.50048
+        ],
+        [
+          19.5508,
+          19.6685
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          18.3834,
+          0
+        ]
+      ],
+      "volume": 91.30699413219011,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -4.5,
+          0
+        ],
+        "max": [
+          18.966720581054688,
+          15.166680335998535,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਕ੍ਸ਼",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਕ੍ਸ਼\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕ੍ਸ਼\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -4.50048
+        ],
+        [
+          21.0893,
+          14.8685
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          19.9166,
+          0
+        ]
+      ],
+      "volume": 89.26978309577365,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -4.5,
+          0
+        ],
+        "max": [
+          20.49995994567871,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਕ੍ਸ਼ਿ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਕ੍ਸ਼ਿ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕ੍ਸ਼ਿ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -4.50048
+        ],
+        [
+          25.3225,
+          19.7376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          24.1499,
+          0
+        ]
+      ],
+      "volume": 119.2965866002282,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -4.5,
+          0
+        ],
+        "max": [
+          24.733200073242188,
+          15.233400344848633,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਕ੍ਤ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਕ੍ਤ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕ੍ਤ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -4.50048
+        ],
+        [
+          20.5517,
+          14.8685
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          19.3834,
+          0
+        ]
+      ],
+      "volume": 83.22818117378546,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -4.5,
+          0
+        ],
+        "max": [
+          19.9666805267334,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਕ੍ਤਿ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਕ੍ਤਿ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕ੍ਤਿ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -4.50048
+        ],
+        [
+          24.8516,
+          19.7376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          23.6833,
+          0
+        ]
+      ],
+      "volume": 113.32949124150117,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -4.5,
+          0
+        ],
+        "max": [
+          24.266639709472656,
+          15.233400344848633,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਜ੍ਞ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਜ੍ਞ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਜ੍ਞ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -4.50048
+        ],
+        [
+          21.6378,
+          14.8685
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          20.4667,
+          0
+        ]
+      ],
+      "volume": 89.95561310250002,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -4.5,
+          0
+        ],
+        "max": [
+          21.050039291381836,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਤ੍ਰ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਤ੍ਰ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਤ੍ਰ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -4.8
+        ],
+        [
+          10.9517,
+          15.168
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.78336,
+          0
+        ]
+      ],
+      "volume": 45.80066253888458,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -4.800000190734863,
+          0
+        ],
+        "max": [
+          10.366680145263672,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਸਤ੍ਰ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਸਤ੍ਰ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਸਤ੍ਰ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -4.8
+        ],
+        [
+          21.2017,
+          15.168
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          20.0334,
+          0
+        ]
+      ],
+      "volume": 86.49153624864702,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -4.800000190734863,
+          0
+        ],
+        "max": [
+          20.61672019958496,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਸ਼੍ਰੀ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਸ਼੍ਰੀ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਸ਼੍ਰੀ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -5.15004
+        ],
+        [
+          16.069,
+          20.4563
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          14.8999,
+          0
+        ]
+      ],
+      "volume": 82.39013854747623,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -5.150040149688721,
+          0
+        ],
+        "max": [
+          15.483360290527344,
+          15.300000190734863,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਕ੍ਯ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਕ੍ਯ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕ੍ਯ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -0.50688
+        ],
+        [
+          21.0893,
+          10.8749
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          19.9166,
+          0
+        ]
+      ],
+      "volume": 77.8108171233786,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -0.5000399947166443,
+          0
+        ],
+        "max": [
+          20.49995994567871,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਰ੍ਯ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਰ੍ਯ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਰ੍ਯ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -0.48384
+        ],
+        [
+          20.2727,
+          10.8518
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          19.1,
+          0
+        ]
+      ],
+      "volume": 75.09019866335251,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -0.4833599925041199,
+          0
+        ],
+        "max": [
+          19.683359146118164,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਰ੍‍ਯ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਰ੍‍ਯ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਰ੍‍ਯ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -4.50048
+        ],
+        [
+          22.1389,
+          14.8685
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          20.9668,
+          0
+        ]
+      ],
+      "volume": 90.24569503884273,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -4.5,
+          0
+        ],
+        "max": [
+          21.550079345703125,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਰ੍‌ਯ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਰ੍‌ਯ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਰ੍‌ਯ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -4.50048
+        ],
+        [
+          22.1389,
+          14.8685
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          20.9668,
+          0
+        ]
+      ],
+      "volume": 90.24569503884273,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -4.5,
+          0
+        ],
+        "max": [
+          21.550079345703125,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਕ੍",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਕ੍\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕ੍\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -4.50048
+        ],
+        [
+          11.4048,
+          14.8685
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.6,
+          0
+        ]
+      ],
+      "volume": 45.92525169986989,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -4.5,
+          0
+        ],
+        "max": [
+          10.816679954528809,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਕ੍‍",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਕ੍‍\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕ੍‍\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -4.50048
+        ],
+        [
+          11.4048,
+          14.8685
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.6,
+          0
+        ]
+      ],
+      "volume": 45.92525169986989,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -4.5,
+          0
+        ],
+        "max": [
+          10.816679954528809,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਕ੍‌ਕ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਕ੍‌ਕ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕ੍‌ਕ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -4.50048
+        ],
+        [
+          20.3674,
+          14.8685
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          19.2,
+          0
+        ]
+      ],
+      "volume": 85.33146814470945,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -4.5,
+          0
+        ],
+        "max": [
+          19.7833194732666,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਿ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਿ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਿ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -0.48384
+        ],
+        [
+          13.9844,
+          15.721
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          14.2,
+          0
+        ]
+      ],
+      "volume": 40.38431007538823,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -0.4833599925041199,
+          0
+        ],
+        "max": [
+          13.399920463562012,
+          15.233400344848633,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਿੁ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਿੁ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਿੁ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -3.28704
+        ],
+        [
+          13.9844,
+          18.5242
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          14.2,
+          0
+        ]
+      ],
+      "volume": 47.10465655098977,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -3.2332799434661865,
+          0
+        ],
+        "max": [
+          13.399920463562012,
+          15.233400344848633,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਰ੍ਕ੍",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਰ੍ਕ੍\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਰ੍ਕ੍\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -4.50048
+        ],
+        [
+          20.1882,
+          14.8685
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          18.3834,
+          0
+        ]
+      ],
+      "volume": 88.19021794614814,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -4.5,
+          0
+        ],
+        "max": [
+          19.600080490112305,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਕਿਁ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਕਿਁ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕਿਁ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -0.50688
+        ],
+        [
+          15.0673,
+          15.744
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          13.9,
+          0
+        ]
+      ],
+      "volume": 78.10922008433089,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -0.5000399947166443,
+          0
+        ],
+        "max": [
+          14.483280181884766,
+          15.233400344848633,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਪੰਜਾਬੀ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਪੰਜਾਬੀ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਪੰਜਾਬੀ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.78336,
+          -0.62208
+        ],
+        [
+          39.9521,
+          15.9283
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          38.5834,
+          0
+        ]
+      ],
+      "volume": 168.60674139783654,
+      "bounds": {
+        "min": [
+          -0.7833600044250488,
+          -0.6166800260543823,
+          0
+        ],
+        "max": [
+          39.16680145263672,
+          15.300000190734863,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਪੰਜਾਬ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਪੰਜਾਬ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਪੰਜਾਬ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.78336,
+          -0.62208
+        ],
+        [
+          35.3699,
+          15.0067
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          34.0001,
+          0
+        ]
+      ],
+      "volume": 138.05879750103927,
+      "bounds": {
+        "min": [
+          -0.7833600044250488,
+          -0.6166800260543823,
+          0
+        ],
+        "max": [
+          34.58340072631836,
+          14.383319854736328,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਸ਼ਕਤੀ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਸ਼ਕਤੀ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਸ਼ਕਤੀ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -0.99072
+        ],
+        [
+          35.119,
+          16.297
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          33.9499,
+          0
+        ]
+      ],
+      "volume": 151.16902006758488,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -0.9832800030708313,
+          0
+        ],
+        "max": [
+          34.53335952758789,
+          15.300000190734863,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਸ਼ਰਧਾ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਸ਼ਰਧਾ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਸ਼ਰਧਾ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -0.99072
+        ],
+        [
+          34.0186,
+          11.3587
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          32.8501,
+          0
+        ]
+      ],
+      "volume": 131.63049842311386,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -0.9832800030708313,
+          0
+        ],
+        "max": [
+          33.433441162109375,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਪ੍ਰਕਿਰਿਆ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਪ੍ਰਕਿਰਿਆ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਪ੍ਰਕਿਰਿਆ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.78336,
+          -4.8
+        ],
+        [
+          54.6374,
+          20.0371
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          53.2667,
+          0
+        ]
+      ],
+      "volume": 236.35211354672091,
+      "bounds": {
+        "min": [
+          -0.7833600044250488,
+          -4.800000190734863,
+          0
+        ],
+        "max": [
+          53.850120544433594,
+          15.233400344848633,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਵਿਦਿਆਰਥੀ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਵਿਦਿਆਰਥੀ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਵਿਦਿਆਰਥੀ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -0.58368
+        ],
+        [
+          69.269,
+          15.8899
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          68.1,
+          0
+        ]
+      ],
+      "volume": 307.4351268593596,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -0.5833200216293335,
+          0
+        ],
+        "max": [
+          68.68344116210938,
+          15.300000190734863,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਮਿੱਤਰ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਮਿੱਤਰ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਮਿੱਤਰ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -0.48384
+        ],
+        [
+          33.8365,
+          15.721
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          32.6666,
+          0
+        ]
+      ],
+      "volume": 145.627798215425,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -0.4833599925041199,
+          0
+        ],
+        "max": [
+          33.249961853027344,
+          15.233400344848633,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਗੁਰੂ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਗੁਰੂ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਗੁਰੂ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -4.92288
+        ],
+        [
+          22.3699,
+          15.2909
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          21.2,
+          0
+        ]
+      ],
+      "volume": 108.71074093915638,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -4.875,
+          0
+        ],
+        "max": [
+          21.78335952758789,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਸਤਿ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਸਤਿ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਸਤਿ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -0.48384
+        ],
+        [
+          25.5017,
+          15.721
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          24.3334,
+          0
+        ]
+      ],
+      "volume": 109.03478688483149,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -0.4833599925041199,
+          0
+        ],
+        "max": [
+          24.91667938232422,
+          15.233400344848633,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਸ੍ਰੀ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਸ੍ਰੀ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਸ੍ਰੀ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -4.8
+        ],
+        [
+          16.0024,
+          20.1062
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          14.8333,
+          0
+        ]
+      ],
+      "volume": 79.73509321214163,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -4.800000190734863,
+          0
+        ],
+        "max": [
+          15.416760444641113,
+          15.300000190734863,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਵਾਹਿਗੁਰੂ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਵਾਹਿਗੁਰੂ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਵਾਹਿਗੁਰੂ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -4.92288
+        ],
+        [
+          49.5034,
+          20.16
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          48.3335,
+          0
+        ]
+      ],
+      "volume": 228.57857128702176,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -4.875,
+          0
+        ],
+        "max": [
+          48.91680145263672,
+          15.233400344848633,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "੍ਵ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"੍ਵ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"੍ਵ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.79872,
+          -5.82144
+        ],
+        [
+          8.30208,
+          14.8224
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.9,
+          0
+        ]
+      ],
+      "volume": 21.645963345906495,
+      "bounds": {
+        "min": [
+          0.8000400066375732,
+          -5.8166399002075195,
+          0
+        ],
+        "max": [
+          9.099960327148438,
+          9,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ੵ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ੵ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ੵ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.79872,
+          -5.1072
+        ],
+        [
+          9.83856,
+          14.1082
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.9,
+          0
+        ]
+      ],
+      "volume": 15.109632948205176,
+      "bounds": {
+        "min": [
+          0.8000400066375732,
+          -5.099999904632568,
+          0
+        ],
+        "max": [
+          10.633319854736328,
+          9,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ੱ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ੱ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ੱ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.79872,
+          0.69888
+        ],
+        [
+          9.27024,
+          13.6013
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.9,
+          0
+        ]
+      ],
+      "volume": 14.934282486376338,
+      "bounds": {
+        "min": [
+          0.8000400066375732,
+          0.6999599933624268,
+          0
+        ],
+        "max": [
+          9.968759536743164,
+          14.300040245056152,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ੰ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ੰ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ੰ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.79872,
+          0.69888
+        ],
+        [
+          9.324,
+          13.6858
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.9,
+          0
+        ]
+      ],
+      "volume": 16.996728017959192,
+      "bounds": {
+        "min": [
+          0.8000400066375732,
+          0.6999599933624268,
+          0
+        ],
+        "max": [
+          10.116720199584961,
+          14.383319854736328,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਂ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਂ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਂ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.79872,
+          0.69888
+        ],
+        [
+          8.30208,
+          12.7718
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.9,
+          0
+        ]
+      ],
+      "volume": 11.868748119144147,
+      "bounds": {
+        "min": [
+          0.8000400066375732,
+          0.6999599933624268,
+          0
+        ],
+        "max": [
+          9.099960327148438,
+          13.46664047241211,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਃ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਃ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਃ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.79872,
+          0
+        ],
+        [
+          14.4542,
+          9.93792
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          16.3166,
+          0
+        ]
+      ],
+      "volume": 26.040687316273182,
+      "bounds": {
+        "min": [
+          0.8000400066375732,
+          0,
+          0
+        ],
+        "max": [
+          15.249959945678711,
+          9.93336009979248,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਁ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਁ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਁ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.79872,
+          0.69888
+        ],
+        [
+          9.27024,
+          14.2541
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.9,
+          0
+        ]
+      ],
+      "volume": 16.82060505663346,
+      "bounds": {
+        "min": [
+          0.8000400066375732,
+          0.6999599933624268,
+          0
+        ],
+        "max": [
+          9.975029945373535,
+          14.949959754943848,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਕ਼",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਕ਼\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕ਼\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -0.96768
+        ],
+        [
+          10.7674,
+          11.3357
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.6,
+          0
+        ]
+      ],
+      "volume": 42.90581893073613,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -0.9667199850082397,
+          0
+        ],
+        "max": [
+          10.183320045471191,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਖ਼",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਖ਼\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਖ਼\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -0.8064
+        ],
+        [
+          11.2742,
+          11.1744
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          10.1,
+          0
+        ]
+      ],
+      "volume": 39.87770947618804,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -0.8000400066375732,
+          0
+        ],
+        "max": [
+          10.68336009979248,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਗ਼",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਗ਼\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਗ਼\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -1.23648
+        ],
+        [
+          14.0544,
+          11.6045
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.8833,
+          0
+        ]
+      ],
+      "volume": 56.3925400584924,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -1.2333600521087646,
+          0
+        ],
+        "max": [
+          13.46664047241211,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਜ਼",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਜ਼\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਜ਼\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -1.1904
+        ],
+        [
+          11.4355,
+          11.5584
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          10.2667,
+          0
+        ]
+      ],
+      "volume": 43.23795932089613,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -1.1833200454711914,
+          0
+        ],
+        "max": [
+          10.850040435791016,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਫ਼",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਫ਼\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਫ਼\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.6528,
+          -1.43616
+        ],
+        [
+          11.4586,
+          11.8042
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          10.2167,
+          0
+        ]
+      ],
+      "volume": 45.957632826602016,
+      "bounds": {
+        "min": [
+          -0.6500400304794312,
+          -1.4332799911499023,
+          0
+        ],
+        "max": [
+          10.800000190734863,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਸ਼",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਸ਼\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਸ਼\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -0.99072
+        ],
+        [
+          11.4893,
+          11.3587
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          10.3166,
+          0
+        ]
+      ],
+      "volume": 44.28420399918561,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -0.9832800030708313,
+          0
+        ],
+        "max": [
+          10.899959564208984,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਲ਼",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਲ਼\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਲ਼\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -0.40704
+        ],
+        [
+          13.6243,
+          10.775
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.45,
+          0
+        ]
+      ],
+      "volume": 51.431992919032204,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -0.3500400185585022,
+          0
+        ],
+        "max": [
+          13.033320426940918,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਰ੍ਕਿ੍",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਰ੍ਕਿ੍\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਰ੍ਕਿ੍\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -4.50048
+        ],
+        [
+          24.4882,
+          19.7376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          22.6834,
+          0
+        ]
+      ],
+      "volume": 118.29152424020296,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -4.5,
+          0
+        ],
+        "max": [
+          23.900039672851562,
+          15.233400344848633,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਕ੍੍ਕ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਕ੍੍ਕ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕ੍੍ਕ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -4.50048
+        ],
+        [
+          30.2674,
+          14.8685
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          29.1,
+          0
+        ]
+      ],
+      "volume": 101.00908408709675,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -4.5,
+          0
+        ],
+        "max": [
+          29.683319091796875,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਿ੍",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਿ੍\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਿ੍\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -4.50048
+        ],
+        [
+          16.0048,
+          19.7376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          14.2,
+          0
+        ]
+      ],
+      "volume": 45.96367496793422,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -4.5,
+          0
+        ],
+        "max": [
+          15.416640281677246,
+          15.233400344848633,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਾ੍",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਾ੍\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਾ੍\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.79872,
+          -4.50048
+        ],
+        [
+          14.4224,
+          14.8685
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          14,
+          0
+        ]
+      ],
+      "volume": 28.623744189560036,
+      "bounds": {
+        "min": [
+          0.8000400066375732,
+          -4.5,
+          0
+        ],
+        "max": [
+          15.216719627380371,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "੧",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"੧\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"੧\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.36096,
+          -0.48384
+        ],
+        [
+          6.09024,
+          10.8518
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          7.65,
+          0
+        ]
+      ],
+      "volume": 25.61213094338485,
+      "bounds": {
+        "min": [
+          0.3667199909687042,
+          -0.4833599925041199,
+          0
+        ],
+        "max": [
+          6.449999809265137,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ੴ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ੴ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ੴ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.36096,
+          -0.55296
+        ],
+        [
+          22.8557,
+          15.7363
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          17.3833,
+          0
+        ]
+      ],
+      "volume": 91.25616903668191,
+      "bounds": {
+        "min": [
+          0.3667199909687042,
+          -0.5499600172042847,
+          0
+        ],
+        "max": [
+          23.21664047241211,
+          15.18336009979248,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਰ੍ਯ੍ਕ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਰ੍ਯ੍ਕ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਰ੍ਯ੍ਕ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -4.50048
+        ],
+        [
+          31.7341,
+          14.8685
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          30.5668,
+          0
+        ]
+      ],
+      "volume": 135.23133935286302,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -4.5,
+          0
+        ],
+        "max": [
+          31.15007972717285,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਰ੍ਯ੍ਕਿ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਰ੍ਯ੍ਕਿ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਰ੍ਯ੍ਕਿ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -4.50048
+        ],
+        [
+          36.0341,
+          19.7376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          34.8667,
+          0
+        ]
+      ],
+      "volume": 165.33264868327845,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -4.5,
+          0
+        ],
+        "max": [
+          35.45003890991211,
+          15.233400344848633,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਰ੍ਯ੍ਰ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਰ੍ਯ੍ਰ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਰ੍ਯ੍ਰ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -4.8
+        ],
+        [
+          22.472,
+          15.168
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          20.9668,
+          0
+        ]
+      ],
+      "volume": 97.80375268695532,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -4.800000190734863,
+          0
+        ],
+        "max": [
+          21.883440017700195,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਰ੍ਯ੍ਰਿ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਰ੍ਯ੍ਰਿ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਰ੍ਯ੍ਰਿ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -4.8
+        ],
+        [
+          26.4386,
+          20.0371
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          24.9334,
+          0
+        ]
+      ],
+      "volume": 127.5327967749366,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -4.800000190734863,
+          0
+        ],
+        "max": [
+          25.850040435791016,
+          15.233400344848633,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਰ੍ਯ੍ਵ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਰ੍ਯ੍ਵ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਰ੍ਯ੍ਵ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -5.82144
+        ],
+        [
+          22.1389,
+          16.1894
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          20.9668,
+          0
+        ]
+      ],
+      "volume": 102.73307947925818,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -5.8166399002075195,
+          0
+        ],
+        "max": [
+          21.550079345703125,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਰ੍ਯ੍ਹ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ਰ੍ਯ੍ਹ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਰ੍ਯ੍ਹ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -5.73696
+        ],
+        [
+          22.1389,
+          16.105
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          20.9668,
+          0
+        ]
+      ],
+      "volume": 101.05294942105553,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -5.7333598136901855,
+          0
+        ],
+        "max": [
+          21.550079345703125,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਕਿ",
+      "direction": "rtl",
+      "source": "use <serif.ttf> m=textmetrics(\"ਕਿ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"rtl\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕਿ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"rtl\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -0.50688
+        ],
+        [
+          15.0673,
+          15.744
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          13.9,
+          0
+        ]
+      ],
+      "volume": 70.44719602484747,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -0.5000399947166443,
+          0
+        ],
+        "max": [
+          14.483280181884766,
+          15.233400344848633,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਰ੍ਕੋ",
+      "direction": "rtl",
+      "source": "use <serif.ttf> m=textmetrics(\"ਰ੍ਕੋ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"rtl\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਰ੍ਕੋ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"rtl\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -4.50048
+        ],
+        [
+          20.1882,
+          19.6685
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          18.3834,
+          0
+        ]
+      ],
+      "volume": 91.30553069274167,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -4.5,
+          0
+        ],
+        "max": [
+          19.600080490112305,
+          15.166680335998535,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਪੰਜਾਬੀ",
+      "direction": "rtl",
+      "source": "use <serif.ttf> m=textmetrics(\"ਪੰਜਾਬੀ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"rtl\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਪੰਜਾਬੀ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"rtl\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -0.62208
+        ],
+        [
+          39.7571,
+          15.9283
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          38.5834,
+          0
+        ]
+      ],
+      "volume": 168.38475491422426,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -0.6166800260543823,
+          0
+        ],
+        "max": [
+          39.16667938232422,
+          15.300000190734863,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਮਿੱਤਰ",
+      "direction": "rtl",
+      "source": "use <serif.ttf> m=textmetrics(\"ਮਿੱਤਰ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"rtl\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਮਿੱਤਰ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"rtl\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -0.48384
+        ],
+        [
+          33.9053,
+          15.721
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          32.7334,
+          0
+        ]
+      ],
+      "volume": 145.70369525312515,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -0.4833599925041199,
+          0
+        ],
+        "max": [
+          33.316680908203125,
+          15.233400344848633,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਕ੍‌ਕ",
+      "direction": "rtl",
+      "source": "use <serif.ttf> m=textmetrics(\"ਕ੍‌ਕ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"rtl\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕ੍‌ਕ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"rtl\",$fn=12);",
+      "metrics": [
+        [
+          -0.58368,
+          -4.50048
+        ],
+        [
+          20.9381,
+          14.8685
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          19.1333,
+          0
+        ]
+      ],
+      "volume": 85.25695796922817,
+      "bounds": {
+        "min": [
+          -0.5833200216293335,
+          -4.5,
+          0
+        ],
+        "max": [
+          20.349960327148438,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਕਿ",
+      "direction": "ttb",
+      "source": "use <serif.ttf> m=textmetrics(\"ਕਿ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ttb\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕਿ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ttb\",$fn=12);",
+      "metrics": [
+        [
+          -5.38368,
+          -41.2903
+        ],
+        [
+          11.4514,
+          37.2107
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -47.8001
+        ]
+      ],
+      "volume": 71.5716063839424,
+      "bounds": {
+        "min": [
+          -5.383319854736328,
+          -41.28348159790039,
+          0
+        ],
+        "max": [
+          6.066720008850098,
+          -4.083360195159912,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਰ੍ਕੋ",
+      "direction": "ttb",
+      "source": "use <serif.ttf> m=textmetrics(\"ਰ੍ਕੋ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ttb\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਰ੍ਕੋ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ttb\",$fn=12);",
+      "metrics": [
+        [
+          -8.1408,
+          -86.1548
+        ],
+        [
+          13.5245,
+          79.5562
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -95.6002
+        ]
+      ],
+      "volume": 92.41229131848591,
+      "bounds": {
+        "min": [
+          -8.133359909057617,
+          -86.15016174316406,
+          0
+        ],
+        "max": [
+          5.383319854736328,
+          -6.599999904632568,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਪੰਜਾਬੀ",
+      "direction": "ttb",
+      "source": "use <serif.ttf> m=textmetrics(\"ਪੰਜਾਬੀ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ttb\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਪੰਜਾਬੀ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ttb\",$fn=12);",
+      "metrics": [
+        [
+          -5.70864,
+          -139.334
+        ],
+        [
+          11.4202,
+          132.819
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -143.4
+        ]
+      ],
+      "volume": 172.38099667386564,
+      "bounds": {
+        "min": [
+          -5.708280086517334,
+          -139.33355712890625,
+          0
+        ],
+        "max": [
+          5.708399772644043,
+          -6.516719818115234,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਮਿੱਤਰ",
+      "direction": "ttb",
+      "source": "use <serif.ttf> m=textmetrics(\"ਮਿੱਤਰ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ttb\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਮਿੱਤਰ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ttb\",$fn=12);",
+      "metrics": [
+        [
+          -5.55036,
+          -112.905
+        ],
+        [
+          11.618,
+          108.825
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -119.5
+        ]
+      ],
+      "volume": 148.7804669244914,
+      "bounds": {
+        "min": [
+          -5.550000190734863,
+          -112.90019989013672,
+          0
+        ],
+        "max": [
+          6.066720008850098,
+          -4.083360195159912,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਕ੍‌ਕ",
+      "direction": "ttb",
+      "source": "use <serif.ttf> m=textmetrics(\"ਕ੍‌ਕ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ttb\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕ੍‌ਕ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"ttb\",$fn=12);",
+      "metrics": [
+        [
+          -5.38368,
+          -65.1904
+        ],
+        [
+          10.7674,
+          58.675
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -71.7001
+        ]
+      ],
+      "volume": 86.2711507986339,
+      "bounds": {
+        "min": [
+          -5.383319854736328,
+          -65.18351745605469,
+          0
+        ],
+        "max": [
+          5.383319854736328,
+          -6.516719818115234,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਕਿ",
+      "direction": "btt",
+      "source": "use <serif.ttf> m=textmetrics(\"ਕਿ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"btt\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕਿ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"btt\",$fn=12);",
+      "metrics": [
+        [
+          -5.38368,
+          -41.2903
+        ],
+        [
+          11.4514,
+          37.2107
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -47.8001
+        ]
+      ],
+      "volume": 71.5716063839424,
+      "bounds": {
+        "min": [
+          -5.383319854736328,
+          -41.28348159790039,
+          0
+        ],
+        "max": [
+          6.066720008850098,
+          -4.083360195159912,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਰ੍ਕੋ",
+      "direction": "btt",
+      "source": "use <serif.ttf> m=textmetrics(\"ਰ੍ਕੋ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"btt\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਰ੍ਕੋ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"btt\",$fn=12);",
+      "metrics": [
+        [
+          -8.1408,
+          -85.4507
+        ],
+        [
+          13.5245,
+          78.9353
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -95.6002
+        ]
+      ],
+      "volume": 92.41226584084858,
+      "bounds": {
+        "min": [
+          -8.133359909057617,
+          -85.45020294189453,
+          0
+        ],
+        "max": [
+          5.383319854736328,
+          -6.516719818115234,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਪੰਜਾਬੀ",
+      "direction": "btt",
+      "source": "use <serif.ttf> m=textmetrics(\"ਪੰਜਾਬੀ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"btt\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਪੰਜਾਬੀ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"btt\",$fn=12);",
+      "metrics": [
+        [
+          -5.70864,
+          -133.187
+        ],
+        [
+          11.4202,
+          126.738
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -143.4
+        ]
+      ],
+      "volume": 172.38106435808675,
+      "bounds": {
+        "min": [
+          -5.708280086517334,
+          -133.18356323242188,
+          0
+        ],
+        "max": [
+          5.708399772644043,
+          -6.449999809265137,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਮਿੱਤਰ",
+      "direction": "btt",
+      "source": "use <serif.ttf> m=textmetrics(\"ਮਿੱਤਰ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"btt\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਮਿੱਤਰ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"btt\",$fn=12);",
+      "metrics": [
+        [
+          -5.55036,
+          -109.052
+        ],
+        [
+          11.618,
+          102.453
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -119.5
+        ]
+      ],
+      "volume": 148.78040593087673,
+      "bounds": {
+        "min": [
+          -5.550000190734863,
+          -109.05023956298828,
+          0
+        ],
+        "max": [
+          6.066720008850098,
+          -6.599999904632568,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gurmukhi Serif Fixture",
+      "text": "ਕ੍‌ਕ",
+      "direction": "btt",
+      "source": "use <serif.ttf> m=textmetrics(\"ਕ੍‌ਕ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"btt\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ਕ੍‌ਕ\",size=12,font=\"SCAD Gurmukhi Serif Fixture\",direction=\"btt\",$fn=12);",
+      "metrics": [
+        [
+          -5.38368,
+          -61.5506
+        ],
+        [
+          10.7674,
+          55.0352
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -71.7001
+        ]
+      ],
+      "volume": 86.27113006814837,
+      "bounds": {
+        "min": [
+          -5.383319854736328,
+          -61.5501594543457,
+          0
+        ],
+        "max": [
+          5.383319854736328,
+          -6.516719818115234,
+          1
+        ]
+      }
+    }
+  ]
+}

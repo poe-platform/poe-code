@@ -1,4 +1,4 @@
-import { shapeIndic } from "./text-indic.js";
+import { indicBlocks, shapeIndic } from "./text-indic.js";
 import type { GeometryBudget } from "./geometry-budget.js";
 import { CffFont } from "./cff.js";
 import { GlyphPositioning, type GlyphPosition } from "./gpos.js";
@@ -224,7 +224,7 @@ export class OpenTypeFont {
   }
 
   *position(glyphs: GlyphPosition[], step: () => boolean, allocate: (count: number) => void, vertical = false, script = 0x6c61746e, language = 0, rightToLeft = false): Generator<void> {
-    if (script === 0x64657661 || script === 0x62656e67 || script === 0x67756a72) yield* shapeIndic(glyphs, this.substitution, code => this.glyphId(code), vertical, script, language, step, allocate);
+    if (script in indicBlocks) yield* shapeIndic(glyphs, this.substitution, code => this.glyphId(code), vertical, script, language, step, allocate);
     else if (this.substitution) yield* this.substitution.apply(glyphs, vertical, step, allocate, script, language);
     const layout = this.substitution ?? this.positioning;
     const glyphClasses = this.tables.has("GDEF") && this.view.getUint16(this.table("GDEF", 12) + 4);

@@ -280,32 +280,59 @@ impl RenderContext {
         let first = args.first().unwrap_or(&R::Undefined);
         let second = args.get(1).unwrap_or(&R::Undefined);
         match name {
+            "domain" => {
+                first.coercion_work(budget)?;
+                if let Some(scale) = self.scales.get(&first.text())
+                    && matches!(scale.kind.as_str(), "time" | "utc")
+                {
+                    budget.items(scale.domain.len())?;
+                    budget.charge(scale.domain.len())?;
+                    let mut domain = Vec::with_capacity(scale.domain.len());
+                    for value in &scale.domain {
+                        crate::value::work(value, budget, 0)?;
+                        domain.push(expression::date::call(
+                            "datetime",
+                            &[R::Number(number(value))],
+                            &self.locale,
+                            budget,
+                        )?);
+                    }
+                    return Ok(Some(R::array(domain)));
+                }
+            }
             "invert" => {
                 first.coercion_work(budget)?;
                 let name = first.text();
                 if !self.projections.contains_key(&name)
                     && let Some(scale) = self.scales.get(&name)
                 {
+                    let invert = |value: &R, budget: &mut Budget| {
+                        value.coercion_work(budget)?;
+                        let value = R::Number(scale.invert(value.number(), budget)?);
+                        if matches!(scale.kind.as_str(), "time" | "utc") {
+                            let value = expression::functions::call("round", &[value], budget)?;
+                            expression::date::call("datetime", &[value], &self.locale, budget)
+                        } else {
+                            Ok(value)
+                        }
+                    };
                     if matches!(second, R::Array(_)) {
                         if matches!(
                             scale.kind.as_str(),
-                            "linear" | "log" | "pow" | "sqrt" | "symlog"
+                            "linear" | "log" | "pow" | "sqrt" | "symlog" | "time" | "utc"
                         ) {
                             let mut lo = second.get("0").unwrap_or(R::Undefined);
                             let mut hi = second.get("1").unwrap_or(R::Undefined);
                             if expression::binary("<", hi.clone(), lo.clone(), budget)?.truthy() {
                                 std::mem::swap(&mut lo, &mut hi);
                             }
-                            lo.coercion_work(budget)?;
-                            let lo = scale.invert(lo.number(), budget)?;
-                            hi.coercion_work(budget)?;
-                            let hi = scale.invert(hi.number(), budget)?;
                             budget.items(2)?;
-                            return Ok(Some(R::array(vec![R::Number(lo), R::Number(hi)])));
+                            let lo = invert(&lo, budget)?;
+                            let hi = invert(&hi, budget)?;
+                            return Ok(Some(R::array(vec![lo, hi])));
                         }
                     } else {
-                        second.coercion_work(budget)?;
-                        return Ok(Some(R::Number(scale.invert(second.number(), budget)?)));
+                        return invert(second, budget).map(Some);
                     }
                 }
             }
@@ -746,6 +773,174 @@ mod tests {
         mcp_protocol_rust::json::parse(source.as_bytes(), Default::default()).unwrap()
     }
     #[test]
+    fn temporal_context_matches_recorded_dates_and_inverse_pairs() {
+        fn matches(value: &R, expected: &Value) -> bool {
+            if let Value::Array(expected) = expected {
+                return value.as_array().is_some_and(|values| {
+                    values.len() == expected.len()
+                        && values.iter().zip(expected).all(|(v, e)| matches(v, e))
+                });
+            }
+            let field = if matches!(value, R::Date(_)) {
+                "date"
+            } else {
+                "number"
+            };
+            if !matches!(value, R::Date(_) | R::Number(_)) {
+                return false;
+            }
+            let Some(expected) = expected.get(field) else {
+                return false;
+            };
+            let expected = number(expected);
+            let actual = value.number();
+            actual.to_bits() == expected.to_bits() || actual.is_nan() && expected.is_nan()
+        }
+        let fixture = parse(include_str!("../test/temporal-context-reference.json"));
+        let Value::Array(cases) = fixture.get("cases").unwrap() else {
+            panic!()
+        };
+        let Value::Array(inputs) = fixture.get("inputs").unwrap() else {
+            panic!()
+        };
+        let mut failures = Vec::new();
+        for case in cases {
+            let mut context = RenderContext::default();
+            context
+                .scales
+                .insert("s".into(), Scale::new(case.get("scale").unwrap()).unwrap());
+            let mut budget = Budget::new(1_000_000, 10_000);
+            let domain = context
+                .evaluate("domain('s')", &R::Undefined, &mut budget)
+                .unwrap();
+            if !matches(&domain, case.get("domain").unwrap()) {
+                failures.push(format!(
+                    "{} domain: {domain:?}",
+                    text(case.get("id").unwrap())
+                ));
+            }
+            let fresh = context
+                .evaluate(
+                    "domain('s')[0]===domain('s')[0]",
+                    &R::Undefined,
+                    &mut budget,
+                )
+                .unwrap();
+            if fresh.truthy() != truthy(case.get("fresh").unwrap()) {
+                failures.push(format!("{} domain identity", text(case.get("id").unwrap())));
+            }
+            let Value::Array(expected) = case.get("expected").unwrap() else {
+                panic!()
+            };
+            for (input, expected) in inputs.iter().zip(expected) {
+                let source = format!("invert('s',{})", text(input));
+                let actual = context
+                    .evaluate(&source, &R::Undefined, &mut budget)
+                    .unwrap();
+                if !matches(&actual, expected) {
+                    failures.push(format!(
+                        "{} {source}: {actual:?} != {expected:?}",
+                        text(case.get("id").unwrap())
+                    ));
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn temporal_context_preserves_graphs_fresh_dates_and_resource_boundaries() {
+        for kind in ["time", "utc"] {
+            let mut context = RenderContext::default();
+            context.scales.insert(
+                "s".into(),
+                Scale::new(&parse(&format!(
+                    r#"{{"type":"{kind}","domain":[-2,2],"range":[0,1]}}"#
+                )))
+                .unwrap(),
+            );
+            let mut setup = Budget::new(10_000, 1000);
+            let mut cycle = R::object([]);
+            cycle.set_field("self", cycle.clone(), &mut setup).unwrap();
+            let mut hole = R::array(vec![]);
+            hole.set_field("1", R::Number(0.5), &mut setup).unwrap();
+            for input in [
+                hole.clone(),
+                R::array(vec![R::Number(0.75), R::Number(0.25), cycle.clone()]),
+                R::array(vec![cycle.clone(), R::Number(0.5)]),
+            ] {
+                let before = [input.get("0"), input.get("1"), input.get("2")];
+                let value = context
+                    .call_runtime("invert", &[R::string("s"), input.clone()], &mut setup)
+                    .unwrap()
+                    .unwrap();
+                let values = value.as_array().unwrap();
+                assert_eq!(values.len(), 2);
+                assert!(values.iter().all(|v| matches!(v, R::Date(_))));
+                assert_eq!(before, [input.get("0"), input.get("1"), input.get("2")]);
+            }
+            assert_eq!(hole.get("0"), None);
+            for (name, args, items) in [
+                ("domain", vec![R::string("s")], 2),
+                (
+                    "invert",
+                    vec![R::string("s"), R::string(format!("{}0.5", " ".repeat(128)))],
+                    0,
+                ),
+                (
+                    "invert",
+                    vec![
+                        R::string("s"),
+                        R::array(vec![R::string("0.75"), R::string("0.25"), cycle.clone()]),
+                    ],
+                    2,
+                ),
+            ] {
+                let mut measured = Budget::new(10_000, items);
+                let first = context
+                    .call_runtime(name, &args, &mut measured)
+                    .unwrap()
+                    .unwrap();
+                let used = 10_000 - measured.remaining;
+                let second = context
+                    .call_runtime(name, &args, &mut Budget::new(used, items))
+                    .unwrap()
+                    .unwrap();
+                assert_ne!(first, second, "every temporal result is fresh");
+                assert!(
+                    context
+                        .call_runtime(name, &args, &mut Budget::new(used - 1, items))
+                        .unwrap_err()
+                        .contains("operation limit")
+                );
+                if items > 0 {
+                    assert!(
+                        context
+                            .call_runtime(name, &args, &mut Budget::new(used, items - 1))
+                            .unwrap_err()
+                            .contains("item limit")
+                    );
+                    let a = first.as_array().unwrap();
+                    let b = second.as_array().unwrap();
+                    assert!(a.iter().zip(b.iter()).all(|(a, b)| matches!(a, R::Date(_))
+                        && matches!(b, R::Date(_))
+                        && a != b));
+                    if let R::Date(date) = &a[0] {
+                        date.set(100.);
+                    }
+                    assert_ne!(a[0].number(), b[0].number());
+                }
+            }
+            assert_eq!(cycle.get("self"), Some(cycle.clone()));
+            cycle.set_field("self", R::Null, &mut setup).unwrap();
+            assert_eq!(
+                context.scales["s"].domain,
+                vec![Value::Number(-2.), Value::Number(2.)]
+            );
+        }
+    }
+
+    #[test]
     fn inverse_range_matches_recorded_continuous_values() {
         let fixture = parse(include_str!("../test/inverse-range-reference.json"));
         let Value::Array(cases) = fixture.get("cases").unwrap() else {
@@ -920,8 +1115,6 @@ mod tests {
         let args = parse(r#"["s",[75,25,50]]"#);
         let Value::Array(values) = args else { panic!() };
         for kind in [
-            "time",
-            "utc",
             "identity",
             "ordinal",
             "bin-ordinal",

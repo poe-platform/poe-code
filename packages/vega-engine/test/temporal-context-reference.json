@@ -1,0 +1,5623 @@
+{
+  "reference": "Vega 6.5.0",
+  "scope": "Context temporal domain and invert return types; integer prepared domains isolate setter rounding.",
+  "inputs": [
+    "({}).missing",
+    "null",
+    "false",
+    "true",
+    "-0",
+    "0/0",
+    "1/0",
+    "-1/0",
+    "0.49999999999999994",
+    "-0.49999999999999994",
+    "-0.5000000000000001",
+    "0.125",
+    "0.375",
+    "0.625",
+    "0.875",
+    "-0.75",
+    "-0.5",
+    "-0.25",
+    "0",
+    "0.25",
+    "0.5",
+    "0.75",
+    "1.25",
+    "'0.5'",
+    "'bad'",
+    "{}",
+    "regexp('x')",
+    "datetime(1)",
+    "datetime('bad')",
+    "[]",
+    "[0.75]",
+    "[0.75,-0.25]",
+    "[0.75,-0.25,0.5]",
+    "[({}).missing,0.5]",
+    "[0.5,({}).missing]",
+    "['2','10']",
+    "[[2],[10]]",
+    "[null,0.5]",
+    "[{},0.5]"
+  ],
+  "cases": [
+    {
+      "id": "time/unit",
+      "scale": {
+        "name": "s",
+        "type": "time",
+        "domain": [
+          0,
+          1
+        ],
+        "range": [
+          0,
+          1
+        ],
+        "clamp": false,
+        "zero": false
+      },
+      "domain": [
+        {
+          "date": 0
+        },
+        {
+          "date": 1
+        }
+      ],
+      "fresh": false,
+      "expected": [
+        {
+          "date": "NaN"
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": -1
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": -1
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": "NaN"
+        },
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": 1
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": 0
+          },
+          {
+            "date": 1
+          }
+        ],
+        [
+          {
+            "date": 0
+          },
+          {
+            "date": 1
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": 1
+          }
+        ],
+        [
+          {
+            "date": 1
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": 10
+          },
+          {
+            "date": 2
+          }
+        ],
+        [
+          {
+            "date": 10
+          },
+          {
+            "date": 2
+          }
+        ],
+        [
+          {
+            "date": 0
+          },
+          {
+            "date": 1
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": 1
+          }
+        ]
+      ]
+    },
+    {
+      "id": "time/ascending",
+      "scale": {
+        "name": "s",
+        "type": "time",
+        "domain": [
+          -2,
+          2
+        ],
+        "range": [
+          0,
+          1
+        ],
+        "clamp": false,
+        "zero": false
+      },
+      "domain": [
+        {
+          "date": -2
+        },
+        {
+          "date": 2
+        }
+      ],
+      "fresh": false,
+      "expected": [
+        {
+          "date": "NaN"
+        },
+        {
+          "date": -2
+        },
+        {
+          "date": -2
+        },
+        {
+          "date": 2
+        },
+        {
+          "date": -2
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": -4
+        },
+        {
+          "date": -4
+        },
+        {
+          "date": -1
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 2
+        },
+        {
+          "date": -5
+        },
+        {
+          "date": -4
+        },
+        {
+          "date": -3
+        },
+        {
+          "date": -2
+        },
+        {
+          "date": -1
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 3
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": 2
+        },
+        {
+          "date": "NaN"
+        },
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": 1
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": -3
+          },
+          {
+            "date": 1
+          }
+        ],
+        [
+          {
+            "date": -3
+          },
+          {
+            "date": 1
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": 0
+          }
+        ],
+        [
+          {
+            "date": 0
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": 38
+          },
+          {
+            "date": 6
+          }
+        ],
+        [
+          {
+            "date": 38
+          },
+          {
+            "date": 6
+          }
+        ],
+        [
+          {
+            "date": -2
+          },
+          {
+            "date": 0
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": 0
+          }
+        ]
+      ]
+    },
+    {
+      "id": "time/descending",
+      "scale": {
+        "name": "s",
+        "type": "time",
+        "domain": [
+          2,
+          -2
+        ],
+        "range": [
+          0,
+          1
+        ],
+        "clamp": false,
+        "zero": false
+      },
+      "domain": [
+        {
+          "date": 2
+        },
+        {
+          "date": -2
+        }
+      ],
+      "fresh": false,
+      "expected": [
+        {
+          "date": "NaN"
+        },
+        {
+          "date": 2
+        },
+        {
+          "date": 2
+        },
+        {
+          "date": -2
+        },
+        {
+          "date": 2
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": 4
+        },
+        {
+          "date": 4
+        },
+        {
+          "date": 2
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": -1
+        },
+        {
+          "date": 5
+        },
+        {
+          "date": 4
+        },
+        {
+          "date": 3
+        },
+        {
+          "date": 2
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": -1
+        },
+        {
+          "date": -3
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": -2
+        },
+        {
+          "date": "NaN"
+        },
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": -1
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": 3
+          },
+          {
+            "date": -1
+          }
+        ],
+        [
+          {
+            "date": 3
+          },
+          {
+            "date": -1
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": 0
+          }
+        ],
+        [
+          {
+            "date": 0
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": -38
+          },
+          {
+            "date": -6
+          }
+        ],
+        [
+          {
+            "date": -38
+          },
+          {
+            "date": -6
+          }
+        ],
+        [
+          {
+            "date": 2
+          },
+          {
+            "date": 0
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": 0
+          }
+        ]
+      ]
+    },
+    {
+      "id": "time/clamped",
+      "scale": {
+        "name": "s",
+        "type": "time",
+        "domain": [
+          -2,
+          2
+        ],
+        "range": [
+          0,
+          1
+        ],
+        "clamp": true,
+        "zero": false
+      },
+      "domain": [
+        {
+          "date": -2
+        },
+        {
+          "date": 2
+        }
+      ],
+      "fresh": false,
+      "expected": [
+        {
+          "date": "NaN"
+        },
+        {
+          "date": -2
+        },
+        {
+          "date": -2
+        },
+        {
+          "date": 2
+        },
+        {
+          "date": -2
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": 2
+        },
+        {
+          "date": -2
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": -2
+        },
+        {
+          "date": -2
+        },
+        {
+          "date": -1
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 2
+        },
+        {
+          "date": -2
+        },
+        {
+          "date": -2
+        },
+        {
+          "date": -2
+        },
+        {
+          "date": -2
+        },
+        {
+          "date": -1
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 2
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": 2
+        },
+        {
+          "date": "NaN"
+        },
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": 1
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": -2
+          },
+          {
+            "date": 1
+          }
+        ],
+        [
+          {
+            "date": -2
+          },
+          {
+            "date": 1
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": 0
+          }
+        ],
+        [
+          {
+            "date": 0
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": 2
+          },
+          {
+            "date": 2
+          }
+        ],
+        [
+          {
+            "date": 2
+          },
+          {
+            "date": 2
+          }
+        ],
+        [
+          {
+            "date": -2
+          },
+          {
+            "date": 0
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": 0
+          }
+        ]
+      ]
+    },
+    {
+      "id": "time/collapsed",
+      "scale": {
+        "name": "s",
+        "type": "time",
+        "domain": [
+          1,
+          1
+        ],
+        "range": [
+          0,
+          1
+        ],
+        "clamp": false,
+        "zero": false
+      },
+      "domain": [
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        }
+      ],
+      "fresh": false,
+      "expected": [
+        {
+          "date": "NaN"
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": "NaN"
+        },
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": 1
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": 1
+          },
+          {
+            "date": 1
+          }
+        ],
+        [
+          {
+            "date": 1
+          },
+          {
+            "date": 1
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": 1
+          }
+        ],
+        [
+          {
+            "date": 1
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": 1
+          },
+          {
+            "date": 1
+          }
+        ],
+        [
+          {
+            "date": 1
+          },
+          {
+            "date": 1
+          }
+        ],
+        [
+          {
+            "date": 1
+          },
+          {
+            "date": 1
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": 1
+          }
+        ]
+      ]
+    },
+    {
+      "id": "time/three",
+      "scale": {
+        "name": "s",
+        "type": "time",
+        "domain": [
+          -2,
+          0,
+          2
+        ],
+        "range": [
+          0,
+          0.5,
+          1
+        ],
+        "clamp": false,
+        "zero": false
+      },
+      "domain": [
+        {
+          "date": -2
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": 2
+        }
+      ],
+      "fresh": false,
+      "expected": [
+        {
+          "date": "NaN"
+        },
+        {
+          "date": -2
+        },
+        {
+          "date": -2
+        },
+        {
+          "date": 2
+        },
+        {
+          "date": -2
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": -4
+        },
+        {
+          "date": -4
+        },
+        {
+          "date": -1
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 2
+        },
+        {
+          "date": -5
+        },
+        {
+          "date": -4
+        },
+        {
+          "date": -3
+        },
+        {
+          "date": -2
+        },
+        {
+          "date": -1
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 3
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": 2
+        },
+        {
+          "date": "NaN"
+        },
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": 1
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": -3
+          },
+          {
+            "date": 1
+          }
+        ],
+        [
+          {
+            "date": -3
+          },
+          {
+            "date": 1
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": 0
+          }
+        ],
+        [
+          {
+            "date": 0
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": 38
+          },
+          {
+            "date": 6
+          }
+        ],
+        [
+          {
+            "date": 38
+          },
+          {
+            "date": 6
+          }
+        ],
+        [
+          {
+            "date": -2
+          },
+          {
+            "date": 0
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": 0
+          }
+        ]
+      ]
+    },
+    {
+      "id": "time/date-boundary",
+      "scale": {
+        "name": "s",
+        "type": "time",
+        "domain": [
+          8639999999999998,
+          8640000000000000
+        ],
+        "range": [
+          0,
+          1
+        ],
+        "clamp": false,
+        "zero": false
+      },
+      "domain": [
+        {
+          "date": 8639999999999998
+        },
+        {
+          "date": 8640000000000000
+        }
+      ],
+      "fresh": false,
+      "expected": [
+        {
+          "date": "NaN"
+        },
+        {
+          "date": 8639999999999998
+        },
+        {
+          "date": 8639999999999998
+        },
+        {
+          "date": 8640000000000000
+        },
+        {
+          "date": 8639999999999998
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": 8639999999999998
+        },
+        {
+          "date": 8639999999999996
+        },
+        {
+          "date": 8639999999999995
+        },
+        {
+          "date": 8639999999999998
+        },
+        {
+          "date": 8639999999999999
+        },
+        {
+          "date": 8639999999999999
+        },
+        {
+          "date": 8640000000000000
+        },
+        {
+          "date": 8639999999999996
+        },
+        {
+          "date": 8639999999999996
+        },
+        {
+          "date": 8639999999999998
+        },
+        {
+          "date": 8639999999999998
+        },
+        {
+          "date": 8639999999999998
+        },
+        {
+          "date": 8639999999999999
+        },
+        {
+          "date": 8640000000000000
+        },
+        {
+          "date": 8640000000000000
+        },
+        {
+          "date": 8639999999999999
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": 8640000000000000
+        },
+        {
+          "date": "NaN"
+        },
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": 8640000000000000
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": 8639999999999998
+          },
+          {
+            "date": 8640000000000000
+          }
+        ],
+        [
+          {
+            "date": 8639999999999998
+          },
+          {
+            "date": 8640000000000000
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": 8639999999999999
+          }
+        ],
+        [
+          {
+            "date": 8639999999999999
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": 8639999999999998
+          },
+          {
+            "date": 8639999999999999
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": 8639999999999999
+          }
+        ]
+      ]
+    },
+    {
+      "id": "time/outside-date",
+      "scale": {
+        "name": "s",
+        "type": "time",
+        "domain": [
+          8640000000000001,
+          8640000000000004
+        ],
+        "range": [
+          0,
+          1
+        ],
+        "clamp": false,
+        "zero": false
+      },
+      "domain": [
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        }
+      ],
+      "fresh": false,
+      "expected": [
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": 8640000000000000
+        },
+        {
+          "date": 8639999999999999
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": 8639999999999999
+        },
+        {
+          "date": 8640000000000000
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": "NaN"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "time/negative-date",
+      "scale": {
+        "name": "s",
+        "type": "time",
+        "domain": [
+          -8640000000000000,
+          -8639999999999998
+        ],
+        "range": [
+          0,
+          1
+        ],
+        "clamp": false,
+        "zero": false
+      },
+      "domain": [
+        {
+          "date": -8640000000000000
+        },
+        {
+          "date": -8639999999999998
+        }
+      ],
+      "fresh": false,
+      "expected": [
+        {
+          "date": "NaN"
+        },
+        {
+          "date": -8640000000000000
+        },
+        {
+          "date": -8640000000000000
+        },
+        {
+          "date": -8639999999999998
+        },
+        {
+          "date": -8640000000000000
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": -8639999999999998
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": -8640000000000000
+        },
+        {
+          "date": -8640000000000000
+        },
+        {
+          "date": -8639999999999999
+        },
+        {
+          "date": -8639999999999999
+        },
+        {
+          "date": -8639999999999998
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": -8640000000000000
+        },
+        {
+          "date": -8640000000000000
+        },
+        {
+          "date": -8640000000000000
+        },
+        {
+          "date": -8639999999999999
+        },
+        {
+          "date": -8639999999999998
+        },
+        {
+          "date": -8639999999999998
+        },
+        {
+          "date": -8639999999999999
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": -8639999999999998
+        },
+        {
+          "date": "NaN"
+        },
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": -8639999999999998
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": -8640000000000000
+          },
+          {
+            "date": -8639999999999998
+          }
+        ],
+        [
+          {
+            "date": -8640000000000000
+          },
+          {
+            "date": -8639999999999998
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": -8639999999999999
+          }
+        ],
+        [
+          {
+            "date": -8639999999999999
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": -8639999999999984
+          },
+          {
+            "date": -8639999999999996
+          }
+        ],
+        [
+          {
+            "date": -8639999999999984
+          },
+          {
+            "date": -8639999999999996
+          }
+        ],
+        [
+          {
+            "date": -8640000000000000
+          },
+          {
+            "date": -8639999999999999
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": -8639999999999999
+          }
+        ]
+      ]
+    },
+    {
+      "id": "utc/unit",
+      "scale": {
+        "name": "s",
+        "type": "utc",
+        "domain": [
+          0,
+          1
+        ],
+        "range": [
+          0,
+          1
+        ],
+        "clamp": false,
+        "zero": false
+      },
+      "domain": [
+        {
+          "date": 0
+        },
+        {
+          "date": 1
+        }
+      ],
+      "fresh": false,
+      "expected": [
+        {
+          "date": "NaN"
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": -1
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": -1
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": "NaN"
+        },
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": 1
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": 0
+          },
+          {
+            "date": 1
+          }
+        ],
+        [
+          {
+            "date": 0
+          },
+          {
+            "date": 1
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": 1
+          }
+        ],
+        [
+          {
+            "date": 1
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": 10
+          },
+          {
+            "date": 2
+          }
+        ],
+        [
+          {
+            "date": 10
+          },
+          {
+            "date": 2
+          }
+        ],
+        [
+          {
+            "date": 0
+          },
+          {
+            "date": 1
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": 1
+          }
+        ]
+      ]
+    },
+    {
+      "id": "utc/ascending",
+      "scale": {
+        "name": "s",
+        "type": "utc",
+        "domain": [
+          -2,
+          2
+        ],
+        "range": [
+          0,
+          1
+        ],
+        "clamp": false,
+        "zero": false
+      },
+      "domain": [
+        {
+          "date": -2
+        },
+        {
+          "date": 2
+        }
+      ],
+      "fresh": false,
+      "expected": [
+        {
+          "date": "NaN"
+        },
+        {
+          "date": -2
+        },
+        {
+          "date": -2
+        },
+        {
+          "date": 2
+        },
+        {
+          "date": -2
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": -4
+        },
+        {
+          "date": -4
+        },
+        {
+          "date": -1
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 2
+        },
+        {
+          "date": -5
+        },
+        {
+          "date": -4
+        },
+        {
+          "date": -3
+        },
+        {
+          "date": -2
+        },
+        {
+          "date": -1
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 3
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": 2
+        },
+        {
+          "date": "NaN"
+        },
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": 1
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": -3
+          },
+          {
+            "date": 1
+          }
+        ],
+        [
+          {
+            "date": -3
+          },
+          {
+            "date": 1
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": 0
+          }
+        ],
+        [
+          {
+            "date": 0
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": 38
+          },
+          {
+            "date": 6
+          }
+        ],
+        [
+          {
+            "date": 38
+          },
+          {
+            "date": 6
+          }
+        ],
+        [
+          {
+            "date": -2
+          },
+          {
+            "date": 0
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": 0
+          }
+        ]
+      ]
+    },
+    {
+      "id": "utc/descending",
+      "scale": {
+        "name": "s",
+        "type": "utc",
+        "domain": [
+          2,
+          -2
+        ],
+        "range": [
+          0,
+          1
+        ],
+        "clamp": false,
+        "zero": false
+      },
+      "domain": [
+        {
+          "date": 2
+        },
+        {
+          "date": -2
+        }
+      ],
+      "fresh": false,
+      "expected": [
+        {
+          "date": "NaN"
+        },
+        {
+          "date": 2
+        },
+        {
+          "date": 2
+        },
+        {
+          "date": -2
+        },
+        {
+          "date": 2
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": 4
+        },
+        {
+          "date": 4
+        },
+        {
+          "date": 2
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": -1
+        },
+        {
+          "date": 5
+        },
+        {
+          "date": 4
+        },
+        {
+          "date": 3
+        },
+        {
+          "date": 2
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": -1
+        },
+        {
+          "date": -3
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": -2
+        },
+        {
+          "date": "NaN"
+        },
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": -1
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": 3
+          },
+          {
+            "date": -1
+          }
+        ],
+        [
+          {
+            "date": 3
+          },
+          {
+            "date": -1
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": 0
+          }
+        ],
+        [
+          {
+            "date": 0
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": -38
+          },
+          {
+            "date": -6
+          }
+        ],
+        [
+          {
+            "date": -38
+          },
+          {
+            "date": -6
+          }
+        ],
+        [
+          {
+            "date": 2
+          },
+          {
+            "date": 0
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": 0
+          }
+        ]
+      ]
+    },
+    {
+      "id": "utc/clamped",
+      "scale": {
+        "name": "s",
+        "type": "utc",
+        "domain": [
+          -2,
+          2
+        ],
+        "range": [
+          0,
+          1
+        ],
+        "clamp": true,
+        "zero": false
+      },
+      "domain": [
+        {
+          "date": -2
+        },
+        {
+          "date": 2
+        }
+      ],
+      "fresh": false,
+      "expected": [
+        {
+          "date": "NaN"
+        },
+        {
+          "date": -2
+        },
+        {
+          "date": -2
+        },
+        {
+          "date": 2
+        },
+        {
+          "date": -2
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": 2
+        },
+        {
+          "date": -2
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": -2
+        },
+        {
+          "date": -2
+        },
+        {
+          "date": -1
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 2
+        },
+        {
+          "date": -2
+        },
+        {
+          "date": -2
+        },
+        {
+          "date": -2
+        },
+        {
+          "date": -2
+        },
+        {
+          "date": -1
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 2
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": 2
+        },
+        {
+          "date": "NaN"
+        },
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": 1
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": -2
+          },
+          {
+            "date": 1
+          }
+        ],
+        [
+          {
+            "date": -2
+          },
+          {
+            "date": 1
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": 0
+          }
+        ],
+        [
+          {
+            "date": 0
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": 2
+          },
+          {
+            "date": 2
+          }
+        ],
+        [
+          {
+            "date": 2
+          },
+          {
+            "date": 2
+          }
+        ],
+        [
+          {
+            "date": -2
+          },
+          {
+            "date": 0
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": 0
+          }
+        ]
+      ]
+    },
+    {
+      "id": "utc/collapsed",
+      "scale": {
+        "name": "s",
+        "type": "utc",
+        "domain": [
+          1,
+          1
+        ],
+        "range": [
+          0,
+          1
+        ],
+        "clamp": false,
+        "zero": false
+      },
+      "domain": [
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        }
+      ],
+      "fresh": false,
+      "expected": [
+        {
+          "date": "NaN"
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": "NaN"
+        },
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": 1
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": 1
+          },
+          {
+            "date": 1
+          }
+        ],
+        [
+          {
+            "date": 1
+          },
+          {
+            "date": 1
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": 1
+          }
+        ],
+        [
+          {
+            "date": 1
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": 1
+          },
+          {
+            "date": 1
+          }
+        ],
+        [
+          {
+            "date": 1
+          },
+          {
+            "date": 1
+          }
+        ],
+        [
+          {
+            "date": 1
+          },
+          {
+            "date": 1
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": 1
+          }
+        ]
+      ]
+    },
+    {
+      "id": "utc/three",
+      "scale": {
+        "name": "s",
+        "type": "utc",
+        "domain": [
+          -2,
+          0,
+          2
+        ],
+        "range": [
+          0,
+          0.5,
+          1
+        ],
+        "clamp": false,
+        "zero": false
+      },
+      "domain": [
+        {
+          "date": -2
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": 2
+        }
+      ],
+      "fresh": false,
+      "expected": [
+        {
+          "date": "NaN"
+        },
+        {
+          "date": -2
+        },
+        {
+          "date": -2
+        },
+        {
+          "date": 2
+        },
+        {
+          "date": -2
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": -4
+        },
+        {
+          "date": -4
+        },
+        {
+          "date": -1
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 2
+        },
+        {
+          "date": -5
+        },
+        {
+          "date": -4
+        },
+        {
+          "date": -3
+        },
+        {
+          "date": -2
+        },
+        {
+          "date": -1
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": 1
+        },
+        {
+          "date": 3
+        },
+        {
+          "date": 0
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": 2
+        },
+        {
+          "date": "NaN"
+        },
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": 1
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": -3
+          },
+          {
+            "date": 1
+          }
+        ],
+        [
+          {
+            "date": -3
+          },
+          {
+            "date": 1
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": 0
+          }
+        ],
+        [
+          {
+            "date": 0
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": 38
+          },
+          {
+            "date": 6
+          }
+        ],
+        [
+          {
+            "date": 38
+          },
+          {
+            "date": 6
+          }
+        ],
+        [
+          {
+            "date": -2
+          },
+          {
+            "date": 0
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": 0
+          }
+        ]
+      ]
+    },
+    {
+      "id": "utc/date-boundary",
+      "scale": {
+        "name": "s",
+        "type": "utc",
+        "domain": [
+          8639999999999998,
+          8640000000000000
+        ],
+        "range": [
+          0,
+          1
+        ],
+        "clamp": false,
+        "zero": false
+      },
+      "domain": [
+        {
+          "date": 8639999999999998
+        },
+        {
+          "date": 8640000000000000
+        }
+      ],
+      "fresh": false,
+      "expected": [
+        {
+          "date": "NaN"
+        },
+        {
+          "date": 8639999999999998
+        },
+        {
+          "date": 8639999999999998
+        },
+        {
+          "date": 8640000000000000
+        },
+        {
+          "date": 8639999999999998
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": 8639999999999998
+        },
+        {
+          "date": 8639999999999996
+        },
+        {
+          "date": 8639999999999995
+        },
+        {
+          "date": 8639999999999998
+        },
+        {
+          "date": 8639999999999999
+        },
+        {
+          "date": 8639999999999999
+        },
+        {
+          "date": 8640000000000000
+        },
+        {
+          "date": 8639999999999996
+        },
+        {
+          "date": 8639999999999996
+        },
+        {
+          "date": 8639999999999998
+        },
+        {
+          "date": 8639999999999998
+        },
+        {
+          "date": 8639999999999998
+        },
+        {
+          "date": 8639999999999999
+        },
+        {
+          "date": 8640000000000000
+        },
+        {
+          "date": 8640000000000000
+        },
+        {
+          "date": 8639999999999999
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": 8640000000000000
+        },
+        {
+          "date": "NaN"
+        },
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": 8640000000000000
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": 8639999999999998
+          },
+          {
+            "date": 8640000000000000
+          }
+        ],
+        [
+          {
+            "date": 8639999999999998
+          },
+          {
+            "date": 8640000000000000
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": 8639999999999999
+          }
+        ],
+        [
+          {
+            "date": 8639999999999999
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": 8639999999999998
+          },
+          {
+            "date": 8639999999999999
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": 8639999999999999
+          }
+        ]
+      ]
+    },
+    {
+      "id": "utc/outside-date",
+      "scale": {
+        "name": "s",
+        "type": "utc",
+        "domain": [
+          8640000000000001,
+          8640000000000004
+        ],
+        "range": [
+          0,
+          1
+        ],
+        "clamp": false,
+        "zero": false
+      },
+      "domain": [
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        }
+      ],
+      "fresh": false,
+      "expected": [
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": 8640000000000000
+        },
+        {
+          "date": 8639999999999999
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": 8639999999999999
+        },
+        {
+          "date": 8640000000000000
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": "NaN"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "utc/negative-date",
+      "scale": {
+        "name": "s",
+        "type": "utc",
+        "domain": [
+          -8640000000000000,
+          -8639999999999998
+        ],
+        "range": [
+          0,
+          1
+        ],
+        "clamp": false,
+        "zero": false
+      },
+      "domain": [
+        {
+          "date": -8640000000000000
+        },
+        {
+          "date": -8639999999999998
+        }
+      ],
+      "fresh": false,
+      "expected": [
+        {
+          "date": "NaN"
+        },
+        {
+          "date": -8640000000000000
+        },
+        {
+          "date": -8640000000000000
+        },
+        {
+          "date": -8639999999999998
+        },
+        {
+          "date": -8640000000000000
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": -8639999999999998
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": -8640000000000000
+        },
+        {
+          "date": -8640000000000000
+        },
+        {
+          "date": -8639999999999999
+        },
+        {
+          "date": -8639999999999999
+        },
+        {
+          "date": -8639999999999998
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": -8640000000000000
+        },
+        {
+          "date": -8640000000000000
+        },
+        {
+          "date": -8640000000000000
+        },
+        {
+          "date": -8639999999999999
+        },
+        {
+          "date": -8639999999999998
+        },
+        {
+          "date": -8639999999999998
+        },
+        {
+          "date": -8639999999999999
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": "NaN"
+        },
+        {
+          "date": -8639999999999998
+        },
+        {
+          "date": "NaN"
+        },
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": -8639999999999998
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": -8640000000000000
+          },
+          {
+            "date": -8639999999999998
+          }
+        ],
+        [
+          {
+            "date": -8640000000000000
+          },
+          {
+            "date": -8639999999999998
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": -8639999999999999
+          }
+        ],
+        [
+          {
+            "date": -8639999999999999
+          },
+          {
+            "date": "NaN"
+          }
+        ],
+        [
+          {
+            "date": -8639999999999984
+          },
+          {
+            "date": -8639999999999996
+          }
+        ],
+        [
+          {
+            "date": -8639999999999984
+          },
+          {
+            "date": -8639999999999996
+          }
+        ],
+        [
+          {
+            "date": -8640000000000000
+          },
+          {
+            "date": -8639999999999999
+          }
+        ],
+        [
+          {
+            "date": "NaN"
+          },
+          {
+            "date": -8639999999999999
+          }
+        ]
+      ]
+    },
+    {
+      "id": "linear/unit",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "domain": [
+          0,
+          1
+        ],
+        "range": [
+          0,
+          1
+        ],
+        "clamp": false,
+        "zero": false
+      },
+      "domain": [
+        {
+          "number": 0
+        },
+        {
+          "number": 1
+        }
+      ],
+      "fresh": true,
+      "expected": [
+        {
+          "number": "NaN"
+        },
+        {
+          "number": 0
+        },
+        {
+          "number": 0
+        },
+        {
+          "number": 1
+        },
+        {
+          "number": 0
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": 0.49999999999999994
+        },
+        {
+          "number": -0.49999999999999994
+        },
+        {
+          "number": -0.5000000000000001
+        },
+        {
+          "number": 0.125
+        },
+        {
+          "number": 0.375
+        },
+        {
+          "number": 0.625
+        },
+        {
+          "number": 0.875
+        },
+        {
+          "number": -0.75
+        },
+        {
+          "number": -0.5
+        },
+        {
+          "number": -0.25
+        },
+        {
+          "number": 0
+        },
+        {
+          "number": 0.25
+        },
+        {
+          "number": 0.5
+        },
+        {
+          "number": 0.75
+        },
+        {
+          "number": 1.25
+        },
+        {
+          "number": 0.5
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": 1
+        },
+        {
+          "number": "NaN"
+        },
+        [
+          {
+            "number": "NaN"
+          },
+          {
+            "number": "NaN"
+          }
+        ],
+        [
+          {
+            "number": 0.75
+          },
+          {
+            "number": "NaN"
+          }
+        ],
+        [
+          {
+            "number": -0.25
+          },
+          {
+            "number": 0.75
+          }
+        ],
+        [
+          {
+            "number": -0.25
+          },
+          {
+            "number": 0.75
+          }
+        ],
+        [
+          {
+            "number": "NaN"
+          },
+          {
+            "number": 0.5
+          }
+        ],
+        [
+          {
+            "number": 0.5
+          },
+          {
+            "number": "NaN"
+          }
+        ],
+        [
+          {
+            "number": 10
+          },
+          {
+            "number": 2
+          }
+        ],
+        [
+          {
+            "number": 10
+          },
+          {
+            "number": 2
+          }
+        ],
+        [
+          {
+            "number": 0
+          },
+          {
+            "number": 0.5
+          }
+        ],
+        [
+          {
+            "number": "NaN"
+          },
+          {
+            "number": 0.5
+          }
+        ]
+      ]
+    },
+    {
+      "id": "linear/ascending",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "domain": [
+          -2,
+          2
+        ],
+        "range": [
+          0,
+          1
+        ],
+        "clamp": false,
+        "zero": false
+      },
+      "domain": [
+        {
+          "number": -2
+        },
+        {
+          "number": 2
+        }
+      ],
+      "fresh": true,
+      "expected": [
+        {
+          "number": "NaN"
+        },
+        {
+          "number": -2
+        },
+        {
+          "number": -2
+        },
+        {
+          "number": 2
+        },
+        {
+          "number": -2
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": "Infinity"
+        },
+        {
+          "number": "-Infinity"
+        },
+        {
+          "number": -1.1102230246251565e-16
+        },
+        {
+          "number": -4
+        },
+        {
+          "number": -4
+        },
+        {
+          "number": -1.5
+        },
+        {
+          "number": -0.5
+        },
+        {
+          "number": 0.5
+        },
+        {
+          "number": 1.5
+        },
+        {
+          "number": -5
+        },
+        {
+          "number": -4
+        },
+        {
+          "number": -3
+        },
+        {
+          "number": -2
+        },
+        {
+          "number": -1
+        },
+        {
+          "number": 0
+        },
+        {
+          "number": 1
+        },
+        {
+          "number": 3
+        },
+        {
+          "number": 0
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": 2
+        },
+        {
+          "number": "NaN"
+        },
+        [
+          {
+            "number": "NaN"
+          },
+          {
+            "number": "NaN"
+          }
+        ],
+        [
+          {
+            "number": 1
+          },
+          {
+            "number": "NaN"
+          }
+        ],
+        [
+          {
+            "number": -3
+          },
+          {
+            "number": 1
+          }
+        ],
+        [
+          {
+            "number": -3
+          },
+          {
+            "number": 1
+          }
+        ],
+        [
+          {
+            "number": "NaN"
+          },
+          {
+            "number": 0
+          }
+        ],
+        [
+          {
+            "number": 0
+          },
+          {
+            "number": "NaN"
+          }
+        ],
+        [
+          {
+            "number": 38
+          },
+          {
+            "number": 6
+          }
+        ],
+        [
+          {
+            "number": 38
+          },
+          {
+            "number": 6
+          }
+        ],
+        [
+          {
+            "number": -2
+          },
+          {
+            "number": 0
+          }
+        ],
+        [
+          {
+            "number": "NaN"
+          },
+          {
+            "number": 0
+          }
+        ]
+      ]
+    },
+    {
+      "id": "linear/descending",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "domain": [
+          2,
+          -2
+        ],
+        "range": [
+          0,
+          1
+        ],
+        "clamp": false,
+        "zero": false
+      },
+      "domain": [
+        {
+          "number": 2
+        },
+        {
+          "number": -2
+        }
+      ],
+      "fresh": true,
+      "expected": [
+        {
+          "number": "NaN"
+        },
+        {
+          "number": 2
+        },
+        {
+          "number": 2
+        },
+        {
+          "number": -2
+        },
+        {
+          "number": 2
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": "-Infinity"
+        },
+        {
+          "number": "Infinity"
+        },
+        {
+          "number": 1.1102230246251565e-16
+        },
+        {
+          "number": 4
+        },
+        {
+          "number": 4
+        },
+        {
+          "number": 1.5
+        },
+        {
+          "number": 0.5
+        },
+        {
+          "number": -0.5
+        },
+        {
+          "number": -1.5
+        },
+        {
+          "number": 5
+        },
+        {
+          "number": 4
+        },
+        {
+          "number": 3
+        },
+        {
+          "number": 2
+        },
+        {
+          "number": 1
+        },
+        {
+          "number": 0
+        },
+        {
+          "number": -1
+        },
+        {
+          "number": -3
+        },
+        {
+          "number": 0
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": -2
+        },
+        {
+          "number": "NaN"
+        },
+        [
+          {
+            "number": "NaN"
+          },
+          {
+            "number": "NaN"
+          }
+        ],
+        [
+          {
+            "number": -1
+          },
+          {
+            "number": "NaN"
+          }
+        ],
+        [
+          {
+            "number": 3
+          },
+          {
+            "number": -1
+          }
+        ],
+        [
+          {
+            "number": 3
+          },
+          {
+            "number": -1
+          }
+        ],
+        [
+          {
+            "number": "NaN"
+          },
+          {
+            "number": 0
+          }
+        ],
+        [
+          {
+            "number": 0
+          },
+          {
+            "number": "NaN"
+          }
+        ],
+        [
+          {
+            "number": -38
+          },
+          {
+            "number": -6
+          }
+        ],
+        [
+          {
+            "number": -38
+          },
+          {
+            "number": -6
+          }
+        ],
+        [
+          {
+            "number": 2
+          },
+          {
+            "number": 0
+          }
+        ],
+        [
+          {
+            "number": "NaN"
+          },
+          {
+            "number": 0
+          }
+        ]
+      ]
+    },
+    {
+      "id": "linear/clamped",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "domain": [
+          -2,
+          2
+        ],
+        "range": [
+          0,
+          1
+        ],
+        "clamp": true,
+        "zero": false
+      },
+      "domain": [
+        {
+          "number": -2
+        },
+        {
+          "number": 2
+        }
+      ],
+      "fresh": true,
+      "expected": [
+        {
+          "number": "NaN"
+        },
+        {
+          "number": -2
+        },
+        {
+          "number": -2
+        },
+        {
+          "number": 2
+        },
+        {
+          "number": -2
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": 2
+        },
+        {
+          "number": -2
+        },
+        {
+          "number": -1.1102230246251565e-16
+        },
+        {
+          "number": -2
+        },
+        {
+          "number": -2
+        },
+        {
+          "number": -1.5
+        },
+        {
+          "number": -0.5
+        },
+        {
+          "number": 0.5
+        },
+        {
+          "number": 1.5
+        },
+        {
+          "number": -2
+        },
+        {
+          "number": -2
+        },
+        {
+          "number": -2
+        },
+        {
+          "number": -2
+        },
+        {
+          "number": -1
+        },
+        {
+          "number": 0
+        },
+        {
+          "number": 1
+        },
+        {
+          "number": 2
+        },
+        {
+          "number": 0
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": 2
+        },
+        {
+          "number": "NaN"
+        },
+        [
+          {
+            "number": "NaN"
+          },
+          {
+            "number": "NaN"
+          }
+        ],
+        [
+          {
+            "number": 1
+          },
+          {
+            "number": "NaN"
+          }
+        ],
+        [
+          {
+            "number": -2
+          },
+          {
+            "number": 1
+          }
+        ],
+        [
+          {
+            "number": -2
+          },
+          {
+            "number": 1
+          }
+        ],
+        [
+          {
+            "number": "NaN"
+          },
+          {
+            "number": 0
+          }
+        ],
+        [
+          {
+            "number": 0
+          },
+          {
+            "number": "NaN"
+          }
+        ],
+        [
+          {
+            "number": 2
+          },
+          {
+            "number": 2
+          }
+        ],
+        [
+          {
+            "number": 2
+          },
+          {
+            "number": 2
+          }
+        ],
+        [
+          {
+            "number": -2
+          },
+          {
+            "number": 0
+          }
+        ],
+        [
+          {
+            "number": "NaN"
+          },
+          {
+            "number": 0
+          }
+        ]
+      ]
+    },
+    {
+      "id": "linear/collapsed",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "domain": [
+          1,
+          1
+        ],
+        "range": [
+          0,
+          1
+        ],
+        "clamp": false,
+        "zero": false
+      },
+      "domain": [
+        {
+          "number": 1
+        },
+        {
+          "number": 1
+        }
+      ],
+      "fresh": true,
+      "expected": [
+        {
+          "number": "NaN"
+        },
+        {
+          "number": 1
+        },
+        {
+          "number": 1
+        },
+        {
+          "number": 1
+        },
+        {
+          "number": 1
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": 1
+        },
+        {
+          "number": 1
+        },
+        {
+          "number": 0.9999999999999999
+        },
+        {
+          "number": 1
+        },
+        {
+          "number": 1
+        },
+        {
+          "number": 1
+        },
+        {
+          "number": 1
+        },
+        {
+          "number": 1
+        },
+        {
+          "number": 1
+        },
+        {
+          "number": 1
+        },
+        {
+          "number": 1
+        },
+        {
+          "number": 1
+        },
+        {
+          "number": 1
+        },
+        {
+          "number": 1
+        },
+        {
+          "number": 1
+        },
+        {
+          "number": 1
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": 1
+        },
+        {
+          "number": "NaN"
+        },
+        [
+          {
+            "number": "NaN"
+          },
+          {
+            "number": "NaN"
+          }
+        ],
+        [
+          {
+            "number": 1
+          },
+          {
+            "number": "NaN"
+          }
+        ],
+        [
+          {
+            "number": 1
+          },
+          {
+            "number": 1
+          }
+        ],
+        [
+          {
+            "number": 1
+          },
+          {
+            "number": 1
+          }
+        ],
+        [
+          {
+            "number": "NaN"
+          },
+          {
+            "number": 1
+          }
+        ],
+        [
+          {
+            "number": 1
+          },
+          {
+            "number": "NaN"
+          }
+        ],
+        [
+          {
+            "number": 1
+          },
+          {
+            "number": 1
+          }
+        ],
+        [
+          {
+            "number": 1
+          },
+          {
+            "number": 1
+          }
+        ],
+        [
+          {
+            "number": 1
+          },
+          {
+            "number": 1
+          }
+        ],
+        [
+          {
+            "number": "NaN"
+          },
+          {
+            "number": 1
+          }
+        ]
+      ]
+    },
+    {
+      "id": "linear/three",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "domain": [
+          -2,
+          0,
+          2
+        ],
+        "range": [
+          0,
+          0.5,
+          1
+        ],
+        "clamp": false,
+        "zero": false
+      },
+      "domain": [
+        {
+          "number": -2
+        },
+        {
+          "number": 0
+        },
+        {
+          "number": 2
+        }
+      ],
+      "fresh": true,
+      "expected": [
+        {
+          "number": "NaN"
+        },
+        {
+          "number": -2
+        },
+        {
+          "number": -2
+        },
+        {
+          "number": 2
+        },
+        {
+          "number": -2
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": -2.220446049250313e-16
+        },
+        {
+          "number": -4
+        },
+        {
+          "number": -4
+        },
+        {
+          "number": -1.5
+        },
+        {
+          "number": -0.5
+        },
+        {
+          "number": 0.5
+        },
+        {
+          "number": 1.5
+        },
+        {
+          "number": -5
+        },
+        {
+          "number": -4
+        },
+        {
+          "number": -3
+        },
+        {
+          "number": -2
+        },
+        {
+          "number": -1
+        },
+        {
+          "number": 0
+        },
+        {
+          "number": 1
+        },
+        {
+          "number": 3
+        },
+        {
+          "number": 0
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": 2
+        },
+        {
+          "number": "NaN"
+        },
+        [
+          {
+            "number": "NaN"
+          },
+          {
+            "number": "NaN"
+          }
+        ],
+        [
+          {
+            "number": 1
+          },
+          {
+            "number": "NaN"
+          }
+        ],
+        [
+          {
+            "number": -3
+          },
+          {
+            "number": 1
+          }
+        ],
+        [
+          {
+            "number": -3
+          },
+          {
+            "number": 1
+          }
+        ],
+        [
+          {
+            "number": "NaN"
+          },
+          {
+            "number": 0
+          }
+        ],
+        [
+          {
+            "number": 0
+          },
+          {
+            "number": "NaN"
+          }
+        ],
+        [
+          {
+            "number": 38
+          },
+          {
+            "number": 6
+          }
+        ],
+        [
+          {
+            "number": 38
+          },
+          {
+            "number": 6
+          }
+        ],
+        [
+          {
+            "number": -2
+          },
+          {
+            "number": 0
+          }
+        ],
+        [
+          {
+            "number": "NaN"
+          },
+          {
+            "number": 0
+          }
+        ]
+      ]
+    },
+    {
+      "id": "linear/date-boundary",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "domain": [
+          8639999999999998,
+          8640000000000000
+        ],
+        "range": [
+          0,
+          1
+        ],
+        "clamp": false,
+        "zero": false
+      },
+      "domain": [
+        {
+          "number": 8639999999999998
+        },
+        {
+          "number": 8640000000000000
+        }
+      ],
+      "fresh": true,
+      "expected": [
+        {
+          "number": "NaN"
+        },
+        {
+          "number": 8639999999999998
+        },
+        {
+          "number": 8639999999999998
+        },
+        {
+          "number": 8640000000000000
+        },
+        {
+          "number": 8639999999999998
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": 8639999999999998
+        },
+        {
+          "number": 8639999999999996
+        },
+        {
+          "number": 8639999999999995
+        },
+        {
+          "number": 8639999999999998
+        },
+        {
+          "number": 8639999999999999
+        },
+        {
+          "number": 8639999999999999
+        },
+        {
+          "number": 8640000000000000
+        },
+        {
+          "number": 8639999999999996
+        },
+        {
+          "number": 8639999999999996
+        },
+        {
+          "number": 8639999999999998
+        },
+        {
+          "number": 8639999999999998
+        },
+        {
+          "number": 8639999999999998
+        },
+        {
+          "number": 8639999999999999
+        },
+        {
+          "number": 8640000000000000
+        },
+        {
+          "number": 8640000000000000
+        },
+        {
+          "number": 8639999999999999
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": 8640000000000000
+        },
+        {
+          "number": "NaN"
+        },
+        [
+          {
+            "number": "NaN"
+          },
+          {
+            "number": "NaN"
+          }
+        ],
+        [
+          {
+            "number": 8640000000000000
+          },
+          {
+            "number": "NaN"
+          }
+        ],
+        [
+          {
+            "number": 8639999999999998
+          },
+          {
+            "number": 8640000000000000
+          }
+        ],
+        [
+          {
+            "number": 8639999999999998
+          },
+          {
+            "number": 8640000000000000
+          }
+        ],
+        [
+          {
+            "number": "NaN"
+          },
+          {
+            "number": 8639999999999999
+          }
+        ],
+        [
+          {
+            "number": 8639999999999999
+          },
+          {
+            "number": "NaN"
+          }
+        ],
+        [
+          {
+            "number": 8640000000000016
+          },
+          {
+            "number": 8640000000000002
+          }
+        ],
+        [
+          {
+            "number": 8640000000000016
+          },
+          {
+            "number": 8640000000000002
+          }
+        ],
+        [
+          {
+            "number": 8639999999999998
+          },
+          {
+            "number": 8639999999999999
+          }
+        ],
+        [
+          {
+            "number": "NaN"
+          },
+          {
+            "number": 8639999999999999
+          }
+        ]
+      ]
+    },
+    {
+      "id": "linear/outside-date",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "domain": [
+          8640000000000001,
+          8640000000000004
+        ],
+        "range": [
+          0,
+          1
+        ],
+        "clamp": false,
+        "zero": false
+      },
+      "domain": [
+        {
+          "number": 8640000000000001
+        },
+        {
+          "number": 8640000000000004
+        }
+      ],
+      "fresh": true,
+      "expected": [
+        {
+          "number": "NaN"
+        },
+        {
+          "number": 8640000000000001
+        },
+        {
+          "number": 8640000000000001
+        },
+        {
+          "number": 8640000000000004
+        },
+        {
+          "number": 8640000000000001
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": 8640000000000002
+        },
+        {
+          "number": 8640000000000000
+        },
+        {
+          "number": 8639999999999999
+        },
+        {
+          "number": 8640000000000002
+        },
+        {
+          "number": 8640000000000002
+        },
+        {
+          "number": 8640000000000002
+        },
+        {
+          "number": 8640000000000004
+        },
+        {
+          "number": 8639999999999999
+        },
+        {
+          "number": 8640000000000000
+        },
+        {
+          "number": 8640000000000001
+        },
+        {
+          "number": 8640000000000001
+        },
+        {
+          "number": 8640000000000002
+        },
+        {
+          "number": 8640000000000002
+        },
+        {
+          "number": 8640000000000003
+        },
+        {
+          "number": 8640000000000004
+        },
+        {
+          "number": 8640000000000002
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": 8640000000000004
+        },
+        {
+          "number": "NaN"
+        },
+        [
+          {
+            "number": "NaN"
+          },
+          {
+            "number": "NaN"
+          }
+        ],
+        [
+          {
+            "number": 8640000000000003
+          },
+          {
+            "number": "NaN"
+          }
+        ],
+        [
+          {
+            "number": 8640000000000001
+          },
+          {
+            "number": 8640000000000003
+          }
+        ],
+        [
+          {
+            "number": 8640000000000001
+          },
+          {
+            "number": 8640000000000003
+          }
+        ],
+        [
+          {
+            "number": "NaN"
+          },
+          {
+            "number": 8640000000000002
+          }
+        ],
+        [
+          {
+            "number": 8640000000000002
+          },
+          {
+            "number": "NaN"
+          }
+        ],
+        [
+          {
+            "number": 8640000000000016
+          },
+          {
+            "number": 8640000000000007
+          }
+        ],
+        [
+          {
+            "number": 8640000000000016
+          },
+          {
+            "number": 8640000000000007
+          }
+        ],
+        [
+          {
+            "number": 8640000000000001
+          },
+          {
+            "number": 8640000000000002
+          }
+        ],
+        [
+          {
+            "number": "NaN"
+          },
+          {
+            "number": 8640000000000002
+          }
+        ]
+      ]
+    },
+    {
+      "id": "linear/negative-date",
+      "scale": {
+        "name": "s",
+        "type": "linear",
+        "domain": [
+          -8640000000000000,
+          -8639999999999998
+        ],
+        "range": [
+          0,
+          1
+        ],
+        "clamp": false,
+        "zero": false
+      },
+      "domain": [
+        {
+          "number": -8640000000000000
+        },
+        {
+          "number": -8639999999999998
+        }
+      ],
+      "fresh": true,
+      "expected": [
+        {
+          "number": "NaN"
+        },
+        {
+          "number": -8640000000000000
+        },
+        {
+          "number": -8640000000000000
+        },
+        {
+          "number": -8639999999999998
+        },
+        {
+          "number": -8640000000000000
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": -8639999999999998
+        },
+        {
+          "number": -8640000000000002
+        },
+        {
+          "number": -8640000000000000
+        },
+        {
+          "number": -8640000000000000
+        },
+        {
+          "number": -8639999999999999
+        },
+        {
+          "number": -8639999999999999
+        },
+        {
+          "number": -8639999999999998
+        },
+        {
+          "number": -8640000000000002
+        },
+        {
+          "number": -8640000000000001
+        },
+        {
+          "number": -8640000000000000
+        },
+        {
+          "number": -8640000000000000
+        },
+        {
+          "number": -8640000000000000
+        },
+        {
+          "number": -8639999999999999
+        },
+        {
+          "number": -8639999999999998
+        },
+        {
+          "number": -8639999999999998
+        },
+        {
+          "number": -8639999999999999
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": "NaN"
+        },
+        {
+          "number": -8639999999999998
+        },
+        {
+          "number": "NaN"
+        },
+        [
+          {
+            "number": "NaN"
+          },
+          {
+            "number": "NaN"
+          }
+        ],
+        [
+          {
+            "number": -8639999999999998
+          },
+          {
+            "number": "NaN"
+          }
+        ],
+        [
+          {
+            "number": -8640000000000000
+          },
+          {
+            "number": -8639999999999998
+          }
+        ],
+        [
+          {
+            "number": -8640000000000000
+          },
+          {
+            "number": -8639999999999998
+          }
+        ],
+        [
+          {
+            "number": "NaN"
+          },
+          {
+            "number": -8639999999999999
+          }
+        ],
+        [
+          {
+            "number": -8639999999999999
+          },
+          {
+            "number": "NaN"
+          }
+        ],
+        [
+          {
+            "number": -8639999999999984
+          },
+          {
+            "number": -8639999999999996
+          }
+        ],
+        [
+          {
+            "number": -8639999999999984
+          },
+          {
+            "number": -8639999999999996
+          }
+        ],
+        [
+          {
+            "number": -8640000000000000
+          },
+          {
+            "number": -8639999999999999
+          }
+        ],
+        [
+          {
+            "number": "NaN"
+          },
+          {
+            "number": -8639999999999999
+          }
+        ]
+      ]
+    }
+  ],
+  "retained": [
+    {
+      "kind": "time",
+      "spec": {
+        "signals": [
+          {
+            "name": "d",
+            "value": [
+              -2,
+              2
+            ]
+          },
+          {
+            "name": "p",
+            "value": [
+              0.75,
+              0.25
+            ]
+          },
+          {
+            "name": "domain",
+            "update": "domain('s')"
+          },
+          {
+            "name": "inverse",
+            "update": "invert('s',p)"
+          }
+        ],
+        "scales": [
+          {
+            "name": "s",
+            "type": "time",
+            "domain": {
+              "signal": "d"
+            },
+            "range": [
+              0,
+              1
+            ]
+          }
+        ]
+      },
+      "frames": [
+        {
+          "name": "initial",
+          "expected": {
+            "domain": [
+              {
+                "date": -2
+              },
+              {
+                "date": 2
+              }
+            ],
+            "inverse": [
+              {
+                "date": -1
+              },
+              {
+                "date": 1
+              }
+            ]
+          },
+          "retainedResult": null
+        },
+        {
+          "name": "same-force",
+          "force": true,
+          "expected": {
+            "domain": [
+              {
+                "date": -2
+              },
+              {
+                "date": 2
+              }
+            ],
+            "inverse": [
+              {
+                "date": -1
+              },
+              {
+                "date": 1
+              }
+            ]
+          },
+          "retainedResult": {
+            "domain": false,
+            "inverse": false
+          }
+        },
+        {
+          "name": "changed",
+          "domain": [
+            10,
+            20
+          ],
+          "expected": {
+            "domain": [
+              {
+                "date": 10
+              },
+              {
+                "date": 20
+              }
+            ],
+            "inverse": [
+              {
+                "date": 13
+              },
+              {
+                "date": 18
+              }
+            ]
+          },
+          "retainedResult": {
+            "domain": false,
+            "inverse": false
+          }
+        },
+        {
+          "name": "changed-force",
+          "force": true,
+          "expected": {
+            "domain": [
+              {
+                "date": 10
+              },
+              {
+                "date": 20
+              }
+            ],
+            "inverse": [
+              {
+                "date": 13
+              },
+              {
+                "date": 18
+              }
+            ]
+          },
+          "retainedResult": {
+            "domain": false,
+            "inverse": false
+          }
+        }
+      ]
+    },
+    {
+      "kind": "utc",
+      "spec": {
+        "signals": [
+          {
+            "name": "d",
+            "value": [
+              -2,
+              2
+            ]
+          },
+          {
+            "name": "p",
+            "value": [
+              0.75,
+              0.25
+            ]
+          },
+          {
+            "name": "domain",
+            "update": "domain('s')"
+          },
+          {
+            "name": "inverse",
+            "update": "invert('s',p)"
+          }
+        ],
+        "scales": [
+          {
+            "name": "s",
+            "type": "utc",
+            "domain": {
+              "signal": "d"
+            },
+            "range": [
+              0,
+              1
+            ]
+          }
+        ]
+      },
+      "frames": [
+        {
+          "name": "initial",
+          "expected": {
+            "domain": [
+              {
+                "date": -2
+              },
+              {
+                "date": 2
+              }
+            ],
+            "inverse": [
+              {
+                "date": -1
+              },
+              {
+                "date": 1
+              }
+            ]
+          },
+          "retainedResult": null
+        },
+        {
+          "name": "same-force",
+          "force": true,
+          "expected": {
+            "domain": [
+              {
+                "date": -2
+              },
+              {
+                "date": 2
+              }
+            ],
+            "inverse": [
+              {
+                "date": -1
+              },
+              {
+                "date": 1
+              }
+            ]
+          },
+          "retainedResult": {
+            "domain": false,
+            "inverse": false
+          }
+        },
+        {
+          "name": "changed",
+          "domain": [
+            10,
+            20
+          ],
+          "expected": {
+            "domain": [
+              {
+                "date": 10
+              },
+              {
+                "date": 20
+              }
+            ],
+            "inverse": [
+              {
+                "date": 13
+              },
+              {
+                "date": 18
+              }
+            ]
+          },
+          "retainedResult": {
+            "domain": false,
+            "inverse": false
+          }
+        },
+        {
+          "name": "changed-force",
+          "force": true,
+          "expected": {
+            "domain": [
+              {
+                "date": 10
+              },
+              {
+                "date": 20
+              }
+            ],
+            "inverse": [
+              {
+                "date": 13
+              },
+              {
+                "date": 18
+              }
+            ]
+          },
+          "retainedResult": {
+            "domain": false,
+            "inverse": false
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,189 @@
+{
+  "reference": "Vega 6.5.0",
+  "cases": [
+    {
+      "expression": "round((-1/0))",
+      "expected": "-Infinity"
+    },
+    {
+      "expression": "round((1/0))",
+      "expected": "Infinity"
+    },
+    {
+      "expression": "round((0/0))",
+      "expected": "NaN"
+    },
+    {
+      "expression": "round(-0)",
+      "expected": "-0"
+    },
+    {
+      "expression": "round(0)",
+      "expected": "0"
+    },
+    {
+      "expression": "round(5e-324)",
+      "expected": "0"
+    },
+    {
+      "expression": "round(-5e-324)",
+      "expected": "-0"
+    },
+    {
+      "expression": "round(0.49999999999999994)",
+      "expected": "0"
+    },
+    {
+      "expression": "round(0.5)",
+      "expected": "1"
+    },
+    {
+      "expression": "round(0.5000000000000001)",
+      "expected": "1"
+    },
+    {
+      "expression": "round(-0.49999999999999994)",
+      "expected": "-0"
+    },
+    {
+      "expression": "round(-0.5)",
+      "expected": "-0"
+    },
+    {
+      "expression": "round(-0.5000000000000001)",
+      "expected": "-1"
+    },
+    {
+      "expression": "round(1.4999999999999998)",
+      "expected": "1"
+    },
+    {
+      "expression": "round(1.5)",
+      "expected": "2"
+    },
+    {
+      "expression": "round(1.5000000000000002)",
+      "expected": "2"
+    },
+    {
+      "expression": "round(-1.4999999999999998)",
+      "expected": "-1"
+    },
+    {
+      "expression": "round(-1.5)",
+      "expected": "-1"
+    },
+    {
+      "expression": "round(-1.5000000000000002)",
+      "expected": "-2"
+    },
+    {
+      "expression": "round(2.5)",
+      "expected": "3"
+    },
+    {
+      "expression": "round(-2.5)",
+      "expected": "-2"
+    },
+    {
+      "expression": "round(4503599627370495)",
+      "expected": "4503599627370495"
+    },
+    {
+      "expression": "round(4503599627370495.5)",
+      "expected": "4503599627370496"
+    },
+    {
+      "expression": "round(4503599627370496)",
+      "expected": "4503599627370496"
+    },
+    {
+      "expression": "round(4503599627370497)",
+      "expected": "4503599627370497"
+    },
+    {
+      "expression": "round(4503599627370498)",
+      "expected": "4503599627370498"
+    },
+    {
+      "expression": "round(-4503599627370495)",
+      "expected": "-4503599627370495"
+    },
+    {
+      "expression": "round(-4503599627370495.5)",
+      "expected": "-4503599627370495"
+    },
+    {
+      "expression": "round(-4503599627370496)",
+      "expected": "-4503599627370496"
+    },
+    {
+      "expression": "round(-4503599627370497)",
+      "expected": "-4503599627370497"
+    },
+    {
+      "expression": "round(9007199254740991)",
+      "expected": "9007199254740991"
+    },
+    {
+      "expression": "round(-9007199254740991)",
+      "expected": "-9007199254740991"
+    },
+    {
+      "expression": "round(1.7976931348623157e308)",
+      "expected": "1.7976931348623157e+308"
+    },
+    {
+      "expression": "round(-1.7976931348623157e308)",
+      "expected": "-1.7976931348623157e+308"
+    },
+    {
+      "expression": "round(null)",
+      "expected": "0"
+    },
+    {
+      "expression": "round(true)",
+      "expected": "1"
+    },
+    {
+      "expression": "round(false)",
+      "expected": "0"
+    },
+    {
+      "expression": "round({}.missing)",
+      "expected": "NaN"
+    },
+    {
+      "expression": "round('0.49999999999999994')",
+      "expected": "0"
+    },
+    {
+      "expression": "round('4503599627370497')",
+      "expected": "4503599627370497"
+    },
+    {
+      "expression": "round([])",
+      "expected": "0"
+    },
+    {
+      "expression": "round([0.49999999999999994])",
+      "expected": "0"
+    },
+    {
+      "expression": "round([4503599627370497])",
+      "expected": "4503599627370497"
+    },
+    {
+      "expression": "round([[0.49999999999999994]])",
+      "expected": "0"
+    },
+    {
+      "expression": "round({})",
+      "expected": "NaN"
+    },
+    {
+      "expression": "round(datetime(1.5))",
+      "expected": "1"
+    }
+  ]
+}

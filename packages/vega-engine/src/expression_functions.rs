@@ -57,11 +57,10 @@ pub(super) fn call(name: &str, args: &[E], budget: &mut Budget) -> Result<E> {
         "floor" => num(x.floor()),
         "log" => num(x.ln()),
         "pow" => num(x.powf(y)),
-        "round" => num(if (-0.5..0.).contains(&x) {
-            -0.
-        } else {
-            (x + 0.5).floor()
-        }),
+        "round" => {
+            let floor = x.floor();
+            num((if x - floor < 0.5 { floor } else { floor + 1. }).copysign(x))
+        }
         "sin" => num(x.sin()),
         "sqrt" => num(x.sqrt()),
         "tan" => num(x.tan()),
@@ -1107,5 +1106,41 @@ fn bounce(mut t: f64) -> f64 {
     } else {
         t -= 2.625 / 2.75;
         7.5625 * t * t + 0.984375
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn round_matches_recorded_half_boundaries_large_integers_and_signed_zero() {
+        let fixture = mcp_protocol_rust::json::parse(
+            include_bytes!("../test/round-reference.json"),
+            Default::default(),
+        )
+        .unwrap();
+        let crate::value::Value::Array(cases) = fixture.get("cases").unwrap() else {
+            panic!()
+        };
+        let mut failures = Vec::new();
+        for case in cases {
+            let source = crate::value::text(case.get("expression").unwrap());
+            let expected = crate::value::text(case.get("expected").unwrap())
+                .parse::<f64>()
+                .unwrap();
+            let crate::value::Value::Number(actual) = crate::expression::evaluate(
+                &source,
+                &std::collections::BTreeMap::new(),
+                &mut Budget::new(10000, 1000),
+            )
+            .unwrap() else {
+                panic!("{source} did not return a number")
+            };
+            if !(actual.is_nan() && expected.is_nan()) && actual.to_bits() != expected.to_bits() {
+                failures.push(format!("{source}: {actual:?} != {expected:?}"));
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
 }

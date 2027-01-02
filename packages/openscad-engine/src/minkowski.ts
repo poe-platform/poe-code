@@ -3,7 +3,7 @@ import type { GeometryBudget } from "./geometry-budget.js";
 import { hull2, hull3 } from "./hull.js";
 import type { Geometry, Mesh, Region, Vec2, Vec3 } from "./mesh.js";
 import { quantizeRegion, regionArea, unionRegions } from "./regions.js";
-import { triangulateRegion } from "./triangulate.js";
+import { decomposeRegion } from "./triangulate.js";
 
 function* convexRegions(region: Region, budget: GeometryBudget): Generator<void, Vec2[][]> {
   if (!region.contours.length) return [];
@@ -12,10 +12,13 @@ function* convexRegions(region: Region, budget: GeometryBudget): Generator<void,
     const area = Math.abs(regionArea(region.contours[0]!));
     if (hull.contours.length && Math.abs(regionArea(hull.contours[0]!) - area) <= area * 1e-10) return hull.contours;
   }
-  const triangles = yield* triangulateRegion(region, budget), pieces: Vec2[][] = [];
-  for (const face of triangles.faces) {
-    if (budget.step()) yield;
-    pieces.push(face.vertices.map(i => [triangles.vertices[i]![0], triangles.vertices[i]![1]]));
+  // Sweep each convex slab once. Triangulation introduces interior fan
+  // vertices whose individual Minkowski sums mostly overlap each other.
+  const { ys, slabs } = yield* decomposeRegion(region, budget), pieces: Vec2[][] = [];
+  for (const slab of slabs) {
+    if (budget.step(4)) yield;
+    budget.allocate(4, 0);
+    pieces.push([[slab.bottom[0], ys[slab.lower]!], [slab.bottom[1], ys[slab.lower]!], [slab.top[1], ys[slab.upper]!], [slab.top[0], ys[slab.upper]!]]);
   }
   return pieces;
 }

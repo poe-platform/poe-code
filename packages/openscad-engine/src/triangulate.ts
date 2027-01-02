@@ -7,8 +7,7 @@ interface Slab { lower: number; upper: number; bottom: [number, number]; top: [n
 /** Horizontal decomposition handles concavities, disconnected components and
  * holes together. Shared slab boundaries use identical subdivisions, so cap
  * triangles meet edge-to-edge rather than introducing T-junctions. */
-export function* triangulateRegion(region: Region, budget: GeometryBudget): Generator<void, Mesh> {
-  const mesh: Mesh = { dimension: 3, vertices: [], faces: [] };
+export function* decomposeRegion(region: Region, budget: GeometryBudget): Generator<void, { ys: number[]; levels: Set<number>[]; slabs: Slab[] }> {
   const edges: Edge[] = [], heights = new Set<number>();
   let magnitude = 0, minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
   for (const contour of region.contours) for (let i = 0; i < contour.length; i++) {
@@ -18,7 +17,7 @@ export function* triangulateRegion(region: Region, budget: GeometryBudget): Gene
     minX = Math.min(minX, a[0]); maxX = Math.max(maxX, a[0]); minY = Math.min(minY, a[1]); maxY = Math.max(maxY, a[1]);
     if (a[1] !== b[1]) edges.push({ a, b });
   }
-  if (!edges.length) return mesh;
+  if (!edges.length) return { ys: [], levels: [], slabs: [] };
   const epsilon = Math.max((maxX - minX) * 1e-12, (maxY - minY) * 1e-12, magnitude * Number.EPSILON * 8);
   const ys: number[] = [], levelIndex = new Map<number, number>();
   for (const y of [...heights].sort((a, b) => a - b)) {
@@ -81,6 +80,12 @@ export function* triangulateRegion(region: Region, budget: GeometryBudget): Gene
     }
     previous = next;
   }
+  return { ys, levels, slabs };
+}
+
+export function* triangulateRegion(region: Region, budget: GeometryBudget): Generator<void, Mesh> {
+  const mesh: Mesh = { dimension: 3, vertices: [], faces: [] };
+  const { ys, levels, slabs } = yield* decomposeRegion(region, budget);
   for (const slab of slabs) {
     if (budget.step()) yield;
     for (const x of slab.bottom) levels[slab.lower]!.add(x);

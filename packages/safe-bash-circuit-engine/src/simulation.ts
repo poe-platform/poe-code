@@ -2261,11 +2261,11 @@ export class CircuitSimulation {
       return [...before.inputs].every(([name, value]) => Math.abs(after.inputs.get(name)! - value) <= .001)
         && Math.abs(after.value - output) <= Math.abs(after.value) * .01;
     });
-    // An unchanged linear solution outside the Norton rails is not converged.
+    // An unchanged linear solution outside amplifier rails is not converged.
     // It must stamp a valid segment even when consecutive matrices agree.
-    const nortonOutsideRails = this.solverCircuit.elements.some((e, i) => e.kind === "norton" && opampLinear[i]
+    const amplifierOutsideRails = this.solverCircuit.elements.some((e, i) => (e.kind === "norton" || e.kind === "opamp") && opampLinear[i]
       && (next[this.amplifierNodes[i]![2]!]! < e.params[1]! - .1 || next[this.amplifierNodes[i]![2]!]! > e.params[0]! + .1));
-    if (controlledConverged && (!nonlinear || (!channelLimited && !opampTransition && ((!junctionLimited && delta < 1e-8 && !nortonOutsideRails) || devicesConverged)))) {
+    if (controlledConverged && (!nonlinear || (!channelLimited && !opampTransition && ((!junctionLimited && delta < 1e-8 && !amplifierOutsideRails) || devicesConverged)))) {
       if (startupMatrix) {
         // Test the feedback selected by the solved control terminals. A switch
         // opening on startup must not seed a rail through its old closed path.

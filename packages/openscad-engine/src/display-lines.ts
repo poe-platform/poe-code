@@ -1,13 +1,13 @@
 import type { GeometryBudget } from "./geometry-budget.js";
 import type { DisplayMesh } from "./display.js";
-import { cross, dot, normalize, subtract, type Color, type Geometry, type Vec3 } from "./mesh.js";
+import { cross, dot, normalize, subtract, type Color, type Geometry, type PreviewGeometry, type Vec3 } from "./mesh.js";
 import type { RenderOptions } from "./render.js";
 import { triangulateFace } from "./topology.js";
 
 export interface DisplayLine { a: Vec3; b: Vec3; color: Color; overlay: boolean }
 
 /** Both renderers use the same visible mesh edges and planar boundary segments. */
-export function* displayLines(geometry: Geometry, models: readonly DisplayMesh[], options: Pick<RenderOptions, "edges" | "color" | "cutColor" | "contourColor" | "backgroundObjectColor" | "highlightColor">, budget: GeometryBudget): Generator<void | DisplayLine> {
+export function* displayLines(geometry: Geometry | PreviewGeometry, models: readonly DisplayMesh[], options: Pick<RenderOptions, "edges" | "color" | "cutColor" | "contourColor" | "backgroundObjectColor" | "highlightColor">, budget: GeometryBudget): Generator<void | DisplayLine> {
   if (options.edges && (geometry.dimension === 3 || geometry.preview)) for (const { mesh, kind } of models) {
     const edges = new Map<string, { a: number; b: number; normal: Vec3; color: Color; count: number; crease: boolean }>();
     for (const face of mesh.faces) for (const polygon of geometry.preview ? [face] : yield* triangulateFace(mesh, face, budget)) {
@@ -42,7 +42,7 @@ export function* displayLines(geometry: Geometry, models: readonly DisplayMesh[]
         yield { a: mesh.vertices[edge.a]!, b: mesh.vertices[edge.b]!, color: edge.color, overlay: false };
     }
   }
-  if (geometry.dimension === 2 && options.contourColor) for (const contour of geometry.contours) for (let index = 0; index < contour.length; index++) {
+  if ("contours" in geometry && options.contourColor) for (const contour of geometry.contours) for (let index = 0; index < contour.length; index++) {
     if (budget.step()) yield;
     budget.allocate(2,0);
     const a = contour[index]!, b = contour[(index + 1) % contour.length]!;

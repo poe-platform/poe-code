@@ -7,7 +7,9 @@ export interface Face { vertices: number[]; color?: Color; cut?: boolean;
   /** Maximum displacement introduced while refining this boundary. */
   precision?: number;
 }
-export interface PreviewLayers { mesh?: Mesh; backgrounds: Geometry[]; highlights: Geometry[] }
+/** Debugging operands are renderable, but are not an evaluated solid or region. */
+export interface PreviewGeometry { dimension: 2 | 3; preview: PreviewLayers & { mesh: Mesh; thrownTogether: true } }
+export interface PreviewLayers { thrownTogether?: boolean; mesh?: Mesh; backgrounds: Geometry[]; highlights: Geometry[] }
 export interface Mesh { preview?: PreviewLayers; dimension: 3; vertices: Vec3[]; faces: Face[]; convex?: boolean;
   /** Proven closed by construction, even when indexed faces contain T-junctions. */
   closed?: boolean;

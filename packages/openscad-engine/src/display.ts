@@ -1,13 +1,13 @@
 import type { GeometryBudget } from "./geometry-budget.js";
-import { meshBounds, type Geometry, type Mesh, type Vec3 } from "./mesh.js";
+import { meshBounds, type Geometry, type Mesh, type PreviewGeometry, type Vec3 } from "./mesh.js";
 import { linearExtrude } from "./extrude.js";
 import { triangulateRegion } from "./triangulate.js";
 
 export interface DisplayMesh { mesh: Mesh; kind: "main" | "background" | "highlight" }
 
-export function* displayMeshes(geometry: Geometry, budget: GeometryBudget): Generator<void, DisplayMesh[]> {
+export function* displayMeshes(geometry: Geometry | PreviewGeometry, budget: GeometryBudget): Generator<void, DisplayMesh[]> {
   const meshes = new Map<Geometry, Mesh>(), result: DisplayMesh[] = [];
-  const layers: [Geometry, DisplayMesh["kind"]][] = [[geometry.preview?.mesh ?? geometry, "main"],
+  const layers: [Geometry, DisplayMesh["kind"]][] = [["vertices" in geometry || "contours" in geometry ? geometry.preview?.mesh ?? geometry : geometry.preview.mesh, "main"],
     ...(geometry.preview?.backgrounds ?? []).map(layer => [layer, "background"] as [Geometry, "background"]),
     ...(geometry.preview?.highlights ?? []).map(layer => [layer, "highlight"] as [Geometry, "highlight"])];
   for (const [layer, kind] of layers) {

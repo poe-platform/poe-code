@@ -1,6 +1,6 @@
 import { axisPixels } from "./axes.js";
 import { GeometryBudget, type GeometryOptions } from "./geometry-budget.js";
-import { cross, dot, normalize, subtract, type Color, type Geometry, type Mesh, type Vec3 } from "./mesh.js";
+import { cross, dot, normalize, subtract, type Color, type Geometry, type PreviewGeometry, type Mesh, type Vec3 } from "./mesh.js";
 import { displayMeshes, displayBounds } from "./display.js";
 import { displayLines } from "./display-lines.js";
 import { triangulateFace } from "./topology.js";
@@ -34,7 +34,7 @@ export function imageDimensions(options: Pick<RenderOptions, "width" | "height" 
   return [width, height];
 }
 
-function* rasterize(geometry: Geometry, options: RenderOptions, budget: GeometryBudget): Generator<void, RenderedImage> {
+function* rasterize(geometry: Geometry | PreviewGeometry, options: RenderOptions, budget: GeometryBudget): Generator<void, RenderedImage> {
   const [width, height] = imageDimensions(options);
   if (options.lighting !== undefined && typeof options.lighting !== "boolean") throw new TypeError("lighting must be a boolean");
   if (options.edges !== undefined && typeof options.edges !== "boolean") throw new TypeError("edges must be a boolean");
@@ -58,6 +58,7 @@ function* rasterize(geometry: Geometry, options: RenderOptions, budget: Geometry
   const models: { mesh: Mesh; pass: "main" | "background-back" | "background-front" | "highlight-back" | "highlight-front" }[] = [];
   for (const { mesh, kind } of display) {
     if (kind === "main") models.push({ mesh, pass: "main" });
+    else if (geometry.preview?.thrownTogether) models.push({ mesh, pass: kind === "background" ? "background-front" : "highlight-front" });
     else if (kind === "background") models.push({ mesh, pass: "background-back" }, { mesh, pass: "background-front" });
     else models.push({ mesh, pass: "highlight-back" }, { mesh, pass: "highlight-front" });
   }
@@ -93,11 +94,12 @@ function* rasterize(geometry: Geometry, options: RenderOptions, budget: Geometry
         if (budget.step()) yield;
         const indices = triangle.vertices, normal = normalize(cross(subtract(mesh.vertices[indices[1]!]!, mesh.vertices[indices[0]!]!), subtract(mesh.vertices[indices[2]!]!, mesh.vertices[indices[0]!]!)));
         const facing = dot(normal, perspective ? subtract(camera.eye, mesh.vertices[indices[0]!]!) : forward.map(n => -n) as Vec3);
-        if (pass.endsWith("-back") && facing >= 0 || pass.endsWith("-front") && facing <= 0) continue;
-        const shade = (options.lighting ?? (geometry.preview !== undefined || geometry.dimension === 3)) ? 0.2 + Math.abs(dot(normal, light)) : 1;
-        const color = pass.startsWith("highlight") ? options.highlightColor ?? [1, 0.32, 0.32, 0.5]
+        if (!geometry.preview?.thrownTogether && (pass.endsWith("-back") && facing >= 0 || pass.endsWith("-front") && facing <= 0)) continue;
+        const windingError = geometry.preview?.thrownTogether && pass === "main" && facing < 0;
+        const shade = windingError ? 1 : (options.lighting ?? (geometry.preview !== undefined || geometry.dimension === 3)) ? 0.2 + Math.abs(dot(normal, light)) : 1;
+        const color: Color = windingError ? [1,0,1,1] : pass.startsWith("highlight") ? options.highlightColor ?? [1, 0.32, 0.32, 0.5]
           : face.color ?? (pass.startsWith("background") ? options.backgroundObjectColor ?? [180/255, 180/255, 180/255, 0.5]
-            : (face.cut ? options.cutColor : undefined) ?? options.color ?? [1, 0.67, 0.17, 1]);
+            : (face.cut ? options.cutColor ?? (geometry.preview?.thrownTogether ? [157/255,203/255,81/255,1] : undefined) : undefined) ?? options.color ?? [1, 0.67, 0.17, 1]);
         if (color.length !== 4 || !color.every(Number.isFinite)) throw new TypeError("color must be finite RGBA");
         const opacity = Math.max(0, Math.min(1, color[3]));
         if (!opacity) continue;
@@ -140,8 +142,8 @@ function* rasterize(geometry: Geometry, options: RenderOptions, budget: Geometry
               if (u < 0 || v < 0 || w < 0) continue;
               const z = u * a[2] + v * b[2] + w * c[2], distance = perspective ? 1 / z : z;
               const pixel = y * width + x;
-              if (pass.startsWith("highlight") ? distance > depth[pixel]! + radius * 1e-9 : distance >= depth[pixel]!) continue;
-              if (pass === "main" && opacity < 1) {
+              if (pass.startsWith("highlight") ? distance > depth[pixel]! + radius * 1e-9 : geometry.preview?.thrownTogether ? distance > depth[pixel]! : distance >= depth[pixel]!) continue;
+              if ((pass === "main" || geometry.preview?.thrownTogether) && opacity < 1) {
                 budget.allocate(1, 0);
                 let samples = translucent.get(pixel);
                 if (!samples) translucent.set(pixel, samples = []);
@@ -238,7 +240,7 @@ function* rasterize(geometry: Geometry, options: RenderOptions, budget: Geometry
   return { width, height, pixels };
 }
 
-export async function renderImage(geometry: Geometry, options: RenderOptions = {}): Promise<RenderedImage> {
+export async function renderImage(geometry: Geometry | PreviewGeometry, options: RenderOptions = {}): Promise<RenderedImage> {
   const budget = new GeometryBudget(options), execution = rasterize(geometry, options, budget);
   try {
     for (;;) {

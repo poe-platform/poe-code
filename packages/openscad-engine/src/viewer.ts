@@ -6,7 +6,7 @@ export async function mountViewer(guides: typeof axisPixels): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>("canvas")!;
   const status = document.querySelector<HTMLElement>("#status")!;
   const data = JSON.parse(document.querySelector("#model")!.textContent!) as {
-    axes: boolean; scales: boolean; axesColor: number[]; origin: number[]; vertices: string[]; lineVertices: number; edgeVertices: number; ranges: { start: number; count: number; kind: string; tree?: SurfaceOrderNode[] }[]; radius: number; bounds: { min: number[]; max: number[] }; flat: boolean; lighting: boolean; background: [number, number, number, number]; backgroundBottom: [number, number, number, number];
+    thrownTogether: boolean; axes: boolean; scales: boolean; axesColor: number[]; origin: number[]; vertices: string[]; lineVertices: number; edgeVertices: number; ranges: { start: number; count: number; kind: string; tree?: SurfaceOrderNode[] }[]; radius: number; bounds: { min: number[]; max: number[] }; flat: boolean; lighting: boolean; background: [number, number, number, number]; backgroundBottom: [number, number, number, number];
     view: { target: number[]; right: number[]; up: number[]; eye: number[]; distance: number; height?: number; fieldOfView: number; perspective: boolean; custom: boolean };
   };
   const gl = canvas.getContext("webgl", { antialias: true, alpha: true, stencil: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
@@ -30,7 +30,7 @@ export async function mountViewer(guides: typeof axisPixels): Promise<void> {
     attribute vec3 position; attribute vec3 normal; attribute vec4 color; attribute vec2 offset;
     uniform vec3 right; uniform vec3 up; uniform vec3 eye; uniform vec3 target;
     uniform float distance; uniform float span; uniform float aspect; uniform float perspective; uniform float lighting;
-    uniform float near; uniform float far; uniform float focal; uniform float contours; uniform float edgeBias; uniform vec2 viewport;
+    uniform float near; uniform float far; uniform float focal; uniform mediump float contours; uniform float edgeBias; uniform vec2 viewport;
     varying vec4 tint;
     vec4 project(vec3 point){
       vec3 relative=point-target;
@@ -57,7 +57,7 @@ export async function mountViewer(guides: typeof axisPixels): Promise<void> {
       float shade=lighting<0.5?1.0:0.2+abs(dot(normal,normalize(-right+up+eye)));
       tint=vec4(color.rgb*shade,color.a);
     }`));
-  gl.attachShader(program, shader(gl.FRAGMENT_SHADER, "precision mediump float; varying vec4 tint; void main(){vec4 c=clamp(tint,0.0,1.0);gl_FragColor=vec4(c.rgb*c.a,c.a);}"));
+  gl.attachShader(program, shader(gl.FRAGMENT_SHADER, "precision mediump float; varying vec4 tint; uniform float thrownTogether; uniform mediump float contours; void main(){vec4 c=clamp(tint,0.0,1.0);if(thrownTogether>0.5 && contours<0.5 && !gl_FrontFacing)c=vec4(1.0,0.0,1.0,1.0);gl_FragColor=vec4(c.rgb*c.a,c.a);}"));
   gl.linkProgram(program);
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) ?? "Could not link viewer shader");
   gl.useProgram(program);
@@ -138,6 +138,7 @@ export async function mountViewer(guides: typeof axisPixels): Promise<void> {
     projection.setAttribute("aria-pressed", String(perspective));
     gl.uniform1f(uniform("lighting"), data.lighting ? 1 : 0); gl.uniform1f(uniform("contours"), 0);
     for (const range of data.ranges) {
+      gl.uniform1f(uniform("thrownTogether"), data.thrownTogether && (range.kind === "main" || range.kind === "translucent") ? 1 : 0);
       if (range.kind === "main") gl.drawArrays(gl.TRIANGLES, range.start, range.count);
       else if (range.tree) {
         const pending: { index: number; draw?: boolean }[] = range.tree.length ? [{ index: 0 }] : [];

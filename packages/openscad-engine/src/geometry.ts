@@ -1,3 +1,4 @@
+import { thrownTogether } from "./thrown-together.js";
 import { previewScenes, previewKind, type PreviewScene } from "./preview.js";
 import { loadAssets, type AssetOptions, type GeometryAsset } from "./assets.js";
 import { importMesh } from "./import.js";
@@ -22,18 +23,18 @@ import { projectMesh } from "./projection.js";
 import { minkowski } from "./minkowski.js";
 import { finalizeMesh, triangulateFace, weldMesh } from "./topology.js";
 import { cube, cylinder, sphere } from "./primitives.js";
-import { meshBounds, normalize, type Color, type Geometry, type Matrix, type Mesh, type Region, type Vec2, type Vec3 } from "./mesh.js";
+import { meshBounds, normalize, type Color, type Geometry, type Matrix, type Mesh, type PreviewGeometry, type Region, type Vec2, type Vec3 } from "./mesh.js";
 import type { SceneNode } from "./scene.js";
 import { formatValue, valueType, type ScadValue } from "./values.js";
 import type { Diagnostic } from "./ast.js";
 
 export type { GeometryOptions } from "./geometry-budget.js";
 export interface BuildGeometryOptions extends GeometryOptions, AssetOptions {
-  preview?: boolean;
+  preview?: boolean | "throwntogether";
   onDiagnostic?: (diagnostic: Diagnostic) => void;
 }
 interface BuildContext { cache: WeakMap<SceneNode, Map<number, CachedGeometry>>; display?: boolean; budget: GeometryBudget; assets: Map<SceneNode, GeometryAsset>; fonts: OpenTypeFont[]; onDiagnostic: BuildGeometryOptions["onDiagnostic"] }
-export type { Geometry, Mesh, Region, Face, Vec2, Vec3, Color, PreviewLayers } from "./mesh.js";
+export type { Geometry, Mesh, Region, Face, Vec2, Vec3, Color, PreviewLayers, PreviewGeometry } from "./mesh.js";
 
 function number(value: ScadValue, fallback: number): number {
   return value === undefined ? fallback : typeof value === "number" ? value : NaN;
@@ -547,9 +548,12 @@ function* buildNode(node: SceneNode, context: BuildContext, depth: number, hullI
   }
 }
 
-export async function buildGeometry(scene: readonly SceneNode[], options: BuildGeometryOptions = {}): Promise<Geometry | undefined> {
+export function buildGeometry(scene: readonly SceneNode[], options: BuildGeometryOptions & { preview: "throwntogether" }): Promise<PreviewGeometry | undefined>;
+export function buildGeometry(scene: readonly SceneNode[], options?: BuildGeometryOptions & { preview?: boolean }): Promise<Geometry | undefined>;
+export function buildGeometry(scene: readonly SceneNode[], options: BuildGeometryOptions): Promise<Geometry | PreviewGeometry | undefined>;
+export async function buildGeometry(scene: readonly SceneNode[], options: BuildGeometryOptions = {}): Promise<Geometry | PreviewGeometry | undefined> {
   const budget = new GeometryBudget(options);
-  if (options.preview !== undefined && typeof options.preview !== "boolean") throw new TypeError("preview must be a boolean");
+  if (options.preview !== undefined && options.preview !== "throwntogether" && typeof options.preview !== "boolean") throw new TypeError('preview must be a boolean or "throwntogether"');
   const pending = [...scene].reverse();
   while (pending.length) {
     if (budget.step()) await new Promise<void>(resolve => setTimeout(resolve, 0));
@@ -569,9 +573,29 @@ export async function buildGeometry(scene: readonly SceneNode[], options: BuildG
     if (budget.step(bytes.length)) await new Promise<void>(resolve => setTimeout(resolve, 0));
     fonts.push(new OpenTypeFont(bytes));
   }
-  const execution = (function* (): Generator<void, Geometry | undefined> {
+  const execution = (function* (): Generator<void, Geometry | PreviewGeometry | undefined> {
     const cache = yield* geometryCache([...scene, ...preview.map(layer => layer.node)], budget);
     const context = { budget, assets, fonts, cache, onDiagnostic: options.onDiagnostic };
+    if (options.preview === "throwntogether") {
+      function* operand(node: SceneNode): Generator<void, { dimension: 2 | 3; mesh: Mesh } | undefined> {
+        const geometry = yield* build(node, context, 0);
+        if (!geometry) return undefined;
+        const display = geometry.dimension === 3 ? geometry : yield* build(node, { ...context, display: true, onDiagnostic: undefined }, 0);
+        if (display?.dimension !== 3) return undefined;
+        return { dimension: geometry.dimension, mesh: yield* finalizeMesh(display, budget) };
+      }
+      const main = yield* thrownTogether(scene, budget, operand, options.onDiagnostic);
+      const backgrounds: Geometry[] = [], highlights: Geometry[] = main.highlights.faces.length ? [main.highlights] : [];
+      let dimension = main.dimension;
+      for (const layer of preview) {
+        if (!layer.background) continue;
+        const display = yield* thrownTogether([layer.node], budget, operand, options.onDiagnostic);
+        dimension ??= display.dimension;
+        if (display.mesh.faces.length) backgrounds.push(display.mesh);
+        if (display.highlights.faces.length) highlights.push(display.highlights);
+      }
+      return { dimension: dimension ?? 3, preview: { mesh: main.mesh, thrownTogether: true, backgrounds, highlights } };
+    }
     let result = yield* combine(scene, "union", context, 0);
     if (result?.dimension === 3) result = yield* finalizeMesh(result, budget);
     const backgrounds: Geometry[] = [], highlights: Geometry[] = [];

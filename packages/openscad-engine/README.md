@@ -108,6 +108,14 @@ volume and bounds inspection continue to use the underlying model.
 `highlightColor` and `backgroundObjectColor` customize the preview materials in
 PNG and HTML; explicit object colors override the background material.
 
+Use `buildGeometry(scene, { preview: "throwntogether" })` to inspect complete
+Boolean operands, with cutters in the cut color and reversed faces in magenta.
+This returns `PreviewGeometry`, accepted by `renderImage` and `exportHtml`,
+separately from the meshes and regions accepted by model exporters. It normalizes
+Boolean products and removes disjoint operands without cutting their surfaces;
+`render()`, extrusion and other geometry-producing nodes still evaluate their
+contents. Normalization, operands and preview layers share the geometry budgets.
+
 `buildGeometry(scene)` returns an indexed polygon mesh (`dimension: 3`) or a
 region with polygon contours (`dimension: 2`). The returned geometry retains its
 construction precision as serializable data, so it can be sent to a worker with

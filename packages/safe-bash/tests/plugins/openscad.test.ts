@@ -18,6 +18,19 @@ for (const expression of ["pow(1)", "is_num(1,2)", "min()", "rands(0,1)"]) test(
   await assert.rejects(readFuseFile(fs, "/invalid.off"), { code: "ENOENT" });
 });
 
+test("OpenSCAD forwards Thrown Together previews without changing solid exports", async context => {
+  const fs = createMemoryFuseFileSystem(), shell = new Shell({ fs });
+  context.after(() => shell.dispose());
+  shell.use(core.openScadCommands({ preview: "throwntogether" }));
+  await writeFuseFile(fs, "/model.scad", new TextEncoder().encode("difference(){cube(6);translate([2,0,0])cube(6);}"));
+  const result = await shell.exec("openscad /model.scad -o /model.html -o /model.off");
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.ok(new TextDecoder().decode(await readFuseFile(fs, "/model.html")).includes('"thrownTogether":true'));
+  const geometry = await buildGeometry((await evaluateScad('import("/model.off");')).scene, { readFile: path => readFuseFile(fs, path) });
+  if (geometry?.dimension !== 3) throw new Error("Expected solid export");
+  assert.equal(meshVolume(geometry), 72);
+});
+
 test("OpenSCAD forwards SDK summaries and explicit render values through the lazy plugin", async context => {
   const fs = createMemoryFuseFileSystem(), shell = new Shell({ fs });
   context.after(() => shell.dispose());

@@ -13,7 +13,7 @@ test('authored continuous domains coerce typed entries at the numeric setter', a
       const domain = entry.mode === 'signal'
         ? {signal:`[${input.expression},8]`} : [{signal:input.expression},8];
       const view = createVegaView({signals:[{name:'d',update:"domain('s')"},{name:'m',update:"scale('s',4)"}],
-        scales:[{name:'s',type:entry.kind,domain,range:[0,100],zero:false,nice:false,exponent:2}]});
+        scales:[{name:'s',type:entry.kind,domain,range:[0,100],zero:false,nice:false,...(entry.kind==='pow'?{exponent:2}:{})}]});
       await view.render();
       const d = view.signal('d'), expected = entry.expected[index];
       // Time/utc Date return types and fractional rounding remain separate.

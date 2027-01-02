@@ -4093,8 +4093,11 @@ mod typed_domain_coercion_tests {
                     ])
                 };
                 let mut scale = parse(&format!(
-                    r#"{{"name":"s","type":"{kind}","range":[0,100],"zero":false,"nice":false,"exponent":2}}"#
+                    r#"{{"name":"s","type":"{kind}","range":[0,100],"zero":false,"nice":false}}"#
                 ));
+                if kind == "pow" {
+                    set_field(&mut scale, "exponent", Value::Number(2.)).unwrap();
+                }
                 set_field(&mut scale, "domain", domain).unwrap();
                 let spec = crate::value::object([("scales".into(), Value::Array(vec![scale]))]);
                 let mut budget = Budget::new(1_000_000, 1000);

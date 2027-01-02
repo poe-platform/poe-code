@@ -222,6 +222,9 @@ This is an independent engine, with compatibility still being expanded.
 Models can use `sphere(r=10, style="octa", $fn=32)` for octahedral subdivision,
 including Boolean operations, PNG rendering and standalone HTML export.
 Text supports contextual glyph substitution and contextual kerning.
+Font patterns support family lists and size suffixes. An unescaped hyphen starts the size
+suffix: `LiberationMono-Bold` selects Regular; `Liberation Mono:style=Bold`
+selects Bold. Model dimensions still come from `text(size=...)`.
 TrueType and CFF2 variable fonts support named instances, including
 `Roboto:style=Condensed Bold` and `Roboto:weight=light:width=condensed`, with
 varied outlines, horizontal and vertical advances, line metrics and positioning. Horizontal and vertical text support combining-mark anchors; horizontal

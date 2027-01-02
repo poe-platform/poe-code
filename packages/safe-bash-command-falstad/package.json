@@ -34,7 +34,7 @@
   },
   "dependencies": {},
   "devDependencies": {
-    "safe-bash-circuit-engine": "npm:@poe-platform/safe-bash-circuit-engine@0.0.7",
+    "safe-bash-circuit-engine": "npm:@poe-platform/safe-bash-circuit-engine@0.0.8",
     "@poe-platform/safe-bash": "https://registry.npmjs.org/@poe-platform/safe-bash/-/safe-bash-1.0.1109.tgz",
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.80",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.1109.tgz",

@@ -6,7 +6,9 @@ import { conformMesh, repairWinding, triangulateFace } from "./topology.js";
 interface Plane { normal: Vec3; distance: number }
 interface Polygon { points: Vec3[]; plane: Plane; color?: Color; cut?: boolean }
 interface PlaneGroup { center: Vec3; radius: number; distance: number; planes?: Plane[]; children?: [PlaneGroup, PlaneGroup] }
-interface BspNode { plane?: Plane; polygons: Polygon[]; front?: BspNode; back?: BspNode; bounds?: { min: Vec3; max: Vec3 }; inverted?: boolean; convex?: { origin: Vec3; group: PlaneGroup }; classifier?: Classifier }
+// bounds encloses a bounded solid; boundaryBounds encloses finite faces in a
+// subtree's cell. Points outside the latter may still be inside the solid.
+interface BspNode { plane?: Plane; polygons: Polygon[]; front?: BspNode; back?: BspNode; bounds?: { min: Vec3; max: Vec3 }; boundaryBounds?: { min: Vec3; max: Vec3 }; inverted?: boolean; convex?: { origin: Vec3; group: PlaneGroup }; classifier?: Classifier }
 type Classifier = { tree: BspNode } | { operation: "union" | "difference" | "intersection"; left: Classifier; right: Classifier; bounds?: { min: Vec3; max: Vec3 } };
 interface Partition { front: Polygon[]; back: Polygon[]; coplanarFront: Polygon[]; coplanarBack: Polygon[] }
 
@@ -199,6 +201,25 @@ function* build(tree: BspNode, polygons: Polygon[], epsilon: number, budget: Geo
   while (pending.length) {
     const task = pending.pop()!;
     if (!task.polygons.length) continue;
+    let extent = task.tree.boundaryBounds;
+    if (extent || !task.tree.plane && task.polygons.length > 32) {
+      // Retained classifiers share the previous bounds; expand a fresh copy.
+      extent = task.tree.boundaryBounds = extent ? { min: [...extent.min], max: [...extent.max] }
+        : { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
+      for (const polygon of task.polygons) {
+        if (budget.step()) yield;
+        let box = bounds.get(polygon);
+        if (!box) {
+          box = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
+          for (const point of polygon.points) {
+            if (budget.step()) yield;
+            for (const axis of [0, 1, 2] as const) { box.min[axis] = Math.min(box.min[axis], point[axis]); box.max[axis] = Math.max(box.max[axis], point[axis]); }
+          }
+          bounds.set(polygon, box);
+        }
+        for (const axis of [0, 1, 2] as const) { extent.min[axis] = Math.min(extent.min[axis], box.min[axis]); extent.max[axis] = Math.max(extent.max[axis], box.max[axis]); }
+      }
+    }
     if (!task.tree.plane) {
       task.tree.plane = task.polygons[0]!.plane;
       // Sampling keeps plane selection linear overall while avoiding long
@@ -206,20 +227,7 @@ function* build(tree: BspNode, polygons: Polygon[], epsilon: number, budget: Geo
       if (task.polygons.length > 32) {
         let best = Infinity;
         const sampleCount = Math.min(32, Math.ceil(Math.sqrt(task.polygons.length)));
-        const minimum: Vec3 = [Infinity, Infinity, Infinity], maximum: Vec3 = [-Infinity, -Infinity, -Infinity];
-        for (const polygon of task.polygons) {
-          if (budget.step()) yield;
-          let extent = bounds.get(polygon);
-          if (!extent) {
-            extent = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
-            for (const point of polygon.points) {
-              if (budget.step()) yield;
-              for (const axis of [0, 1, 2] as const) { extent.min[axis] = Math.min(extent.min[axis], point[axis]); extent.max[axis] = Math.max(extent.max[axis], point[axis]); }
-            }
-            bounds.set(polygon, extent);
-          }
-          for (const axis of [0, 1, 2] as const) { minimum[axis] = Math.min(minimum[axis], extent.min[axis]); maximum[axis] = Math.max(maximum[axis], extent.max[axis]); }
-        }
+        const minimum = extent!.min, maximum = extent!.max;
         const candidates = Array.from({ length: 8 }, (_, candidate) => task.polygons[Math.floor(candidate * task.polygons.length / 8)]!.plane);
         for (const axis of [0, 1, 2] as const) {
           const normal: Vec3 = [0, 0, 0]; normal[axis] = 1;
@@ -331,6 +339,7 @@ function* classify(polygons: Polygon[], classifier: Classifier, inside: boolean,
 function* clip(polygons: Polygon[], tree: BspNode, epsilon: number, budget: GeometryBudget, complement = false, rejected?: Polygon[]): Generator<void, Polygon[]> {
   const result: Polygon[] = [];
   const pending = [{ polygons, tree }];
+  const polygonBounds = new WeakMap<Polygon, { min: Vec3; max: Vec3 }>();
   while (pending.length) {
     const task = pending.pop()!;
     if (!task.polygons.length) continue;
@@ -361,6 +370,43 @@ function* clip(polygons: Polygon[], tree: BspNode, epsilon: number, budget: Geom
     const front: Polygon[] = [], back: Polygon[] = [];
     for (const polygon of task.polygons) {
       if (budget.step(polygon.points.length)) yield;
+      const bounds = task.tree.boundaryBounds;
+      let separated = false;
+      const first = polygon.points[0]!;
+      if (bounds && (first[0] < bounds.min[0] - epsilon || first[0] > bounds.max[0] + epsilon
+        || first[1] < bounds.min[1] - epsilon || first[1] > bounds.max[1] + epsilon
+        || first[2] < bounds.min[2] - epsilon || first[2] > bounds.max[2] + epsilon)) {
+        let extent = polygonBounds.get(polygon);
+        if (!extent) {
+          if (budget.step(polygon.points.length)) yield;
+          extent = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
+          for (const point of polygon.points) for (const axis of [0, 1, 2] as const) {
+            extent.min[axis] = Math.min(extent.min[axis], point[axis]); extent.max[axis] = Math.max(extent.max[axis], point[axis]);
+          }
+          polygonBounds.set(polygon, extent);
+        }
+        separated = extent.max[0] < bounds.min[0] - epsilon || extent.min[0] > bounds.max[0] + epsilon
+          || extent.max[1] < bounds.min[1] - epsilon || extent.min[1] > bounds.max[1] + epsilon
+          || extent.max[2] < bounds.min[2] - epsilon || extent.min[2] > bounds.max[2] + epsilon;
+      }
+      if (separated) {
+        // The polygon is already inside this BSP cell. When it cannot meet
+        // any of the cell's finite boundary faces, one point determines its
+        // membership; extended clipping planes need not fragment it.
+        let node = task.tree, outside: boolean | undefined;
+        while (node.plane && !node.classifier && !node.convex) {
+          if (budget.step()) yield;
+          const distance = dot(node.plane.normal, polygon.points[0]!) - node.plane.distance;
+          const positive = distance > epsilon || distance >= -epsilon && dot(polygon.plane.normal, node.plane.normal) >= 0;
+          const child = positive ? node.front : node.back;
+          if (!child) { outside = positive; break; }
+          node = child;
+        }
+        if (outside !== undefined) {
+          (outside !== complement ? result : rejected)?.push(polygon);
+          continue;
+        }
+      }
       const parts = partition(polygon, task.tree.plane, epsilon, budget);
       for (const part of parts.front) front.push(part);
       for (const part of parts.coplanarFront) front.push(part);
@@ -548,6 +594,7 @@ function* retainClassifier(tree: BspNode, budget: GeometryBudget): Generator<voi
     if (budget.step()) yield;
     const { source, target } = pending.pop()!;
     if (source.bounds) target.bounds = source.bounds;
+    if (source.boundaryBounds) target.boundaryBounds = source.boundaryBounds;
     if (source.classifier) { target.classifier = source.classifier; continue; }
     if (source.convex) { target.convex = source.convex; continue; }
     if (source.plane) target.plane = source.plane;

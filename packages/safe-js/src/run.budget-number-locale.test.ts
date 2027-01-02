@@ -26,7 +26,10 @@ it.each([
  ['conversion throw identity',`const reason={};let calls=0;await 0;try{(7n).toLocaleString('en',{minimumIntegerDigits:{valueOf(){calls++;throw reason}},get minimumFractionDigits(){calls+=10}})}catch(e){return [e===reason,calls]}`,[true,1]],
  ['receiver before locale reads',`let calls=0;await 0;try{Number.prototype.toLocaleString.call(7n,{get length(){calls++}})}catch(e){return [e.name,calls]}`,['TypeError',0]],
  ['indirect boxed bigint',`const method=BigInt.prototype.toLocaleString.bind(Object(1234n),'en');await 0;return Reflect.apply(method,null,[{useGrouping:false}])`,'1234'],
- ['special numbers',`await 0;return [NaN,Infinity,-Infinity,-0].map(x=>x.toLocaleString('en'))`,['NaN','∞','-∞','-0']]
+ ['NaN',`await 0;return [NaN].map(x=>x.toLocaleString('en'))`,['NaN']],
+ ['positive infinity',`await 0;return [Infinity].map(x=>x.toLocaleString('en'))`,['∞']],
+ ['negative infinity',`await 0;return [-Infinity].map(x=>x.toLocaleString('en'))`,['-∞']],
+ ['negative zero',`await 0;return [-0].map(x=>x.toLocaleString('en'))`,['-0']]
 ] as const)('retains numeric locale %s across repeated checkpoints',async(_name,source,returnValue)=>{
  const initial=run(source),expected={ok:true,returnValue};
  let snapshot:RunSnapshot=JSON.parse(await dump(initial)),result;

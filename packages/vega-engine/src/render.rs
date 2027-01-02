@@ -7929,7 +7929,16 @@ fn curve_path(
         return Ok(line_path(points, interpolation));
     }
     if count < 2 {
-        return Ok(line_path(points, "linear"));
+        let interpolation = if count == 1
+            && matches!(
+                interpolation,
+                "basis-closed" | "cardinal-closed" | "catmull-rom-closed"
+            ) {
+            "linear-closed"
+        } else {
+            "linear"
+        };
+        return Ok(line_path(points, interpolation));
     }
     let pair = |point: [f64; 2]| format!("{},{}", numeric(point[0]), numeric(point[1]));
     let cubic = |d: &mut String, a: [f64; 2], b: [f64; 2], end: [f64; 2]| {
@@ -7960,6 +7969,15 @@ fn curve_path(
         if count < 3 {
             return Ok(if interpolation == "basis-open" {
                 String::new()
+            } else if interpolation == "basis-closed" {
+                let [a, b] = [points[0], points[1]];
+                line_path(
+                    &[
+                        [(a[0] + 2. * b[0]) / 3., (a[1] + 2. * b[1]) / 3.],
+                        [(b[0] + 2. * a[0]) / 3., (b[1] + 2. * a[1]) / 3.],
+                    ],
+                    "linear-closed",
+                )
             } else {
                 line_path(points, "linear")
             });
@@ -8030,6 +8048,8 @@ fn curve_path(
         if count < 3 {
             return Ok(if open {
                 String::new()
+            } else if closed {
+                line_path(&[points[1], points[0]], "linear-closed")
             } else {
                 line_path(points, "linear")
             });
@@ -8862,6 +8882,42 @@ mod tests {
             }
         }
         assert_eq!((count, areas), (21, 14));
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn short_closed_curves_match_recorded_line_and_area_paths() {
+        let fixture = spec(include_str!("../test/short-closed-reference.json"));
+        let Value::Array(cases) = fixture.get("cases").unwrap() else {
+            panic!()
+        };
+        let mut failures = Vec::new();
+        for case in cases {
+            let label = format!(
+                "{} {} count={} tension={}",
+                text(case.get("curve").unwrap()),
+                text(case.get("type").unwrap()),
+                number(case.get("count").unwrap()),
+                number(case.get("tension").unwrap())
+            );
+            let source = case.get("spec").unwrap();
+            let mut budget = Budget::new(1_000_000, 100_000);
+            let mut context =
+                crate::prepare::prepare(source, &Value::Null, &BTreeMap::new(), &mut budget)
+                    .unwrap();
+            let output = render(source, &mut context, &mut budget).unwrap();
+            let Value::Array(paths) = case.get("paths").unwrap() else {
+                panic!()
+            };
+            assert_eq!(output.matches("<path d=").count(), paths.len(), "{label}");
+            for path in paths {
+                let d = text(path.get("d").unwrap());
+                if !output.contains(&format!("d=\"{d}\"")) {
+                    failures.push(format!("{label}: path differs"));
+                }
+            }
+        }
+        assert_eq!(cases.len(), 36);
         assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
 

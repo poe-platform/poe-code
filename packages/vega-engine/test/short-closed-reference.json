@@ -1,0 +1,2933 @@
+{
+  "reference": "Vega 6.5.0 in Chrome 155.0.8059.79; closed line/area with 0,1,2 points at tension0 and0.8",
+  "cases": [
+    {
+      "curve": "basis-closed",
+      "type": "line",
+      "count": 0,
+      "tension": 0,
+      "paths": [],
+      "spec": {
+        "width": 240,
+        "height": 160,
+        "padding": 12,
+        "autosize": {
+          "type": "pad",
+          "resize": true
+        },
+        "signals": [
+          {
+            "name": "t",
+            "value": 0
+          }
+        ],
+        "data": [
+          {
+            "name": "points",
+            "values": []
+          }
+        ],
+        "marks": [
+          {
+            "name": "curve",
+            "type": "line",
+            "from": {
+              "data": "points"
+            },
+            "encode": {
+              "update": {
+                "x": {
+                  "field": "x"
+                },
+                "y": {
+                  "field": "y"
+                },
+                "defined": {
+                  "field": "ok"
+                },
+                "fill": {
+                  "value": null
+                },
+                "stroke": {
+                  "value": "#225588"
+                },
+                "strokeWidth": {
+                  "value": 2
+                },
+                "interpolate": {
+                  "value": "basis-closed"
+                },
+                "tension": {
+                  "signal": "t"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "curve": "basis-closed",
+      "type": "line",
+      "count": 0,
+      "tension": 0.8,
+      "paths": [],
+      "spec": {
+        "width": 240,
+        "height": 160,
+        "padding": 12,
+        "autosize": {
+          "type": "pad",
+          "resize": true
+        },
+        "signals": [
+          {
+            "name": "t",
+            "value": 0.8
+          }
+        ],
+        "data": [
+          {
+            "name": "points",
+            "values": []
+          }
+        ],
+        "marks": [
+          {
+            "name": "curve",
+            "type": "line",
+            "from": {
+              "data": "points"
+            },
+            "encode": {
+              "update": {
+                "x": {
+                  "field": "x"
+                },
+                "y": {
+                  "field": "y"
+                },
+                "defined": {
+                  "field": "ok"
+                },
+                "fill": {
+                  "value": null
+                },
+                "stroke": {
+                  "value": "#225588"
+                },
+                "strokeWidth": {
+                  "value": 2
+                },
+                "interpolate": {
+                  "value": "basis-closed"
+                },
+                "tension": {
+                  "signal": "t"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "curve": "basis-closed",
+      "type": "line",
+      "count": 1,
+      "tension": 0,
+      "paths": [
+        {
+          "d": "M10,100Z"
+        }
+      ],
+      "spec": {
+        "width": 240,
+        "height": 160,
+        "padding": 12,
+        "autosize": {
+          "type": "pad",
+          "resize": true
+        },
+        "signals": [
+          {
+            "name": "t",
+            "value": 0
+          }
+        ],
+        "data": [
+          {
+            "name": "points",
+            "values": [
+              {
+                "x": 10,
+                "y": 100,
+                "y2": 130,
+                "x2": 205,
+                "ok": true
+              }
+            ]
+          }
+        ],
+        "marks": [
+          {
+            "name": "curve",
+            "type": "line",
+            "from": {
+              "data": "points"
+            },
+            "encode": {
+              "update": {
+                "x": {
+                  "field": "x"
+                },
+                "y": {
+                  "field": "y"
+                },
+                "defined": {
+                  "field": "ok"
+                },
+                "fill": {
+                  "value": null
+                },
+                "stroke": {
+                  "value": "#225588"
+                },
+                "strokeWidth": {
+                  "value": 2
+                },
+                "interpolate": {
+                  "value": "basis-closed"
+                },
+                "tension": {
+                  "signal": "t"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "curve": "basis-closed",
+      "type": "line",
+      "count": 1,
+      "tension": 0.8,
+      "paths": [
+        {
+          "d": "M10,100Z"
+        }
+      ],
+      "spec": {
+        "width": 240,
+        "height": 160,
+        "padding": 12,
+        "autosize": {
+          "type": "pad",
+          "resize": true
+        },
+        "signals": [
+          {
+            "name": "t",
+            "value": 0.8
+          }
+        ],
+        "data": [
+          {
+            "name": "points",
+            "values": [
+              {
+                "x": 10,
+                "y": 100,
+                "y2": 130,
+                "x2": 205,
+                "ok": true
+              }
+            ]
+          }
+        ],
+        "marks": [
+          {
+            "name": "curve",
+            "type": "line",
+            "from": {
+              "data": "points"
+            },
+            "encode": {
+              "update": {
+                "x": {
+                  "field": "x"
+                },
+                "y": {
+                  "field": "y"
+                },
+                "defined": {
+                  "field": "ok"
+                },
+                "fill": {
+                  "value": null
+                },
+                "stroke": {
+                  "value": "#225588"
+                },
+                "strokeWidth": {
+                  "value": 2
+                },
+                "interpolate": {
+                  "value": "basis-closed"
+                },
+                "tension": {
+                  "signal": "t"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "curve": "basis-closed",
+      "type": "line",
+      "count": 2,
+      "tension": 0,
+      "paths": [
+        {
+          "d": "M26.667,46.667L18.333,73.333Z"
+        }
+      ],
+      "spec": {
+        "width": 240,
+        "height": 160,
+        "padding": 12,
+        "autosize": {
+          "type": "pad",
+          "resize": true
+        },
+        "signals": [
+          {
+            "name": "t",
+            "value": 0
+          }
+        ],
+        "data": [
+          {
+            "name": "points",
+            "values": [
+              {
+                "x": 10,
+                "y": 100,
+                "y2": 130,
+                "x2": 205,
+                "ok": true
+              },
+              {
+                "x": 35,
+                "y": 20,
+                "y2": 115,
+                "x2": 180,
+                "ok": true
+              }
+            ]
+          }
+        ],
+        "marks": [
+          {
+            "name": "curve",
+            "type": "line",
+            "from": {
+              "data": "points"
+            },
+            "encode": {
+              "update": {
+                "x": {
+                  "field": "x"
+                },
+                "y": {
+                  "field": "y"
+                },
+                "defined": {
+                  "field": "ok"
+                },
+                "fill": {
+                  "value": null
+                },
+                "stroke": {
+                  "value": "#225588"
+                },
+                "strokeWidth": {
+                  "value": 2
+                },
+                "interpolate": {
+                  "value": "basis-closed"
+                },
+                "tension": {
+                  "signal": "t"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "curve": "basis-closed",
+      "type": "line",
+      "count": 2,
+      "tension": 0.8,
+      "paths": [
+        {
+          "d": "M26.667,46.667L18.333,73.333Z"
+        }
+      ],
+      "spec": {
+        "width": 240,
+        "height": 160,
+        "padding": 12,
+        "autosize": {
+          "type": "pad",
+          "resize": true
+        },
+        "signals": [
+          {
+            "name": "t",
+            "value": 0.8
+          }
+        ],
+        "data": [
+          {
+            "name": "points",
+            "values": [
+              {
+                "x": 10,
+                "y": 100,
+                "y2": 130,
+                "x2": 205,
+                "ok": true
+              },
+              {
+                "x": 35,
+                "y": 20,
+                "y2": 115,
+                "x2": 180,
+                "ok": true
+              }
+            ]
+          }
+        ],
+        "marks": [
+          {
+            "name": "curve",
+            "type": "line",
+            "from": {
+              "data": "points"
+            },
+            "encode": {
+              "update": {
+                "x": {
+                  "field": "x"
+                },
+                "y": {
+                  "field": "y"
+                },
+                "defined": {
+                  "field": "ok"
+                },
+                "fill": {
+                  "value": null
+                },
+                "stroke": {
+                  "value": "#225588"
+                },
+                "strokeWidth": {
+                  "value": 2
+                },
+                "interpolate": {
+                  "value": "basis-closed"
+                },
+                "tension": {
+                  "signal": "t"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "curve": "basis-closed",
+      "type": "area",
+      "count": 0,
+      "tension": 0,
+      "paths": [],
+      "spec": {
+        "width": 240,
+        "height": 160,
+        "padding": 12,
+        "autosize": {
+          "type": "pad",
+          "resize": true
+        },
+        "signals": [
+          {
+            "name": "t",
+            "value": 0
+          }
+        ],
+        "data": [
+          {
+            "name": "points",
+            "values": []
+          }
+        ],
+        "marks": [
+          {
+            "name": "curve",
+            "type": "area",
+            "from": {
+              "data": "points"
+            },
+            "encode": {
+              "update": {
+                "x": {
+                  "field": "x"
+                },
+                "y": {
+                  "field": "y"
+                },
+                "defined": {
+                  "field": "ok"
+                },
+                "x2": {
+                  "field": "x2"
+                },
+                "y2": {
+                  "field": "y2"
+                },
+                "orient": {
+                  "value": "vertical"
+                },
+                "fill": {
+                  "value": "#8bbfe7"
+                },
+                "fillOpacity": {
+                  "value": 0.65
+                },
+                "stroke": {
+                  "value": "#225588"
+                },
+                "strokeWidth": {
+                  "value": 2
+                },
+                "interpolate": {
+                  "value": "basis-closed"
+                },
+                "tension": {
+                  "signal": "t"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "curve": "basis-closed",
+      "type": "area",
+      "count": 0,
+      "tension": 0.8,
+      "paths": [],
+      "spec": {
+        "width": 240,
+        "height": 160,
+        "padding": 12,
+        "autosize": {
+          "type": "pad",
+          "resize": true
+        },
+        "signals": [
+          {
+            "name": "t",
+            "value": 0.8
+          }
+        ],
+        "data": [
+          {
+            "name": "points",
+            "values": []
+          }
+        ],
+        "marks": [
+          {
+            "name": "curve",
+            "type": "area",
+            "from": {
+              "data": "points"
+            },
+            "encode": {
+              "update": {
+                "x": {
+                  "field": "x"
+                },
+                "y": {
+                  "field": "y"
+                },
+                "defined": {
+                  "field": "ok"
+                },
+                "x2": {
+                  "field": "x2"
+                },
+                "y2": {
+                  "field": "y2"
+                },
+                "orient": {
+                  "value": "vertical"
+                },
+                "fill": {
+                  "value": "#8bbfe7"
+                },
+                "fillOpacity": {
+                  "value": 0.65
+                },
+                "stroke": {
+                  "value": "#225588"
+                },
+                "strokeWidth": {
+                  "value": 2
+                },
+                "interpolate": {
+                  "value": "basis-closed"
+                },
+                "tension": {
+                  "signal": "t"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "curve": "basis-closed",
+      "type": "area",
+      "count": 1,
+      "tension": 0,
+      "paths": [
+        {
+          "d": "M10,100ZM10,130Z"
+        }
+      ],
+      "spec": {
+        "width": 240,
+        "height": 160,
+        "padding": 12,
+        "autosize": {
+          "type": "pad",
+          "resize": true
+        },
+        "signals": [
+          {
+            "name": "t",
+            "value": 0
+          }
+        ],
+        "data": [
+          {
+            "name": "points",
+            "values": [
+              {
+                "x": 10,
+                "y": 100,
+                "y2": 130,
+                "x2": 205,
+                "ok": true
+              }
+            ]
+          }
+        ],
+        "marks": [
+          {
+            "name": "curve",
+            "type": "area",
+            "from": {
+              "data": "points"
+            },
+            "encode": {
+              "update": {
+                "x": {
+                  "field": "x"
+                },
+                "y": {
+                  "field": "y"
+                },
+                "defined": {
+                  "field": "ok"
+                },
+                "x2": {
+                  "field": "x2"
+                },
+                "y2": {
+                  "field": "y2"
+                },
+                "orient": {
+                  "value": "vertical"
+                },
+                "fill": {
+                  "value": "#8bbfe7"
+                },
+                "fillOpacity": {
+                  "value": 0.65
+                },
+                "stroke": {
+                  "value": "#225588"
+                },
+                "strokeWidth": {
+                  "value": 2
+                },
+                "interpolate": {
+                  "value": "basis-closed"
+                },
+                "tension": {
+                  "signal": "t"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "curve": "basis-closed",
+      "type": "area",
+      "count": 1,
+      "tension": 0.8,
+      "paths": [
+        {
+          "d": "M10,100ZM10,130Z"
+        }
+      ],
+      "spec": {
+        "width": 240,
+        "height": 160,
+        "padding": 12,
+        "autosize": {
+          "type": "pad",
+          "resize": true
+        },
+        "signals": [
+          {
+            "name": "t",
+            "value": 0.8
+          }
+        ],
+        "data": [
+          {
+            "name": "points",
+            "values": [
+              {
+                "x": 10,
+                "y": 100,
+                "y2": 130,
+                "x2": 205,
+                "ok": true
+              }
+            ]
+          }
+        ],
+        "marks": [
+          {
+            "name": "curve",
+            "type": "area",
+            "from": {
+              "data": "points"
+            },
+            "encode": {
+              "update": {
+                "x": {
+                  "field": "x"
+                },
+                "y": {
+                  "field": "y"
+                },
+                "defined": {
+                  "field": "ok"
+                },
+                "x2": {
+                  "field": "x2"
+                },
+                "y2": {
+                  "field": "y2"
+                },
+                "orient": {
+                  "value": "vertical"
+                },
+                "fill": {
+                  "value": "#8bbfe7"
+                },
+                "fillOpacity": {
+                  "value": 0.65
+                },
+                "stroke": {
+                  "value": "#225588"
+                },
+                "strokeWidth": {
+                  "value": 2
+                },
+                "interpolate": {
+                  "value": "basis-closed"
+                },
+                "tension": {
+                  "signal": "t"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "curve": "basis-closed",
+      "type": "area",
+      "count": 2,
+      "tension": 0,
+      "paths": [
+        {
+          "d": "M26.667,46.667L18.333,73.333ZM18.333,125L26.667,120Z"
+        }
+      ],
+      "spec": {
+        "width": 240,
+        "height": 160,
+        "padding": 12,
+        "autosize": {
+          "type": "pad",
+          "resize": true
+        },
+        "signals": [
+          {
+            "name": "t",
+            "value": 0
+          }
+        ],
+        "data": [
+          {
+            "name": "points",
+            "values": [
+              {
+                "x": 10,
+                "y": 100,
+                "y2": 130,
+                "x2": 205,
+                "ok": true
+              },
+              {
+                "x": 35,
+                "y": 20,
+                "y2": 115,
+                "x2": 180,
+                "ok": true
+              }
+            ]
+          }
+        ],
+        "marks": [
+          {
+            "name": "curve",
+            "type": "area",
+            "from": {
+              "data": "points"
+            },
+            "encode": {
+              "update": {
+                "x": {
+                  "field": "x"
+                },
+                "y": {
+                  "field": "y"
+                },
+                "defined": {
+                  "field": "ok"
+                },
+                "x2": {
+                  "field": "x2"
+                },
+                "y2": {
+                  "field": "y2"
+                },
+                "orient": {
+                  "value": "vertical"
+                },
+                "fill": {
+                  "value": "#8bbfe7"
+                },
+                "fillOpacity": {
+                  "value": 0.65
+                },
+                "stroke": {
+                  "value": "#225588"
+                },
+                "strokeWidth": {
+                  "value": 2
+                },
+                "interpolate": {
+                  "value": "basis-closed"
+                },
+                "tension": {
+                  "signal": "t"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "curve": "basis-closed",
+      "type": "area",
+      "count": 2,
+      "tension": 0.8,
+      "paths": [
+        {
+          "d": "M26.667,46.667L18.333,73.333ZM18.333,125L26.667,120Z"
+        }
+      ],
+      "spec": {
+        "width": 240,
+        "height": 160,
+        "padding": 12,
+        "autosize": {
+          "type": "pad",
+          "resize": true
+        },
+        "signals": [
+          {
+            "name": "t",
+            "value": 0.8
+          }
+        ],
+        "data": [
+          {
+            "name": "points",
+            "values": [
+              {
+                "x": 10,
+                "y": 100,
+                "y2": 130,
+                "x2": 205,
+                "ok": true
+              },
+              {
+                "x": 35,
+                "y": 20,
+                "y2": 115,
+                "x2": 180,
+                "ok": true
+              }
+            ]
+          }
+        ],
+        "marks": [
+          {
+            "name": "curve",
+            "type": "area",
+            "from": {
+              "data": "points"
+            },
+            "encode": {
+              "update": {
+                "x": {
+                  "field": "x"
+                },
+                "y": {
+                  "field": "y"
+                },
+                "defined": {
+                  "field": "ok"
+                },
+                "x2": {
+                  "field": "x2"
+                },
+                "y2": {
+                  "field": "y2"
+                },
+                "orient": {
+                  "value": "vertical"
+                },
+                "fill": {
+                  "value": "#8bbfe7"
+                },
+                "fillOpacity": {
+                  "value": 0.65
+                },
+                "stroke": {
+                  "value": "#225588"
+                },
+                "strokeWidth": {
+                  "value": 2
+                },
+                "interpolate": {
+                  "value": "basis-closed"
+                },
+                "tension": {
+                  "signal": "t"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "curve": "cardinal-closed",
+      "type": "line",
+      "count": 0,
+      "tension": 0,
+      "paths": [],
+      "spec": {
+        "width": 240,
+        "height": 160,
+        "padding": 12,
+        "autosize": {
+          "type": "pad",
+          "resize": true
+        },
+        "signals": [
+          {
+            "name": "t",
+            "value": 0
+          }
+        ],
+        "data": [
+          {
+            "name": "points",
+            "values": []
+          }
+        ],
+        "marks": [
+          {
+            "name": "curve",
+            "type": "line",
+            "from": {
+              "data": "points"
+            },
+            "encode": {
+              "update": {
+                "x": {
+                  "field": "x"
+                },
+                "y": {
+                  "field": "y"
+                },
+                "defined": {
+                  "field": "ok"
+                },
+                "fill": {
+                  "value": null
+                },
+                "stroke": {
+                  "value": "#225588"
+                },
+                "strokeWidth": {
+                  "value": 2
+                },
+                "interpolate": {
+                  "value": "cardinal-closed"
+                },
+                "tension": {
+                  "signal": "t"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "curve": "cardinal-closed",
+      "type": "line",
+      "count": 0,
+      "tension": 0.8,
+      "paths": [],
+      "spec": {
+        "width": 240,
+        "height": 160,
+        "padding": 12,
+        "autosize": {
+          "type": "pad",
+          "resize": true
+        },
+        "signals": [
+          {
+            "name": "t",
+            "value": 0.8
+          }
+        ],
+        "data": [
+          {
+            "name": "points",
+            "values": []
+          }
+        ],
+        "marks": [
+          {
+            "name": "curve",
+            "type": "line",
+            "from": {
+              "data": "points"
+            },
+            "encode": {
+              "update": {
+                "x": {
+                  "field": "x"
+                },
+                "y": {
+                  "field": "y"
+                },
+                "defined": {
+                  "field": "ok"
+                },
+                "fill": {
+                  "value": null
+                },
+                "stroke": {
+                  "value": "#225588"
+                },
+                "strokeWidth": {
+                  "value": 2
+                },
+                "interpolate": {
+                  "value": "cardinal-closed"
+                },
+                "tension": {
+                  "signal": "t"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "curve": "cardinal-closed",
+      "type": "line",
+      "count": 1,
+      "tension": 0,
+      "paths": [
+        {
+          "d": "M10,100Z"
+        }
+      ],
+      "spec": {
+        "width": 240,
+        "height": 160,
+        "padding": 12,
+        "autosize": {
+          "type": "pad",
+          "resize": true
+        },
+        "signals": [
+          {
+            "name": "t",
+            "value": 0
+          }
+        ],
+        "data": [
+          {
+            "name": "points",
+            "values": [
+              {
+                "x": 10,
+                "y": 100,
+                "y2": 130,
+                "x2": 205,
+                "ok": true
+              }
+            ]
+          }
+        ],
+        "marks": [
+          {
+            "name": "curve",
+            "type": "line",
+            "from": {
+              "data": "points"
+            },
+            "encode": {
+              "update": {
+                "x": {
+                  "field": "x"
+                },
+                "y": {
+                  "field": "y"
+                },
+                "defined": {
+                  "field": "ok"
+                },
+                "fill": {
+                  "value": null
+                },
+                "stroke": {
+                  "value": "#225588"
+                },
+                "strokeWidth": {
+                  "value": 2
+                },
+                "interpolate": {
+                  "value": "cardinal-closed"
+                },
+                "tension": {
+                  "signal": "t"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "curve": "cardinal-closed",
+      "type": "line",
+      "count": 1,
+      "tension": 0.8,
+      "paths": [
+        {
+          "d": "M10,100Z"
+        }
+      ],
+      "spec": {
+        "width": 240,
+        "height": 160,
+        "padding": 12,
+        "autosize": {
+          "type": "pad",
+          "resize": true
+        },
+        "signals": [
+          {
+            "name": "t",
+            "value": 0.8
+          }
+        ],
+        "data": [
+          {
+            "name": "points",
+            "values": [
+              {
+                "x": 10,
+                "y": 100,
+                "y2": 130,
+                "x2": 205,
+                "ok": true
+              }
+            ]
+          }
+        ],
+        "marks": [
+          {
+            "name": "curve",
+            "type": "line",
+            "from": {
+              "data": "points"
+            },
+            "encode": {
+              "update": {
+                "x": {
+                  "field": "x"
+                },
+                "y": {
+                  "field": "y"
+                },
+                "defined": {
+                  "field": "ok"
+                },
+                "fill": {
+                  "value": null
+                },
+                "stroke": {
+                  "value": "#225588"
+                },
+                "strokeWidth": {
+                  "value": 2
+                },
+                "interpolate": {
+                  "value": "cardinal-closed"
+                },
+                "tension": {
+                  "signal": "t"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "curve": "cardinal-closed",
+      "type": "line",
+      "count": 2,
+      "tension": 0,
+      "paths": [
+        {
+          "d": "M35,20L10,100Z"
+        }
+      ],
+      "spec": {
+        "width": 240,
+        "height": 160,
+        "padding": 12,
+        "autosize": {
+          "type": "pad",
+          "resize": true
+        },
+        "signals": [
+          {
+            "name": "t",
+            "value": 0
+          }
+        ],
+        "data": [
+          {
+            "name": "points",
+            "values": [
+              {
+                "x": 10,
+                "y": 100,
+                "y2": 130,
+                "x2": 205,
+                "ok": true
+              },
+              {
+                "x": 35,
+                "y": 20,
+                "y2": 115,
+                "x2": 180,
+                "ok": true
+              }
+            ]
+          }
+        ],
+        "marks": [
+          {
+            "name": "curve",
+            "type": "line",
+            "from": {
+              "data": "points"
+            },
+            "encode": {
+              "update": {
+                "x": {
+                  "field": "x"
+                },
+                "y": {
+                  "field": "y"
+                },
+                "defined": {
+                  "field": "ok"
+                },
+                "fill": {
+                  "value": null
+                },
+                "stroke": {
+                  "value": "#225588"
+                },
+                "strokeWidth": {
+                  "value": 2
+                },
+                "interpolate": {
+                  "value": "cardinal-closed"
+                },
+                "tension": {
+                  "signal": "t"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "curve": "cardinal-closed",
+      "type": "line",
+      "count": 2,
+      "tension": 0.8,
+      "paths": [
+        {
+          "d": "M35,20L10,100Z"
+        }
+      ],
+      "spec": {
+        "width": 240,
+        "height": 160,
+        "padding": 12,
+        "autosize": {
+          "type": "pad",
+          "resize": true
+        },
+        "signals": [
+          {
+            "name": "t",
+            "value": 0.8
+          }
+        ],
+        "data": [
+          {
+            "name": "points",
+            "values": [
+              {
+                "x": 10,
+                "y": 100,
+                "y2": 130,
+                "x2": 205,
+                "ok": true
+              },
+              {
+                "x": 35,
+                "y": 20,
+                "y2": 115,
+                "x2": 180,
+                "ok": true
+              }
+            ]
+          }
+        ],
+        "marks": [
+          {
+            "name": "curve",
+            "type": "line",
+            "from": {
+              "data": "points"
+            },
+            "encode": {
+              "update": {
+                "x": {
+                  "field": "x"
+                },
+                "y": {
+                  "field": "y"
+                },
+                "defined": {
+                  "field": "ok"
+                },
+                "fill": {
+                  "value": null
+                },
+                "stroke": {
+                  "value": "#225588"
+                },
+                "strokeWidth": {
+                  "value": 2
+                },
+                "interpolate": {
+                  "value": "cardinal-closed"
+                },
+                "tension": {
+                  "signal": "t"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "curve": "cardinal-closed",
+      "type": "area",
+      "count": 0,
+      "tension": 0,
+      "paths": [],
+      "spec": {
+        "width": 240,
+        "height": 160,
+        "padding": 12,
+        "autosize": {
+          "type": "pad",
+          "resize": true
+        },
+        "signals": [
+          {
+            "name": "t",
+            "value": 0
+          }
+        ],
+        "data": [
+          {
+            "name": "points",
+            "values": []
+          }
+        ],
+        "marks": [
+          {
+            "name": "curve",
+            "type": "area",
+            "from": {
+              "data": "points"
+            },
+            "encode": {
+              "update": {
+                "x": {
+                  "field": "x"
+                },
+                "y": {
+                  "field": "y"
+                },
+                "defined": {
+                  "field": "ok"
+                },
+                "x2": {
+                  "field": "x2"
+                },
+                "y2": {
+                  "field": "y2"
+                },
+                "orient": {
+                  "value": "vertical"
+                },
+                "fill": {
+                  "value": "#8bbfe7"
+                },
+                "fillOpacity": {
+                  "value": 0.65
+                },
+                "stroke": {
+                  "value": "#225588"
+                },
+                "strokeWidth": {
+                  "value": 2
+                },
+                "interpolate": {
+                  "value": "cardinal-closed"
+                },
+                "tension": {
+                  "signal": "t"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "curve": "cardinal-closed",
+      "type": "area",
+      "count": 0,
+      "tension": 0.8,
+      "paths": [],
+      "spec": {
+        "width": 240,
+        "height": 160,
+        "padding": 12,
+        "autosize": {
+          "type": "pad",
+          "resize": true
+        },
+        "signals": [
+          {
+            "name": "t",
+            "value": 0.8
+          }
+        ],
+        "data": [
+          {
+            "name": "points",
+            "values": []
+          }
+        ],
+        "marks": [
+          {
+            "name": "curve",
+            "type": "area",
+            "from": {
+              "data": "points"
+            },
+            "encode": {
+              "update": {
+                "x": {
+                  "field": "x"
+                },
+                "y": {
+                  "field": "y"
+                },
+                "defined": {
+                  "field": "ok"
+                },
+                "x2": {
+                  "field": "x2"
+                },
+                "y2": {
+                  "field": "y2"
+                },
+                "orient": {
+                  "value": "vertical"
+                },
+                "fill": {
+                  "value": "#8bbfe7"
+                },
+                "fillOpacity": {
+                  "value": 0.65
+                },
+                "stroke": {
+                  "value": "#225588"
+                },
+                "strokeWidth": {
+                  "value": 2
+                },
+                "interpolate": {
+                  "value": "cardinal-closed"
+                },
+                "tension": {
+                  "signal": "t"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "curve": "cardinal-closed",
+      "type": "area",
+      "count": 1,
+      "tension": 0,
+      "paths": [
+        {
+          "d": "M10,100ZM10,130Z"
+        }
+      ],
+      "spec": {
+        "width": 240,
+        "height": 160,
+        "padding": 12,
+        "autosize": {
+          "type": "pad",
+          "resize": true
+        },
+        "signals": [
+          {
+            "name": "t",
+            "value": 0
+          }
+        ],
+        "data": [
+          {
+            "name": "points",
+            "values": [
+              {
+                "x": 10,
+                "y": 100,
+                "y2": 130,
+                "x2": 205,
+                "ok": true
+              }
+            ]
+          }
+        ],
+        "marks": [
+          {
+            "name": "curve",
+            "type": "area",
+            "from": {
+              "data": "points"
+            },
+            "encode": {
+              "update": {
+                "x": {
+                  "field": "x"
+                },
+                "y": {
+                  "field": "y"
+                },
+                "defined": {
+                  "field": "ok"
+                },
+                "x2": {
+                  "field": "x2"
+                },
+                "y2": {
+                  "field": "y2"
+                },
+                "orient": {
+                  "value": "vertical"
+                },
+                "fill": {
+                  "value": "#8bbfe7"
+                },
+                "fillOpacity": {
+                  "value": 0.65
+                },
+                "stroke": {
+                  "value": "#225588"
+                },
+                "strokeWidth": {
+                  "value": 2
+                },
+                "interpolate": {
+                  "value": "cardinal-closed"
+                },
+                "tension": {
+                  "signal": "t"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "curve": "cardinal-closed",
+      "type": "area",
+      "count": 1,
+      "tension": 0.8,
+      "paths": [
+        {
+          "d": "M10,100ZM10,130Z"
+        }
+      ],
+      "spec": {
+        "width": 240,
+        "height": 160,
+        "padding": 12,
+        "autosize": {
+          "type": "pad",
+          "resize": true
+        },
+        "signals": [
+          {
+            "name": "t",
+            "value": 0.8
+          }
+        ],
+        "data": [
+          {
+            "name": "points",
+            "values": [
+              {
+                "x": 10,
+                "y": 100,
+                "y2": 130,
+                "x2": 205,
+                "ok": true
+              }
+            ]
+          }
+        ],
+        "marks": [
+          {
+            "name": "curve",
+            "type": "area",
+            "from": {
+              "data": "points"
+            },
+            "encode": {
+              "update": {
+                "x": {
+                  "field": "x"
+                },
+                "y": {
+                  "field": "y"
+                },
+                "defined": {
+                  "field": "ok"
+                },
+                "x2": {
+                  "field": "x2"
+                },
+                "y2": {
+                  "field": "y2"
+                },
+                "orient": {
+                  "value": "vertical"
+                },
+                "fill": {
+                  "value": "#8bbfe7"
+                },
+                "fillOpacity": {
+                  "value": 0.65
+                },
+                "stroke": {
+                  "value": "#225588"
+                },
+                "strokeWidth": {
+                  "value": 2
+                },
+                "interpolate": {
+                  "value": "cardinal-closed"
+                },
+                "tension": {
+                  "signal": "t"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "curve": "cardinal-closed",
+      "type": "area",
+      "count": 2,
+      "tension": 0,
+      "paths": [
+        {
+          "d": "M35,20L10,100ZM10,130L35,115Z"
+        }
+      ],
+      "spec": {
+        "width": 240,
+        "height": 160,
+        "padding": 12,
+        "autosize": {
+          "type": "pad",
+          "resize": true
+        },
+        "signals": [
+          {
+            "name": "t",
+            "value": 0
+          }
+        ],
+        "data": [
+          {
+            "name": "points",
+            "values": [
+              {
+                "x": 10,
+                "y": 100,
+                "y2": 130,
+                "x2": 205,
+                "ok": true
+              },
+              {
+                "x": 35,
+                "y": 20,
+                "y2": 115,
+                "x2": 180,
+                "ok": true
+              }
+            ]
+          }
+        ],
+        "marks": [
+          {
+            "name": "curve",
+            "type": "area",
+            "from": {
+              "data": "points"
+            },
+            "encode": {
+              "update": {
+                "x": {
+                  "field": "x"
+                },
+                "y": {
+                  "field": "y"
+                },
+                "defined": {
+                  "field": "ok"
+                },
+                "x2": {
+                  "field": "x2"
+                },
+                "y2": {
+                  "field": "y2"
+                },
+                "orient": {
+                  "value": "vertical"
+                },
+                "fill": {
+                  "value": "#8bbfe7"
+                },
+                "fillOpacity": {
+                  "value": 0.65
+                },
+                "stroke": {
+                  "value": "#225588"
+                },
+                "strokeWidth": {
+                  "value": 2
+                },
+                "interpolate": {
+                  "value": "cardinal-closed"
+                },
+                "tension": {
+                  "signal": "t"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "curve": "cardinal-closed",
+      "type": "area",
+      "count": 2,
+      "tension": 0.8,
+      "paths": [
+        {
+          "d": "M35,20L10,100ZM10,130L35,115Z"
+        }
+      ],
+      "spec": {
+        "width": 240,
+        "height": 160,
+        "padding": 12,
+        "autosize": {
+          "type": "pad",
+          "resize": true
+        },
+        "signals": [
+          {
+            "name": "t",
+            "value": 0.8
+          }
+        ],
+        "data": [
+          {
+            "name": "points",
+            "values": [
+              {
+                "x": 10,
+                "y": 100,
+                "y2": 130,
+                "x2": 205,
+                "ok": true
+              },
+              {
+                "x": 35,
+                "y": 20,
+                "y2": 115,
+                "x2": 180,
+                "ok": true
+              }
+            ]
+          }
+        ],
+        "marks": [
+          {
+            "name": "curve",
+            "type": "area",
+            "from": {
+              "data": "points"
+            },
+            "encode": {
+              "update": {
+                "x": {
+                  "field": "x"
+                },
+                "y": {
+                  "field": "y"
+                },
+                "defined": {
+                  "field": "ok"
+                },
+                "x2": {
+                  "field": "x2"
+                },
+                "y2": {
+                  "field": "y2"
+                },
+                "orient": {
+                  "value": "vertical"
+                },
+                "fill": {
+                  "value": "#8bbfe7"
+                },
+                "fillOpacity": {
+                  "value": 0.65
+                },
+                "stroke": {
+                  "value": "#225588"
+                },
+                "strokeWidth": {
+                  "value": 2
+                },
+                "interpolate": {
+                  "value": "cardinal-closed"
+                },
+                "tension": {
+                  "signal": "t"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "curve": "catmull-rom-closed",
+      "type": "line",
+      "count": 0,
+      "tension": 0,
+      "paths": [],
+      "spec": {
+        "width": 240,
+        "height": 160,
+        "padding": 12,
+        "autosize": {
+          "type": "pad",
+          "resize": true
+        },
+        "signals": [
+          {
+            "name": "t",
+            "value": 0
+          }
+        ],
+        "data": [
+          {
+            "name": "points",
+            "values": []
+          }
+        ],
+        "marks": [
+          {
+            "name": "curve",
+            "type": "line",
+            "from": {
+              "data": "points"
+            },
+            "encode": {
+              "update": {
+                "x": {
+                  "field": "x"
+                },
+                "y": {
+                  "field": "y"
+                },
+                "defined": {
+                  "field": "ok"
+                },
+                "fill": {
+                  "value": null
+                },
+                "stroke": {
+                  "value": "#225588"
+                },
+                "strokeWidth": {
+                  "value": 2
+                },
+                "interpolate": {
+                  "value": "catmull-rom-closed"
+                },
+                "tension": {
+                  "signal": "t"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "curve": "catmull-rom-closed",
+      "type": "line",
+      "count": 0,
+      "tension": 0.8,
+      "paths": [],
+      "spec": {
+        "width": 240,
+        "height": 160,
+        "padding": 12,
+        "autosize": {
+          "type": "pad",
+          "resize": true
+        },
+        "signals": [
+          {
+            "name": "t",
+            "value": 0.8
+          }
+        ],
+        "data": [
+          {
+            "name": "points",
+            "values": []
+          }
+        ],
+        "marks": [
+          {
+            "name": "curve",
+            "type": "line",
+            "from": {
+              "data": "points"
+            },
+            "encode": {
+              "update": {
+                "x": {
+                  "field": "x"
+                },
+                "y": {
+                  "field": "y"
+                },
+                "defined": {
+                  "field": "ok"
+                },
+                "fill": {
+                  "value": null
+                },
+                "stroke": {
+                  "value": "#225588"
+                },
+                "strokeWidth": {
+                  "value": 2
+                },
+                "interpolate": {
+                  "value": "catmull-rom-closed"
+                },
+                "tension": {
+                  "signal": "t"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "curve": "catmull-rom-closed",
+      "type": "line",
+      "count": 1,
+      "tension": 0,
+      "paths": [
+        {
+          "d": "M10,100Z"
+        }
+      ],
+      "spec": {
+        "width": 240,
+        "height": 160,
+        "padding": 12,
+        "autosize": {
+          "type": "pad",
+          "resize": true
+        },
+        "signals": [
+          {
+            "name": "t",
+            "value": 0
+          }
+        ],
+        "data": [
+          {
+            "name": "points",
+            "values": [
+              {
+                "x": 10,
+                "y": 100,
+                "y2": 130,
+                "x2": 205,
+                "ok": true
+              }
+            ]
+          }
+        ],
+        "marks": [
+          {
+            "name": "curve",
+            "type": "line",
+            "from": {
+              "data": "points"
+            },
+            "encode": {
+              "update": {
+                "x": {
+                  "field": "x"
+                },
+                "y": {
+                  "field": "y"
+                },
+                "defined": {
+                  "field": "ok"
+                },
+                "fill": {
+                  "value": null
+                },
+                "stroke": {
+                  "value": "#225588"
+                },
+                "strokeWidth": {
+                  "value": 2
+                },
+                "interpolate": {
+                  "value": "catmull-rom-closed"
+                },
+                "tension": {
+                  "signal": "t"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "curve": "catmull-rom-closed",
+      "type": "line",
+      "count": 1,
+      "tension": 0.8,
+      "paths": [
+        {
+          "d": "M10,100Z"
+        }
+      ],
+      "spec": {
+        "width": 240,
+        "height": 160,
+        "padding": 12,
+        "autosize": {
+          "type": "pad",
+          "resize": true
+        },
+        "signals": [
+          {
+            "name": "t",
+            "value": 0.8
+          }
+        ],
+        "data": [
+          {
+            "name": "points",
+            "values": [
+              {
+                "x": 10,
+                "y": 100,
+                "y2": 130,
+                "x2": 205,
+                "ok": true
+              }
+            ]
+          }
+        ],
+        "marks": [
+          {
+            "name": "curve",
+            "type": "line",
+            "from": {
+              "data": "points"
+            },
+            "encode": {
+              "update": {
+                "x": {
+                  "field": "x"
+                },
+                "y": {
+                  "field": "y"
+                },
+                "defined": {
+                  "field": "ok"
+                },
+                "fill": {
+                  "value": null
+                },
+                "stroke": {
+                  "value": "#225588"
+                },
+                "strokeWidth": {
+                  "value": 2
+                },
+                "interpolate": {
+                  "value": "catmull-rom-closed"
+                },
+                "tension": {
+                  "signal": "t"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "curve": "catmull-rom-closed",
+      "type": "line",
+      "count": 2,
+      "tension": 0,
+      "paths": [
+        {
+          "d": "M35,20L10,100Z"
+        }
+      ],
+      "spec": {
+        "width": 240,
+        "height": 160,
+        "padding": 12,
+        "autosize": {
+          "type": "pad",
+          "resize": true
+        },
+        "signals": [
+          {
+            "name": "t",
+            "value": 0
+          }
+        ],
+        "data": [
+          {
+            "name": "points",
+            "values": [
+              {
+                "x": 10,
+                "y": 100,
+                "y2": 130,
+                "x2": 205,
+                "ok": true
+              },
+              {
+                "x": 35,
+                "y": 20,
+                "y2": 115,
+                "x2": 180,
+                "ok": true
+              }
+            ]
+          }
+        ],
+        "marks": [
+          {
+            "name": "curve",
+            "type": "line",
+            "from": {
+              "data": "points"
+            },
+            "encode": {
+              "update": {
+                "x": {
+                  "field": "x"
+                },
+                "y": {
+                  "field": "y"
+                },
+                "defined": {
+                  "field": "ok"
+                },
+                "fill": {
+                  "value": null
+                },
+                "stroke": {
+                  "value": "#225588"
+                },
+                "strokeWidth": {
+                  "value": 2
+                },
+                "interpolate": {
+                  "value": "catmull-rom-closed"
+                },
+                "tension": {
+                  "signal": "t"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "curve": "catmull-rom-closed",
+      "type": "line",
+      "count": 2,
+      "tension": 0.8,
+      "paths": [
+        {
+          "d": "M35,20L10,100Z"
+        }
+      ],
+      "spec": {
+        "width": 240,
+        "height": 160,
+        "padding": 12,
+        "autosize": {
+          "type": "pad",
+          "resize": true
+        },
+        "signals": [
+          {
+            "name": "t",
+            "value": 0.8
+          }
+        ],
+        "data": [
+          {
+            "name": "points",
+            "values": [
+              {
+                "x": 10,
+                "y": 100,
+                "y2": 130,
+                "x2": 205,
+                "ok": true
+              },
+              {
+                "x": 35,
+                "y": 20,
+                "y2": 115,
+                "x2": 180,
+                "ok": true
+              }
+            ]
+          }
+        ],
+        "marks": [
+          {
+            "name": "curve",
+            "type": "line",
+            "from": {
+              "data": "points"
+            },
+            "encode": {
+              "update": {
+                "x": {
+                  "field": "x"
+                },
+                "y": {
+                  "field": "y"
+                },
+                "defined": {
+                  "field": "ok"
+                },
+                "fill": {
+                  "value": null
+                },
+                "stroke": {
+                  "value": "#225588"
+                },
+                "strokeWidth": {
+                  "value": 2
+                },
+                "interpolate": {
+                  "value": "catmull-rom-closed"
+                },
+                "tension": {
+                  "signal": "t"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "curve": "catmull-rom-closed",
+      "type": "area",
+      "count": 0,
+      "tension": 0,
+      "paths": [],
+      "spec": {
+        "width": 240,
+        "height": 160,
+        "padding": 12,
+        "autosize": {
+          "type": "pad",
+          "resize": true
+        },
+        "signals": [
+          {
+            "name": "t",
+            "value": 0
+          }
+        ],
+        "data": [
+          {
+            "name": "points",
+            "values": []
+          }
+        ],
+        "marks": [
+          {
+            "name": "curve",
+            "type": "area",
+            "from": {
+              "data": "points"
+            },
+            "encode": {
+              "update": {
+                "x": {
+                  "field": "x"
+                },
+                "y": {
+                  "field": "y"
+                },
+                "defined": {
+                  "field": "ok"
+                },
+                "x2": {
+                  "field": "x2"
+                },
+                "y2": {
+                  "field": "y2"
+                },
+                "orient": {
+                  "value": "vertical"
+                },
+                "fill": {
+                  "value": "#8bbfe7"
+                },
+                "fillOpacity": {
+                  "value": 0.65
+                },
+                "stroke": {
+                  "value": "#225588"
+                },
+                "strokeWidth": {
+                  "value": 2
+                },
+                "interpolate": {
+                  "value": "catmull-rom-closed"
+                },
+                "tension": {
+                  "signal": "t"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "curve": "catmull-rom-closed",
+      "type": "area",
+      "count": 0,
+      "tension": 0.8,
+      "paths": [],
+      "spec": {
+        "width": 240,
+        "height": 160,
+        "padding": 12,
+        "autosize": {
+          "type": "pad",
+          "resize": true
+        },
+        "signals": [
+          {
+            "name": "t",
+            "value": 0.8
+          }
+        ],
+        "data": [
+          {
+            "name": "points",
+            "values": []
+          }
+        ],
+        "marks": [
+          {
+            "name": "curve",
+            "type": "area",
+            "from": {
+              "data": "points"
+            },
+            "encode": {
+              "update": {
+                "x": {
+                  "field": "x"
+                },
+                "y": {
+                  "field": "y"
+                },
+                "defined": {
+                  "field": "ok"
+                },
+                "x2": {
+                  "field": "x2"
+                },
+                "y2": {
+                  "field": "y2"
+                },
+                "orient": {
+                  "value": "vertical"
+                },
+                "fill": {
+                  "value": "#8bbfe7"
+                },
+                "fillOpacity": {
+                  "value": 0.65
+                },
+                "stroke": {
+                  "value": "#225588"
+                },
+                "strokeWidth": {
+                  "value": 2
+                },
+                "interpolate": {
+                  "value": "catmull-rom-closed"
+                },
+                "tension": {
+                  "signal": "t"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "curve": "catmull-rom-closed",
+      "type": "area",
+      "count": 1,
+      "tension": 0,
+      "paths": [
+        {
+          "d": "M10,100ZM10,130Z"
+        }
+      ],
+      "spec": {
+        "width": 240,
+        "height": 160,
+        "padding": 12,
+        "autosize": {
+          "type": "pad",
+          "resize": true
+        },
+        "signals": [
+          {
+            "name": "t",
+            "value": 0
+          }
+        ],
+        "data": [
+          {
+            "name": "points",
+            "values": [
+              {
+                "x": 10,
+                "y": 100,
+                "y2": 130,
+                "x2": 205,
+                "ok": true
+              }
+            ]
+          }
+        ],
+        "marks": [
+          {
+            "name": "curve",
+            "type": "area",
+            "from": {
+              "data": "points"
+            },
+            "encode": {
+              "update": {
+                "x": {
+                  "field": "x"
+                },
+                "y": {
+                  "field": "y"
+                },
+                "defined": {
+                  "field": "ok"
+                },
+                "x2": {
+                  "field": "x2"
+                },
+                "y2": {
+                  "field": "y2"
+                },
+                "orient": {
+                  "value": "vertical"
+                },
+                "fill": {
+                  "value": "#8bbfe7"
+                },
+                "fillOpacity": {
+                  "value": 0.65
+                },
+                "stroke": {
+                  "value": "#225588"
+                },
+                "strokeWidth": {
+                  "value": 2
+                },
+                "interpolate": {
+                  "value": "catmull-rom-closed"
+                },
+                "tension": {
+                  "signal": "t"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "curve": "catmull-rom-closed",
+      "type": "area",
+      "count": 1,
+      "tension": 0.8,
+      "paths": [
+        {
+          "d": "M10,100ZM10,130Z"
+        }
+      ],
+      "spec": {
+        "width": 240,
+        "height": 160,
+        "padding": 12,
+        "autosize": {
+          "type": "pad",
+          "resize": true
+        },
+        "signals": [
+          {
+            "name": "t",
+            "value": 0.8
+          }
+        ],
+        "data": [
+          {
+            "name": "points",
+            "values": [
+              {
+                "x": 10,
+                "y": 100,
+                "y2": 130,
+                "x2": 205,
+                "ok": true
+              }
+            ]
+          }
+        ],
+        "marks": [
+          {
+            "name": "curve",
+            "type": "area",
+            "from": {
+              "data": "points"
+            },
+            "encode": {
+              "update": {
+                "x": {
+                  "field": "x"
+                },
+                "y": {
+                  "field": "y"
+                },
+                "defined": {
+                  "field": "ok"
+                },
+                "x2": {
+                  "field": "x2"
+                },
+                "y2": {
+                  "field": "y2"
+                },
+                "orient": {
+                  "value": "vertical"
+                },
+                "fill": {
+                  "value": "#8bbfe7"
+                },
+                "fillOpacity": {
+                  "value": 0.65
+                },
+                "stroke": {
+                  "value": "#225588"
+                },
+                "strokeWidth": {
+                  "value": 2
+                },
+                "interpolate": {
+                  "value": "catmull-rom-closed"
+                },
+                "tension": {
+                  "signal": "t"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "curve": "catmull-rom-closed",
+      "type": "area",
+      "count": 2,
+      "tension": 0,
+      "paths": [
+        {
+          "d": "M35,20L10,100ZM10,130L35,115Z"
+        }
+      ],
+      "spec": {
+        "width": 240,
+        "height": 160,
+        "padding": 12,
+        "autosize": {
+          "type": "pad",
+          "resize": true
+        },
+        "signals": [
+          {
+            "name": "t",
+            "value": 0
+          }
+        ],
+        "data": [
+          {
+            "name": "points",
+            "values": [
+              {
+                "x": 10,
+                "y": 100,
+                "y2": 130,
+                "x2": 205,
+                "ok": true
+              },
+              {
+                "x": 35,
+                "y": 20,
+                "y2": 115,
+                "x2": 180,
+                "ok": true
+              }
+            ]
+          }
+        ],
+        "marks": [
+          {
+            "name": "curve",
+            "type": "area",
+            "from": {
+              "data": "points"
+            },
+            "encode": {
+              "update": {
+                "x": {
+                  "field": "x"
+                },
+                "y": {
+                  "field": "y"
+                },
+                "defined": {
+                  "field": "ok"
+                },
+                "x2": {
+                  "field": "x2"
+                },
+                "y2": {
+                  "field": "y2"
+                },
+                "orient": {
+                  "value": "vertical"
+                },
+                "fill": {
+                  "value": "#8bbfe7"
+                },
+                "fillOpacity": {
+                  "value": 0.65
+                },
+                "stroke": {
+                  "value": "#225588"
+                },
+                "strokeWidth": {
+                  "value": 2
+                },
+                "interpolate": {
+                  "value": "catmull-rom-closed"
+                },
+                "tension": {
+                  "signal": "t"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "curve": "catmull-rom-closed",
+      "type": "area",
+      "count": 2,
+      "tension": 0.8,
+      "paths": [
+        {
+          "d": "M35,20L10,100ZM10,130L35,115Z"
+        }
+      ],
+      "spec": {
+        "width": 240,
+        "height": 160,
+        "padding": 12,
+        "autosize": {
+          "type": "pad",
+          "resize": true
+        },
+        "signals": [
+          {
+            "name": "t",
+            "value": 0.8
+          }
+        ],
+        "data": [
+          {
+            "name": "points",
+            "values": [
+              {
+                "x": 10,
+                "y": 100,
+                "y2": 130,
+                "x2": 205,
+                "ok": true
+              },
+              {
+                "x": 35,
+                "y": 20,
+                "y2": 115,
+                "x2": 180,
+                "ok": true
+              }
+            ]
+          }
+        ],
+        "marks": [
+          {
+            "name": "curve",
+            "type": "area",
+            "from": {
+              "data": "points"
+            },
+            "encode": {
+              "update": {
+                "x": {
+                  "field": "x"
+                },
+                "y": {
+                  "field": "y"
+                },
+                "defined": {
+                  "field": "ok"
+                },
+                "x2": {
+                  "field": "x2"
+                },
+                "y2": {
+                  "field": "y2"
+                },
+                "orient": {
+                  "value": "vertical"
+                },
+                "fill": {
+                  "value": "#8bbfe7"
+                },
+                "fillOpacity": {
+                  "value": 0.65
+                },
+                "stroke": {
+                  "value": "#225588"
+                },
+                "strokeWidth": {
+                  "value": 2
+                },
+                "interpolate": {
+                  "value": "catmull-rom-closed"
+                },
+                "tension": {
+                  "signal": "t"
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

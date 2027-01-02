@@ -390,10 +390,19 @@ function* clip(polygons: Polygon[], tree: BspNode, epsilon: number, budget: Geom
         // The polygon is already inside this BSP cell. When it cannot meet
         // any of the cell's finite boundary faces, one point determines its
         // membership; extended clipping planes need not fragment it.
+        const center: Vec3 = [0, 0, 0];
+        if (budget.step(polygon.points.length)) yield;
+        for (const point of polygon.points) for (const axis of [0, 1, 2] as const) center[axis] += point[axis] / polygon.points.length;
         let node = task.tree, outside: boolean | undefined;
         while (node.plane && !node.classifier && !node.convex) {
           if (budget.step()) yield;
-          const distance = dot(node.plane.normal, polygon.points[0]!) - node.plane.distance;
+          const distance = dot(node.plane.normal, center) - node.plane.distance;
+          // A point on an extended plane does not determine the polygon's
+          // side unless the whole face is coplanar with that plane.
+          if (Math.abs(distance) <= epsilon) {
+            if (budget.step(polygon.points.length)) yield;
+            if (polygon.points.some(point => Math.abs(dot(node.plane!.normal, point) - node.plane!.distance) > epsilon)) break;
+          }
           const positive = distance > epsilon || distance >= -epsilon && dot(polygon.plane.normal, node.plane.normal) >= 0;
           const child = positive ? node.front : node.back;
           if (!child) { outside = positive; break; }

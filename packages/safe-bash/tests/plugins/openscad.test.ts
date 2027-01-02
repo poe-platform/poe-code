@@ -7,6 +7,17 @@ import { agentCommands } from "../../src/plugins/index.js";
 import * as core from "../../src/core.js";
 import { buildGeometry, evaluateScad, meshVolume } from "openscad-engine";
 
+test("OpenSCAD stops on builtin argument warnings through the lazy plugin", async context => {
+  const fs = createMemoryFuseFileSystem(), shell = new Shell({ fs });
+  context.after(() => shell.dispose());
+  shell.use(core.openScadCommands());
+  await writeFuseFile(fs, "/invalid.scad", new TextEncoder().encode("echo(pow(1));cube();"));
+  const result = await shell.exec("openscad /invalid.scad -o /invalid.off --hardwarnings");
+  assert.equal(result.exitCode, 1);
+  assert.ok(result.stderr.includes("WARNING: pow() number of parameters does not match"));
+  await assert.rejects(readFuseFile(fs, "/invalid.off"), { code: "ENOENT" });
+});
+
 test("OpenSCAD forwards SDK summaries and explicit render values through the lazy plugin", async context => {
   const fs = createMemoryFuseFileSystem(), shell = new Shell({ fs });
   context.after(() => shell.dispose());

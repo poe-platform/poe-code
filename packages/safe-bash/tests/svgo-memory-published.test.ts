@@ -28,7 +28,8 @@ test("published svgo reserves shared memory before replacing a file and retires 
         return () => { live -= bytes; };
       }
     } }), { exitCode: 0 });
-    assert.ok(peak > 64 * 1024 * 1024);
+    // The published Node guest reserves its initial 16 MiB plus live SVG storage.
+    assert.ok(peak > 16 * 1024 * 1024);
     assert.equal(live, 0);
     assert.match(new TextDecoder().decode(await readFuseFile(fs, "/out.svg")), /<path/);
   } finally { await fs.destroy(); }

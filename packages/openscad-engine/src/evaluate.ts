@@ -567,7 +567,8 @@ class Evaluator {
       const childScope = newScope(owner.children.scope, scope);
       const children = (yield* this.prepare(owner.children.statements, childScope)).filter(child => !["assignment", "module", "function", "empty"].includes(child.kind));
       const args = yield* this.arguments(statement.arguments, scope);
-      const indices = args.length ? this.iterable(args[0]?.value) : children.keys();
+      const indices = statement.name === "child" ? [typeof args[0]?.value === "number" ? args[0].value : 0]
+        : args.length ? this.iterable(args[0]?.value) : children.keys();
       const result: SceneNode[] = [];
       for (const index of indices) if (typeof index === "number" && children[Math.trunc(index)]) {
         for (const child of yield* this.statement(children[Math.trunc(index)]!, childScope)) result.push(child);

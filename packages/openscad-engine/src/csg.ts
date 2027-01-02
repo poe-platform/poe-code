@@ -140,7 +140,7 @@ function* groupPlanes(planes: Plane[], origin: Vec3, budget: GeometryBudget): Ge
   let radius = 0;
   for (const plane of planes) { if (budget.step()) yield; radius = Math.max(radius, Math.hypot(...subtract(plane.normal, center))); }
   const group: PlaneGroup = { center, radius, distance };
-  if (planes.length <= 8) { group.planes = planes; return group; }
+  if (planes.length <= 4) { group.planes = planes; return group; }
   let axis: 0 | 1 | 2 = 0;
   for (const candidate of [1, 2] as const) if (max[candidate] - min[candidate] > max[axis] - min[axis]) axis = candidate;
   let lower: Plane[] = [], upper: Plane[] = [];

@@ -3,7 +3,7 @@ import { evaluateScad, buildGeometry, meshVolume, meshBounds } from "./index.js"
 import native from "./convex-clip.native.json" with { type: "json" };
 
 test.each(native)("bounds $mode convex clipping for $operation at offset $offset", async row => {
-  const result = await buildGeometry((await evaluateScad(row.source)).scene, { maxOperations: 500_000 });
+  const result = await buildGeometry((await evaluateScad(row.source)).scene, { maxOperations: 430_000 });
   if (result?.dimension !== 3) throw new Error("Expected a solid");
   expect(Math.abs(meshVolume(result) - row.volume) / row.volume).toBeLessThan(1e-5);
   const bounds = meshBounds(result);
@@ -22,7 +22,7 @@ test.each(native)("bounds $mode convex clipping for $operation at offset $offset
 test.each([1e6, 1e9])("keeps plane bounds conservative at coordinates %s", async offset => {
   const row = native.find(row => row.operation === "difference" && row.offset === 0.5 && row.mode === "nested")!;
   const source = row.source.replaceAll("sphere(", `translate([${offset},${-offset},${offset}])sphere(`);
-  const result = await buildGeometry((await evaluateScad(source)).scene, { maxOperations: 500_000 });
+  const result = await buildGeometry((await evaluateScad(source)).scene, { maxOperations: 430_000 });
   if (result?.dimension !== 3) throw new Error("Expected a translated solid");
   expect(Math.abs(meshVolume(result) - row.volume) / row.volume).toBeLessThan(1e-5);
   const bounds = meshBounds(result), translation = [offset, -offset, offset];

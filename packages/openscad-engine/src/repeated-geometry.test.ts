@@ -18,6 +18,13 @@ test("builds repeated curved profiles within one shared work allowance", async (
   expect(meshVolume(repeated)).toBeCloseTo(meshVolume(single) * 24, 6);
 });
 
+test.each([8, 32, 128])("builds %s simple repeated profiles within their existing work allowance", async count => {
+  const { scene } = await evaluateScad(`linear_extrude(height=1)for(i=[0:${count - 1}])translate([0,20*i])polygon([[0,0],[3,0],[3,1],[1,1],[1,3],[0,3]]);`);
+  const mesh = await buildGeometry(scene, { maxOperations: 1_000 * count });
+  if (mesh?.dimension !== 3) throw new Error("Expected extruded profiles");
+  expect(meshVolume(mesh)).toBeCloseTo(5 * count, 9);
+});
+
 test("keeps repeated shapes with different tessellation separate", async () => {
   const scene = await evaluateScad("for(i=[0:3])translate([10*i,0,0])cylinder(r=2,h=3,$fn=i%2==0?4:8);");
   const mesh = await buildGeometry(scene.scene);

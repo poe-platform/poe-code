@@ -13,7 +13,7 @@ export interface CachedGeometry { geometry: Geometry | undefined; diagnostics: D
 export function* geometryCache(scene: readonly SceneNode[], budget: GeometryBudget): Generator<void, WeakMap<SceneNode, Map<number, CachedGeometry>>> {
   interface Entry { id: number; count: number; height: number; results?: Map<number, CachedGeometry> }
   const nodes = new Map<SceneNode, Entry>();
-  const occurrences = new Map<SourceLocation, number>(), groups = new Map<SourceLocation, Map<string, Entry>>();
+  const occurrences = new Map<SourceLocation, number>(), groups = new Map<SourceLocation, Map<number, Entry>>();
   const pending = [...scene];
   let repeated = false;
   while (pending.length) {
@@ -26,34 +26,41 @@ export function* geometryCache(scene: readonly SceneNode[], budget: GeometryBudg
   }
   if (!repeated) return new WeakMap();
   let nextId = 0;
-  const strings = new Map<string, string>();
-  function* encode(value: ScadValue, depth = 0): Generator<void, string | undefined> {
+  interface Sequence { id?: number; children?: Map<number, Sequence> }
+  const sequences: Sequence = {}, scalars = new Map<ScadValue | symbol, number>(), negativeZero = Symbol();
+  function* sequence(values: number[]): Generator<void, number> {
+    let current = sequences;
+    for (const value of values) {
+      if (budget.step()) yield;
+      current.children ??= new Map();
+      let child = current.children.get(value);
+      if (!child) { budget.allocate(1, 0); child = {}; current.children.set(value, child); }
+      current = child;
+    }
+    return current.id ??= nextId++;
+  }
+  function* encode(value: ScadValue, depth = 0): Generator<void, number | undefined> {
     if (budget.step()) yield;
     if (depth > 512) return undefined;
     if (typeof value === "object") {
       // Functions carry lexical scopes; do not serialize their cyclic graphs.
       // Geometry can still diagnose unsupported values through the normal path.
       if (!Array.isArray(value)) return undefined;
-      const parts: string[] = [];
-      let size = 2;
+      const parts: number[] = [];
       for (const item of value) {
         const part = yield* encode(item, depth + 1);
         if (part === undefined) return undefined;
-        size += part.length + 1; parts.push(part);
+        parts.push(part);
       }
-      if (budget.step(size)) yield;
-      return `[${parts.join(",")}]`;
+      return yield* sequence(parts);
     }
-    if (typeof value === "string") {
-      const previous = strings.get(value);
-      if (previous !== undefined) return previous;
-      // Store source strings once; signatures use bounded integer identities
-      // instead of duplicating parameter names and potentially large text.
-      if (budget.step(value.length)) yield;
-      const encoded = `s${strings.size}`; strings.set(value, encoded);
-      return encoded;
+    const key = Object.is(value, -0) ? negativeZero : value;
+    let id = scalars.get(key);
+    if (id === undefined) {
+      if (typeof value === "string" && budget.step(value.length)) yield;
+      budget.allocate(1, 0); id = nextId++; scalars.set(key, id);
     }
-    return value === undefined ? "u" : typeof value === "number" ? `n${Object.is(value, -0) ? "-0" : value}` : value ? "t" : "f";
+    return id;
   }
   function* visit(node: SceneNode, depth: number): Generator<void, Entry> {
     if (budget.step()) yield;
@@ -74,22 +81,18 @@ export function* geometryCache(scene: readonly SceneNode[], budget: GeometryBudg
       const entry = { id: nextId++, count: 1, height };
       nodes.set(node, entry); return entry;
     }
-    const expressions = groups.get(node.location) ?? new Map<string, Entry>();
+    const expressions = groups.get(node.location) ?? new Map<number, Entry>();
     groups.set(node.location, expressions);
-    const parts: string[] = [];
-    let size = 16 + children.length * (String(nextId).length + 1), supported = true;
+    const parts: number[] = [];
+    let supported = true;
     for (const [name, value] of Object.entries(node.parameters)) {
       const encoded = yield* encode(value);
       if (encoded === undefined) { supported = false; break; }
-      const key = yield* encode(name);
-      const part = `${key}:${encoded}`; size += part.length + 1; parts.push(part);
+      parts.push((yield* encode(name))!, encoded);
     }
-    const operation = yield* encode(node.operation), modifiers = yield* encode(node.modifiers);
-    size += operation!.length + modifiers!.length;
-    // Charging every signature byte bounds temporary/interner memory through
-    // the work allowance; mesh allocations retain their existing accounting.
-    if (budget.step(size)) yield;
-    const key = supported ? `${operation},${modifiers},{${parts.join(",")}},[${children.join(",")}]` : undefined;
+    // Numeric identities avoid repeatedly copying long parameter vectors into
+    // textual signatures. Each visited element and retained trie node is charged.
+    const key = supported ? yield* sequence([(yield* encode(node.operation))!, (yield* encode(node.modifiers))!, yield* sequence(parts), yield* sequence(children)]) : undefined;
     let entry = key === undefined ? undefined : expressions.get(key);
     if (entry) entry.count++;
     else {

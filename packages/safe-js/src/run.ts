@@ -809,7 +809,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
             const binding = restored.currentScope.lookup("execution");
             if (sourceGraph === undefined) {
               if (!binding.found || !isSandboxPromise(binding.value)) throw new TypeError("Missing saved execution frame.");
-              executionFrame = binding.value;
+              captureExecution(binding.value);
             }
             const restoredCalls = restored.currentScope.lookup("hostCalls");
             if (restoredCalls.found && Array.isArray(restoredCalls.value)) {

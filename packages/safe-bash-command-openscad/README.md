@@ -72,6 +72,7 @@ An explicit `--view` replaces SDK view settings; `--view=none` or `--view=`
 disables them. These settings apply to PNG and HTML, including empty images.
 
 The HTML viewer includes its model and works offline in a browser with WebGL.
+It recovers after a graphics reset without reopening the file.
 Drag to orbit, scroll to zoom, reset the view or save a PNG image.
 PNG and HTML share `--camera` and `--projection`; the SDK's `camera` also accepts
 an up vector, field of view and orthographic height. Explicit `--camera` replaces

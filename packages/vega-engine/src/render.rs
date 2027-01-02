@@ -1478,9 +1478,6 @@ impl Renderer<'_> {
                 escape(&role)?,
                 escape(&name)?
             ))?;
-            if let Some(description) = mark.get("description") {
-                self.push(&format!(" aria-label=\"{}\"", escape(&text(description))?))?;
-            }
             let interactive = match mark.get("interactive") {
                 Some(value) => self.context.encode(value, parent, self.budget)?.truthy(),
                 None => true,
@@ -1488,9 +1485,7 @@ impl Renderer<'_> {
             if !interactive {
                 self.push(" pointer-events=\"none\"")?;
             }
-            if mark.get("aria") == Some(&Value::Bool(false)) {
-                self.push(" aria-hidden=\"true\"")?;
-            }
+            let aria_position = self.output.len();
             self.push(">")?;
             let inherited_mark_bounds = self.bounds;
             if kind == "group" && layout.is_none() {
@@ -1828,6 +1823,7 @@ impl Renderer<'_> {
             scene_mark.set_field("items", children.clone(), self.budget)?;
             group_marks.set_field(&mark_index.to_string(), scene_mark, self.budget)?;
             let mut items = Vec::with_capacity(rows.len().min(10_000));
+            let mut aria_recurse = matches!(kind.as_str(), "group" | "text");
             for (row_index, row) in rows.iter().enumerate() {
                 let datum = row.get("datum").unwrap_or(E::Null);
                 let mut properties = RuntimeProperties::new();
@@ -1845,8 +1841,39 @@ impl Renderer<'_> {
                     .unwrap_or(row_index);
                 self.active_items
                     .insert(format!("{}/{}:{}", self.context.scope, mark_index, index));
+                self.budget.charge(1)?;
+                aria_recurse |= properties
+                    .get("description")
+                    .is_some_and(|value| !matches!(value, E::Null | E::Undefined))
+                    && properties.get("aria") != Some(&E::Bool(false));
                 items.push((datum, properties, index));
             }
+            // Complete the container after encoding/transforms, before any item layout offsets.
+            let aria = if mark.get("aria") == Some(&Value::Bool(false)) {
+                " aria-hidden=\"true\"".to_owned()
+            } else {
+                let aria_role = if aria_recurse {
+                    "graphics-object group"
+                } else {
+                    "graphics-symbol"
+                };
+                let mut attributes = format!(
+                    " role=\"{aria_role}\" aria-roledescription=\"{} mark container\"",
+                    escape(&kind)?
+                );
+                if let Some(description) = mark.get("description").filter(|value| truthy(value)) {
+                    attributes
+                        .push_str(&format!(" aria-label=\"{}\"", escape(&text(description))?));
+                }
+                attributes
+            };
+            // Charge the inserted bytes and moved clipping markup before touching the buffer.
+            self.budget
+                .charge(1 + aria.len() / 64 + (self.output.len() - aria_position).div_ceil(64))?;
+            if self.output.len().saturating_add(aria.len()) > 16_777_216 {
+                return Err("Vega SVG output byte limit exceeded".into());
+            }
+            self.output.insert_str(aria_position, &aria);
             let order = mark.get("sort");
             let fields = order
                 .and_then(|v| v.get("field"))
@@ -2117,6 +2144,7 @@ impl Renderer<'_> {
                         if self.context.emit_interaction_metadata {
                             self.push(&format!(" data-vega-scope=\"{}\"", escape(&scope_id)?))?;
                         }
+                        self.item_aria("group", &p)?;
                         self.interaction_attrs()?;
                         self.interaction = None;
                         self.push(">")?;
@@ -2465,6 +2493,7 @@ impl Renderer<'_> {
             return Ok(());
         }
         let mut frame = p.clone();
+        frame.insert("aria".into(), Value::Bool(false));
         if foreground {
             frame.remove("fill");
         } else if on_top {
@@ -2653,6 +2682,38 @@ impl Renderer<'_> {
         Ok(())
     }
 
+    fn item_aria(&mut self, kind: &str, p: &Properties) -> Result<(), String> {
+        if p.get("aria") == Some(&Value::Bool(false)) {
+            return self.push(" aria-hidden=\"true\"");
+        }
+        let Some(description) = p.get("description").filter(|value| **value != Value::Null) else {
+            return Ok(());
+        };
+        let role = p
+            .get("ariaRole")
+            .filter(|value| truthy(value))
+            .map(text)
+            .unwrap_or_else(|| {
+                if kind == "group" {
+                    "graphics-object group"
+                } else {
+                    "graphics-symbol"
+                }
+                .into()
+            });
+        let role_description = p
+            .get("ariaRoleDescription")
+            .filter(|value| truthy(value))
+            .map(text)
+            .unwrap_or_else(|| format!("{kind} mark"));
+        self.push(&format!(
+            " aria-label=\"{}\" role=\"{}\" aria-roledescription=\"{}\"",
+            escape(&text(description))?,
+            escape(&role)?,
+            escape(&role_description)?
+        ))
+    }
+
     fn paint(&mut self, p: &Properties) -> Result<(), String> {
         self.interaction_attrs()?;
         if let Some(value) = p.get("blend").filter(|value| **value != Value::Null) {
@@ -2672,9 +2733,6 @@ impl Renderer<'_> {
             ("strokeDashOffset", "stroke-dashoffset"),
             ("opacity", "opacity"),
             ("cursor", "cursor"),
-            ("description", "aria-label"),
-            ("ariaRole", "role"),
-            ("ariaRoleDescription", "aria-roledescription"),
         ] {
             if let Some(value) = p.get(key) {
                 let value = if *value == Value::Null && matches!(key, "fill" | "stroke") {
@@ -2686,9 +2744,6 @@ impl Renderer<'_> {
                 };
                 self.push(&format!(" {attribute}=\"{}\"", escape(&value)?))?;
             }
-        }
-        if p.get("aria") == Some(&Value::Bool(false)) {
-            self.push(" aria-hidden=\"true\"")?;
         }
         if let Some(Value::Array(dash)) = p.get("strokeDash") {
             self.push(&format!(
@@ -2945,6 +3000,7 @@ impl Renderer<'_> {
             _ => return Err(format!("Unsupported Vega mark: {kind}")),
         }
         self.paint(p)?;
+        self.item_aria(kind, p)?;
         if let Some(tooltip) = p.get("tooltip") {
             self.push(&format!(
                 "><title>{}</title></{}>",
@@ -2990,6 +3046,7 @@ impl Renderer<'_> {
             }
         }
         self.paint(p)?;
+        self.item_aria("text", p)?;
         self.push(">")?;
         let value = p.get("text").unwrap_or(&Value::Null);
         let lines = if let Value::Array(values) = value {
@@ -7493,6 +7550,7 @@ impl Renderer<'_> {
         if !combined.is_empty() {
             self.push(&format!("<path d=\"{combined}\""))?;
             self.paint(first)?;
+            self.item_aria(kind, first)?;
             self.push("/>")?;
         }
         Ok(())
@@ -14364,6 +14422,197 @@ mod tests {
                     row.field(if vertical { "x" } else { "y" }),
                     E::Number(7. * sign)
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn ordinary_mark_aria_matches_recorded_browser_metadata() {
+        use svg_renderer_rust::xml::{Element, Node};
+        fn tracked(node: &Element) -> Option<&Element> {
+            if node
+                .attribute("class")
+                .is_some_and(|class| class.split_whitespace().any(|name| name == "tracked"))
+            {
+                return Some(node);
+            }
+            node.children.iter().find_map(|child| match child {
+                Node::Element(child) => tracked(child),
+                _ => None,
+            })
+        }
+        fn aria(node: &Element) -> Value {
+            crate::value::object(
+                node.attributes
+                    .iter()
+                    .filter(|(key, _)| {
+                        matches!(
+                            key.as_str(),
+                            "role" | "aria-label" | "aria-roledescription" | "aria-hidden"
+                        )
+                    })
+                    .map(|(key, value)| (key.clone(), literal(value))),
+            )
+        }
+        let fixture = spec(include_str!("../test/browser-metadata-reference.json"));
+        for family in ["cases", "controls"] {
+            let Value::Array(cases) = fixture.get(family).unwrap() else {
+                panic!()
+            };
+            for case in cases {
+                let source = case.get("spec").unwrap();
+                let expected = case.get("serialized").unwrap();
+                let mut budget = Budget::new(500_000, 1000);
+                let mut context =
+                    crate::prepare::prepare(source, &Value::Null, &BTreeMap::new(), &mut budget)
+                        .unwrap();
+                let output = render(source, &mut context, &mut budget).unwrap();
+                let root = svg_renderer_rust::xml::parse(&output).unwrap();
+                let container = tracked(&root).unwrap();
+                assert_eq!(
+                    &aria(container),
+                    expected.get("container").unwrap(),
+                    "{:?} container",
+                    case.get("id")
+                );
+                let item = container
+                    .children
+                    .iter()
+                    .find_map(|child| match child {
+                        Node::Element(child) => Some(child),
+                        _ => None,
+                    })
+                    .unwrap();
+                assert_eq!(
+                    &aria(item),
+                    expected.get("item").unwrap(),
+                    "{:?} item",
+                    case.get("id")
+                );
+                if let Some(Value::Array(descendants)) = expected.get("descendants") {
+                    let expected_frames = descendants
+                        .iter()
+                        .filter(|node| node.get("tag").map(text).as_deref() == Some("path"))
+                        .map(|node| node.get("attrs").unwrap().clone())
+                        .collect::<Vec<_>>();
+                    let frames = item
+                        .children
+                        .iter()
+                        .filter_map(|child| match child {
+                            Node::Element(child)
+                                if matches!(child.name.as_str(), "rect" | "path") =>
+                            {
+                                Some(aria(child))
+                            }
+                            _ => None,
+                        })
+                        .collect::<Vec<_>>();
+                    assert_eq!(frames, expected_frames, "{:?} group frames", case.get("id"));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn ordinary_mark_aria_budget_refusal_keeps_clipping_markup() {
+        let source = spec(r#"{"marks":[{"type":"rect","clip":{"path":"M0,0L3,0L3,3Z"}}]}"#);
+        let mut saw_clip = false;
+        for operations in 0..5000 {
+            let mut budget = Budget::new(100_000, 1000);
+            let context =
+                crate::prepare::prepare(&source, &Value::Null, &BTreeMap::new(), &mut budget)
+                    .unwrap();
+            let mut renderer = Renderer {
+                context,
+                budget: &mut budget,
+                config: &Value::Null,
+                style: Style::new("default").unwrap(),
+                output: String::new(),
+                next_id: 0,
+                gradients: Vec::new(),
+                layers: Vec::new(),
+                fonts: &[],
+                bounds: [0.; 4],
+                layout_bounds: [[0.; 4]; 2],
+                offset: [0.; 2],
+                interaction: None,
+                active_items: BTreeSet::new(),
+                active_marks: BTreeSet::new(),
+                guide_id: String::new(),
+                group: E::object([]),
+            };
+            renderer.budget.remaining = operations;
+            let result = renderer.marks(source.get("marks"), &E::Null, 100., 50., 0, None);
+            let has_clip = renderer.output.contains("</clipPath></defs><g clip-path=");
+            assert!(
+                !saw_clip || has_clip,
+                "clipping markup lost at budget {operations}: {}",
+                renderer.output
+            );
+            saw_clip |= has_clip;
+            if renderer
+                .output
+                .contains("aria-roledescription=\"rect mark container\"")
+            {
+                assert!(saw_clip);
+                return;
+            }
+            assert!(result.unwrap_err().contains("operation limit exceeded"));
+        }
+        panic!("ARIA insertion was not reached within the compact fixture budget");
+    }
+
+    #[test]
+    fn ordinary_mark_aria_uses_transformed_items_without_replaying_encoders() {
+        let source = spec(
+            r#"{"width":100,"height":50,"padding":0,"signals":[{"name":"label","value":"Visible"}],"marks":[{"name":"tracked","type":"rect","clip":true,"encode":{"enter":{"visits":{"value":0}},"update":{"visits":{"signal":"item.visits+1"},"width":{"value":30},"height":{"value":20},"fill":{"value":"red"}}},"transform":[{"type":"formula","expr":"label","as":"description"}]}]}"#,
+        );
+        let mut setup = Budget::new(500_000, 1000);
+        let mut context =
+            crate::prepare::prepare(&source, &Value::Null, &BTreeMap::new(), &mut setup).unwrap();
+        for label in [Some("Visible"), None, None, Some("")] {
+            context
+                .signals
+                .insert("label".into(), label.map(E::string).unwrap_or(E::Null));
+            let output = render(&source, &mut context, &mut setup).unwrap();
+            svg_renderer_rust::xml::parse(&output).unwrap();
+            let role = if label.is_some() {
+                "graphics-object group"
+            } else {
+                "graphics-symbol"
+            };
+            assert!(
+                output.contains(&format!(
+                    "class=\"mark-rect role-mark tracked\" role=\"{role}\""
+                )),
+                "{output}"
+            );
+            assert!(output.contains("clip-path=\"url(#"), "{output}");
+            assert_eq!(
+                context.data("tracked").unwrap()[0].field("visits"),
+                E::Number(1.)
+            );
+        }
+        let mut measured = 0;
+        for pass in 0..3 {
+            let mut setup = Budget::new(500_000, 1000);
+            let mut context =
+                crate::prepare::prepare(&source, &Value::Null, &BTreeMap::new(), &mut setup)
+                    .unwrap();
+            let operations = match pass {
+                0 => 500_000,
+                1 => measured - 1,
+                _ => measured,
+            };
+            let mut budget = Budget::new(operations, 1000);
+            let result = render(&source, &mut context, &mut budget);
+            if pass == 1 {
+                assert!(result.unwrap_err().contains("operation limit exceeded"));
+            } else {
+                result.unwrap();
+                if pass == 0 {
+                    measured = operations - budget.remaining;
+                }
             }
         }
     }

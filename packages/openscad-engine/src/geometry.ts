@@ -9,7 +9,7 @@ import { importAmf } from "./amf.js";
 import { textRegion } from "./text.js";
 import { OpenTypeFont } from "./opentype.js";
 import { surfaceMesh } from "./surface.js";
-import { booleanMesh, colorSolid, transformSolid } from "./csg.js";
+import { booleanMesh, collapsedVertices, colorSolid, orientSolid, transformSolid } from "./csg.js";
 import { GeometryBudget, type GeometryOptions } from "./geometry-budget.js";
 import { geometryCache, type CachedGeometry } from "./geometry-cache.js";
 import { sinDegrees, cosDegrees, fragments } from "./math.js";
@@ -127,14 +127,14 @@ function matchesDimension(geometry: Geometry, dimension: 2 | 3 | undefined, node
   return false;
 }
 
-function* combine(nodes: readonly SceneNode[], operation: "union" | "difference" | "intersection" | "points", context: BuildContext, depth: number, dimension?: 2 | 3): Generator<void, Geometry | undefined> {
+function* combine(nodes: readonly SceneNode[], operation: "union" | "difference" | "intersection" | "points" | "hull-union", context: BuildContext, depth: number, dimension?: 2 | 3): Generator<void, Geometry | undefined> {
   const { budget } = context;
   const origins = new Map<Geometry, SceneNode>();
   const invalidSolid = (mesh: Mesh): void => context.onDiagnostic?.({ severity: "error", message: "Input mesh is not closed; ignoring invalid solid", location: (origins.get(mesh) ?? nodes[0]!).location });
-  if (operation === "union" || operation === "points") {
+  if (operation === "union" || operation === "points" || operation === "hull-union") {
     const geometries: Geometry[] = [];
     for (const node of nodes) {
-      const geometry = yield* build(node, context, depth, operation === "points");
+      const geometry = yield* build(node, context, depth, operation !== "union");
       if (!geometry) continue;
       if (dimension !== undefined && geometry.dimension !== dimension) {
         context.onDiagnostic?.({ severity: "warning", message: `Ignoring ${geometry.dimension}D child object for ${dimension}D operation`, location: node.location });
@@ -144,7 +144,7 @@ function* combine(nodes: readonly SceneNode[], operation: "union" | "difference"
       geometries.push(geometry);
       if (context.onDiagnostic) origins.set(geometry, node);
     }
-    if (operation === "points") {
+    if (operation === "points" || operation === "hull-union") {
       if (!geometries.length) return undefined;
       if (geometries[0]!.dimension === 2) {
         const contours: Vec2[][] = [];
@@ -154,12 +154,30 @@ function* combine(nodes: readonly SceneNode[], operation: "union" | "difference"
         }
         return { dimension: 2, contours };
       }
-      const vertices: Vec3[] = [];
-      for (const geometry of geometries) if (geometry.dimension === 3) for (const point of geometry.vertices) {
-        if (budget.step()) yield;
-        budget.allocate(1, 0); vertices.push(point);
+      if (geometries.length === 1) return geometries[0];
+      const meshes = geometries.filter((geometry): geometry is Mesh => geometry.dimension === 3 && geometry.faces.length > 0
+        && (operation !== "hull-union" || !collapsedVertices.has(geometry.vertices)));
+      if (meshes.length === 1) return meshes[0];
+      const result: Mesh = { dimension: 3, vertices: [], faces: [] };
+      if (operation === "hull-union") result.closed = true;
+      for (const mesh of meshes) {
+        // A union inside a hull still rejects invalid solids. Collecting the
+        // accepted vertices avoids clipping overlapping closed solids whose
+        // union has exactly the same convex hull.
+        const geometry = operation === "hull-union" ? yield* orientSolid(mesh, budget) : mesh;
+        if (!geometry) { invalidSolid(mesh); continue; }
+        const offset = result.vertices.length;
+        budget.allocate(geometry.vertices.length, geometry.faces.length);
+        for (const point of geometry.vertices) {
+          if (budget.step()) yield;
+          result.vertices.push(point);
+        }
+        for (const face of geometry.faces) {
+          if (budget.step(face.vertices.length)) yield;
+          result.faces.push({ ...face, vertices: face.vertices.map(index => index + offset) });
+        }
       }
-      return { dimension: 3, vertices, faces: [] };
+      return result;
     }
     if (geometries.every((geometry): geometry is Region => geometry.dimension === 2)) {
       if (geometries.length < 2) return geometries[0];
@@ -416,12 +434,16 @@ function* buildNode(node: SceneNode, context: BuildContext, depth: number, hullI
         for (const triangle of triangles) mesh.faces.push(triangle);
       }
       if (hullInput) {
-        const used = new Set<number>(), vertices: Vec3[] = [];
+        const used = new Map<number, number>(), vertices: Vec3[] = [];
         for (const face of mesh.faces) for (const index of face.vertices) {
           if (budget.step()) yield;
-          if (!used.has(index)) { used.add(index); budget.allocate(1, 0); vertices.push(mesh.vertices[index]!); }
+          if (!used.has(index)) { used.set(index, vertices.length); budget.allocate(1, 0); vertices.push(mesh.vertices[index]!); }
         }
-        return { dimension: 3, vertices, faces: [] };
+        for (const face of mesh.faces) {
+          if (budget.step(face.vertices.length)) yield;
+          face.vertices = face.vertices.map(index => used.get(index)!);
+        }
+        return { ...mesh, vertices };
       }
       return yield* weldMesh(mesh, budget);
     }
@@ -444,7 +466,7 @@ function* buildNode(node: SceneNode, context: BuildContext, depth: number, hullI
       return mixed && result?.dimension === 2 && count < 2 ? { dimension: 2, contours: [] } : result;
     }
     case "color": {
-      const child = yield* combine(node.children, hullInput ? "points" : "union", context, depth + 1);
+      const child = yield* combine(node.children, hullInput ? "hull-union" : "union", context, depth + 1);
       if (!child) return undefined;
       let color: Color | undefined;
       if (Array.isArray(p.c) && p.c.length >= 3 && p.c.every(n => typeof n === "number" && Number.isFinite(n)))
@@ -494,7 +516,7 @@ function* buildNode(node: SceneNode, context: BuildContext, depth: number, hullI
       return yield* quantizeRegion(yield* projectMesh(child, p.cut === true, budget), budget);
     }
     case "resize": {
-      const child = yield* combine(node.children, hullInput ? "points" : "union", context, depth + 1);
+      const child = yield* combine(node.children, hullInput ? "hull-union" : "union", context, depth + 1);
       if (!child) return undefined;
       const bounds = child.dimension === 3 ? meshBounds(child) : { min: [Infinity, Infinity, 0], max: [-Infinity, -Infinity, 0] };
       if (child.dimension === 2) for (const contour of child.contours) for (const point of contour) {
@@ -537,9 +559,9 @@ function* buildNode(node: SceneNode, context: BuildContext, depth: number, hullI
       return yield* cylinder(typeof p.h === "number" ? p.h : 1, bottom, top, p.center === true, quality, budget);
     }
     case "difference": case "intersection": return yield* combine(node.children, node.operation, context, depth + 1);
-    case "union": case "render": case "group": return yield* combine(node.children, hullInput ? "points" : "union", context, depth + 1);
+    case "union": case "render": case "group": return yield* combine(node.children, hullInput ? "hull-union" : "union", context, depth + 1);
     case "translate": case "rotate": case "scale": case "mirror": case "multmatrix": {
-      const child = yield* combine(node.children, hullInput ? "points" : "union", context, depth + 1);
+      const child = yield* combine(node.children, hullInput ? "hull-union" : "union", context, depth + 1);
       if (!child) return undefined;
       const transform = matrix(node, context);
       if (!transform.every(column => column.every(Number.isFinite))) {

@@ -29,10 +29,11 @@ test.each([
   }
 });
 
-test.each(["", "union()", "translate([0,0,0])"])("combines hull point sets under %s", async wrapper => {
+test.each(["", "union()", "translate([0,0,0])"])("resolves nonplanar hull point sets under %s", async wrapper => {
   const geometry = await buildGeometry((await evaluateScad(`hull()${wrapper}{${polyhedron}translate([4,0,0])${polyhedron}}`)).scene);
-  if (geometry?.dimension !== 3) throw new Error("Expected a solid hull");
-  expect(meshVolume(geometry)).toBeCloseTo(60, 9);
+  // Recorded native OFF exports: the wrappers union their two invalid
+  // surfaces and produce an empty result; direct hull children retain points.
+  expect(geometry?.dimension === 3 ? meshVolume(geometry) : 0).toBeCloseTo(wrapper ? 0 : 60, 9);
 });
 
 test("evaluates Boolean operands before taking their hull", async () => {

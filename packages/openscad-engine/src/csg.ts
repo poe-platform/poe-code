@@ -25,7 +25,7 @@ const classifiers = new WeakMap<Mesh, Classifier>();
 const transformedBoundaries = new WeakMap<Mesh, { source: Mesh; matrix: Matrix }>();
 // Singular affine transforms retain their points for hulls and raw exports,
 // but enclose no solid. Color changes share the same vertex buffer.
-const collapsedVertices = new WeakSet<Vec3[]>();
+export const collapsedVertices = new WeakSet<Vec3[]>();
 
 function singularMatrix(matrix: Matrix): boolean {
   const a = normalize(matrix[0]), b = normalize(matrix[1]), c = normalize(matrix[2]);
@@ -447,7 +447,7 @@ function invert(tree: BspNode): void {
   }
 }
 
-function* orientSolid(mesh: Mesh, budget: GeometryBudget): Generator<void, Mesh | undefined> {
+export function* orientSolid(mesh: Mesh, budget: GeometryBudget): Generator<void, Mesh | undefined> {
   // Constructed solids retain their proven orientation and classification.
   if (mesh.convex || classifiers.has(mesh) || separatedUnions.has(mesh)) return mesh;
   let repaired = mesh.closed ? mesh : yield* repairWinding(mesh, budget);

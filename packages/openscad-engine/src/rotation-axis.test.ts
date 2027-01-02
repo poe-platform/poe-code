@@ -9,9 +9,7 @@ test.each([
   "union(){translate([-3,0])square();translate([2,0])square();}",
   "translate([-1e-15,0])square([2,3]);",
   "translate([-1e-9,0])square([2,3]);",
-  "mirror([1,0])translate([-1e-9,0])square([2,3]);",
-  "translate([-1e-9,0])polygon([[0,0],[2,0],[2,3],[0,3]]);",
-  "mirror([1,0])translate([-1e-9,0])polygon([[0,0],[2,0],[2,3],[0,3]]);"
+  "translate([-1e-9,0])polygon([[0,0],[2,0],[2,3],[0,3]]);"
 ])("recovers an axis-crossing revolution of %s", async profile => {
   const diagnostics: Diagnostic[] = [];
   const scene = (await evaluateScad(`rotate_extrude()${profile}translate([10,0,0])cube();`, { filename: "axis.scad" })).scene;

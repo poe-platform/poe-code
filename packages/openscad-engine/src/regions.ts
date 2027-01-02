@@ -436,5 +436,8 @@ export function* transformRegion(region: Region, matrix: Matrix, budget: Geometr
     if (reflected) points.reverse();
     if (regionArea(points) !== 0) contours.push(points);
   }
-  return { ...region, contours };
+  // Reversing planar winding also normalizes the transformed boundary on the
+  // native polygon grid. Preserve raw coordinates for other affine transforms.
+  const transformed = { ...region, contours };
+  return reflected ? yield* quantizeRegion(transformed, budget) : transformed;
 }

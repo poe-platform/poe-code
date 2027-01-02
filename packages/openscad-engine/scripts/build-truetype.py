@@ -54,7 +54,7 @@ def build(work):
         *[str(freetype / "src" / path) for path in [
             "base/ftbase.c", "base/ftdebug.c", "base/ftmm.c", "truetype/truetype.c", "sfnt/sfnt.c"]],
         "-lsetjmp",
-        "-Wl,--export=prepare,--export=open_font,--export=load_glyph,--export=outline,--export=vertical_metrics",
+        "-Wl,--export=prepare,--export=open_font,--export=load_glyph,--export=outline,--export=vertical_metrics,--export=glyph_advance",
         "-Wl,--initial-memory=2097152,--max-memory=67108864,--strip-all",
         "-o", str(output),
     ], check=True, env={**os.environ, "TMPDIR": str(work)})

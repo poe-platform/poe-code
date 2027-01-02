@@ -3,7 +3,7 @@ import type { GeometryBudget } from "./geometry-budget.js";
 import { CffFont } from "./cff.js";
 import { GlyphPositioning, type GlyphPosition } from "./gpos.js";
 import { GlyphSubstitution } from "./gsub.js";
-import { hintedGlyph, verticalGlyphMetrics } from "./truetype.js";
+import { glyphAdvance, hintedGlyph, verticalGlyphMetrics } from "./truetype.js";
 
 export interface FontPoint { x: number; y: number; on: boolean; cubic?: boolean }
 
@@ -16,6 +16,7 @@ export class OpenTypeFont {
   readonly family: string;
   readonly families: readonly string[];
   readonly style: string;
+  readonly namedInstances = new Map<string, number>();
   private readonly longLocations: boolean;
   private readonly metricsCount: number;
   private readonly verticalMetricsCount: number;
@@ -28,7 +29,8 @@ export class OpenTypeFont {
   private readonly substitution?: GlyphSubstitution;
   readonly outlineUnit: number;
 
-  constructor(readonly bytes: Uint8Array) {
+  constructor(readonly bytes: Uint8Array, readonly instance = 0) {
+    if (!Number.isInteger(instance) || instance < 0 || instance > 0x7fff) throw new TypeError("invalid named font instance");
     this.view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     if (bytes.length < 12 || ![0x00010000, 0x4f54544f].includes(this.view.getUint32(0))) throw new TypeError("font must contain TrueType or CFF outlines");
     const count = this.view.getUint16(4);
@@ -52,7 +54,6 @@ export class OpenTypeFont {
     else { this.table("loca", (this.glyphCount + 1) * (this.longLocations ? 4 : 2)); this.table("glyf", 0); }
     this.outlineUnit = cff ? 100 / 72 / this.unitsPerEm : 1 / 100000;
     const gpos = this.tables.get("GPOS"), gdef = this.tables.get("GDEF");
-    if (gpos) this.positioning = new GlyphPositioning(bytes.subarray(gpos.offset, gpos.offset + gpos.length), gdef && bytes.subarray(gdef.offset, gdef.offset + gdef.length), 138889 / this.unitsPerEm);
     const gsub = this.tables.get("GSUB");
     if (gsub) this.substitution = new GlyphSubstitution(bytes.subarray(gsub.offset, gsub.offset + gsub.length), gdef && bytes.subarray(gdef.offset, gdef.offset + gdef.length));
     this.verticalMetricsCount = this.tables.has("vhea") ? this.view.getUint16(this.table("vhea", 36) + 34) : 0;
@@ -115,6 +116,55 @@ export class OpenTypeFont {
     this.family = names.get(16) ?? names.get(1) ?? "";
     this.families = [...new Set([this.family, names.get(1) ?? this.family])];
     this.style = names.get(17) ?? names.get(2) ?? "Regular";
+    const coordinates: number[] = [];
+    if (this.tables.has("fvar")) {
+      const base = this.table("fvar", 16), length = this.tables.get("fvar")!.length;
+      const offset = this.view.getUint16(base + 4), axes = this.view.getUint16(base + 8), axisSize = this.view.getUint16(base + 10);
+      const count = this.view.getUint16(base + 12), size = this.view.getUint16(base + 14), start = offset + axes * axisSize;
+      if (offset < 16 || axisSize < 20 || size < 4 + axes * 4 || start + count * size > length || count > 0x7fff)
+        throw new TypeError("invalid named font instance table");
+      for (let i = 0; i < count; i++) {
+        const name = names.get(this.view.getUint16(base + start + i * size));
+        if (name && !cff) this.namedInstances.set(name.toLowerCase(), i + 1);
+        if (instance === i + 1 && name) this.style = name;
+      }
+      if (instance > count) throw new TypeError("invalid named font instance");
+      for (let i = 0; i < axes; i++) {
+        const axis = base + offset + i * axisSize;
+        const min = this.view.getInt32(axis + 4), normal = this.view.getInt32(axis + 8), max = this.view.getInt32(axis + 12);
+        if (min > normal || normal > max) throw new TypeError("invalid font variation axis");
+        const value = instance ? this.view.getInt32(base + start + (instance - 1) * size + 4 + i * 4) : normal;
+        const normalized = value === normal ? 0 : value < normal ? Math.max(-1, (value - normal) / (normal - min)) : Math.min(1, (value - normal) / (max - normal));
+        coordinates.push(Math.sign(normalized) * Math.round(Math.abs(normalized) * 65536));
+      }
+      if (this.tables.has("avar")) {
+        const base = this.table("avar", 8), end = base + this.tables.get("avar")!.length;
+        if (this.view.getUint32(base) !== 0x10000 || this.view.getUint16(base + 6) !== axes) throw new TypeError("unsupported font axis mapping");
+        let cursor = base + 8;
+        for (let i = 0; i < axes; i++) {
+          if (cursor + 2 > end) throw new TypeError("truncated font axis mapping");
+          const count = this.view.getUint16(cursor); cursor += 2;
+          if (cursor + count * 4 > end) throw new TypeError("truncated font axis mapping");
+          let previous = -65536, mapped = -65536;
+          const value = coordinates[i]!;
+          for (let j = 0; j < count; j++, cursor += 4) {
+            const from = this.view.getInt16(cursor) * 4, to = this.view.getInt16(cursor + 2) * 4;
+            if (from < previous || from > 65536 || to < -65536 || to > 65536) throw new TypeError("invalid font axis mapping");
+            if (value === from) coordinates[i] = to;
+            else if (value > previous && value < from) {
+              const delta = (to - mapped) * (value - previous) / (from - previous);
+              coordinates[i] = mapped + Math.sign(delta) * Math.round(Math.abs(delta));
+            }
+            previous = from; mapped = to;
+          }
+        }
+      }
+      // The FT shaping backend truncates its normalized 16.16 coordinates to F2DOT14.
+      for (let i = 0; i < coordinates.length; i++) coordinates[i] = Math.floor(coordinates[i]! / 4) / 16384;
+    }
+    if (instance && ![...this.namedInstances.values()].includes(instance))
+      throw new TypeError("invalid named font instance");
+    if (gpos) this.positioning = new GlyphPositioning(bytes.subarray(gpos.offset, gpos.offset + gpos.length), gdef && bytes.subarray(gdef.offset, gdef.offset + gdef.length), 138889 / this.unitsPerEm, coordinates);
   }
 
   private table(name: string, minimum: number): number {
@@ -176,7 +226,7 @@ export class OpenTypeFont {
   *inkBounds(glyph: number, step: () => boolean, allocate: (count: number) => void): Generator<void, [number, number, number, number] | undefined> {
     let bounds: [number, number, number, number] | undefined;
     if (this.cff) bounds = yield* this.bounds(glyph, step, allocate);
-    else { bounds = hintedGlyph(this.bytes, glyph, step, allocate).bounds; yield; }
+    else { bounds = hintedGlyph(this.bytes, glyph, step, allocate, this.instance).bounds; yield; }
     // Round TrueType's integer 26.6 bounds before conversion to model units.
     // Floating-point scaling first can turn an exact grid edge into another pixel.
     return bounds?.map((value, i) => (i < 2 ? Math.floor : Math.ceil)(this.cff ? value * this.outlineUnit / 0.00064 : value / 64) * 0.00064) as [number, number, number, number] | undefined;
@@ -184,7 +234,7 @@ export class OpenTypeFont {
 
   *verticalMetrics(glyph: number, step: () => boolean, allocate: (count: number) => void): Generator<void, { advance: number; originX: number; originY: number }> {
     if (!this.cff) {
-      const metrics = verticalGlyphMetrics(this.bytes, glyph, step);
+      const metrics = verticalGlyphMetrics(this.bytes, glyph, step, this.instance);
       yield;
       return metrics;
     }
@@ -231,7 +281,8 @@ export class OpenTypeFont {
     const scale = 138889 / this.unitsPerEm;
     for (const glyph of glyphs) {
       if (step()) yield;
-      glyph.advance = Math.round(this.advance(glyph.id) * scale) / scale;
+      glyph.advance = this.instance ? glyphAdvance(this.bytes, glyph.id, step, this.instance) / scale
+        : Math.round(this.advance(glyph.id) * scale) / scale;
       // Unicode mark classes are a fallback only when GDEF supplies none.
       glyph.mark = !!(layout?.isMark(glyph.id) || !glyphClasses && glyph.mark) && !glyph.indic?.spacing;
       if (glyph.mark && !vertical) glyph.advanceX -= glyph.advance;
@@ -312,7 +363,7 @@ export class OpenTypeFont {
 
   *outline(glyph: number, budget: GeometryBudget): Generator<void, FontPoint[][]> {
     if (this.cff) return yield* this.cff.outline(glyph, budget);
-    const result = hintedGlyph(this.bytes, glyph, () => budget.step(), count => budget.allocate(count, 0));
+    const result = hintedGlyph(this.bytes, glyph, () => budget.step(), count => budget.allocate(count, 0), this.instance);
     yield;
     return result.contours;
   }

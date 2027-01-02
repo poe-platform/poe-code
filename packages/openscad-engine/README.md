@@ -237,10 +237,11 @@ The `script` and `language` parameters select font layout tables in both metrics
 and geometry. When `script` is omitted, a single script shared by the text
 determines the selection; mixed scripts use the font’s default layout tables.
 Language subtags fall back to their base language.
-Legacy CFF composite outlines and CFF2 default-instance outlines are supported,
-including variation blends at the default axis coordinates. Selecting variable
-font axes and other complex-script shaping are not
-supported yet. OpenType
+TrueType variable fonts support named instances such as `Roboto:style=Condensed Bold`,
+including varied outlines, advances, kerning and mark anchors. Legacy CFF composite
+outlines and CFF2 default-instance outlines are supported, including variation
+blends at the default axis coordinates. Arbitrary axis settings, CFF2 named
+instances and other complex-script shaping are not supported yet. OpenType
 kerning supports single adjustments, explicit pairs, class pairs, contextual
 and chained contextual lookups, extensions and GDEF mark filtering; placement
 and advance adjustments are shared with `textmetrics()`. The bundled fonts are distributed

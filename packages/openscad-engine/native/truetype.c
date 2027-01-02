@@ -39,7 +39,7 @@ unsigned char *prepare(unsigned int length) {
   return font_bytes;
 }
 
-int open_font(unsigned int length) {
+int open_font(unsigned int length, unsigned int instance) {
   FT_Error error;
   if (!library) {
     if ((error = FT_New_Library(&memory, &library))) return error;
@@ -48,12 +48,16 @@ int open_font(unsigned int length) {
     unsigned int version = 40;
     if ((error = FT_Property_Set(library, "truetype", "interpreter-version", &version))) return error;
   }
-  if ((error = FT_New_Memory_Face(library, font_bytes, length, 0, &face))) return error;
+  if ((error = FT_New_Memory_Face(library, font_bytes, length, (FT_Long)instance << 16, &face))) return error;
   return FT_Set_Char_Size(face, 0, 100000, 100, 100);
 }
 
 int load_glyph(unsigned int glyph, int flags) {
   return FT_Load_Glyph(face, glyph, flags);
+}
+
+int glyph_advance(void) {
+  return face->glyph->metrics.horiAdvance;
 }
 
 /* Explicit arrays keep the JS boundary independent of FreeType struct layout. */

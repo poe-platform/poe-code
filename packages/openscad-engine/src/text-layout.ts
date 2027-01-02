@@ -57,12 +57,16 @@ export function selectTextFont(name: string, fonts: readonly OpenTypeFont[]): Op
   let bundled = fontData.filter(font => font.family.toLowerCase().replaceAll(" ", "") === family);
   if (!bundled.length) bundled = fontData.filter(font => font.family === "Liberation Sans");
   const candidates = supplied.length ? supplied : bundled;
-  const style = styles?.find(style => candidates.some(font => font.style.toLowerCase() === style));
-  const selected = candidates.find(font => font.style.toLowerCase() === style)
-    ?? candidates.find(font => font.style.toLowerCase() === fallbackStyle)
-    ?? candidates.find(font => font.style.toLowerCase() === alternateStyle)
+  const style = styles?.find(style => candidates.some(font => font.style.toLowerCase() === style
+    || font instanceof OpenTypeFont && font.namedInstances.has(style)));
+  const selected = candidates.find(font => font.style.toLowerCase() === style || style !== undefined && font instanceof OpenTypeFont && font.namedInstances.has(style))
+    ?? candidates.find(font => font.style.toLowerCase() === fallbackStyle || font instanceof OpenTypeFont && font.namedInstances.has(fallbackStyle))
+    ?? candidates.find(font => font.style.toLowerCase() === alternateStyle || font instanceof OpenTypeFont && font.namedInstances.has(alternateStyle))
     ?? candidates.find(font => fallbackStyle === "regular" && font.style.toLowerCase() === "roman") ?? candidates[0]!;
-  if (selected instanceof OpenTypeFont) return selected;
+  if (selected instanceof OpenTypeFont) {
+    const instance = selected.namedInstances.get(style ?? fallbackStyle) ?? selected.namedInstances.get(alternateStyle);
+    return instance && instance !== selected.instance ? new OpenTypeFont(selected.bytes, instance) : selected;
+  }
   let font = bundledFonts.get(selected);
   if (!font) {
     font = new OpenTypeFont(Uint8Array.from(atob(selected.base64), character => character.charCodeAt(0)));

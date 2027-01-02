@@ -16,15 +16,57 @@ export interface GlyphPosition {
 
 /** Design-unit kerning and contextual positioning; device hints do not affect outlines. */
 export class GlyphPositioning extends OpenTypeLayout {
-  constructor(bytes: Uint8Array, definitions?: Uint8Array, private readonly scale = 1) {
+  constructor(bytes: Uint8Array, definitions?: Uint8Array, private readonly scale = 1, private readonly coordinates: readonly number[] = []) {
     super(bytes, definitions);
   }
 
-  private anchor(offset: number): [number, number] {
+  private *variation(offset: number, step: () => boolean): Generator<void, number> {
+    const v = this.definitions;
+    if (this.view.getUint16(offset + 4) !== 0x8000 || !v || v.getUint32(0) < 0x10003) return 0;
+    const store = v.getUint32(14);
+    if (!store) return 0;
+    if (v.getUint16(store) !== 1) throw new TypeError("unsupported font variation store");
+    const outer = this.view.getUint16(offset), inner = this.view.getUint16(offset + 2), count = v.getUint16(store + 6);
+    if (outer >= count || store + 8 + count * 4 > v.byteLength) throw new TypeError("invalid font variation index");
+    const regions = store + v.getUint32(store + 2), data = store + v.getUint32(store + 8 + outer * 4);
+    const axes = v.getUint16(regions), regionCount = v.getUint16(regions + 2);
+    if (axes !== this.coordinates.length || regions + 4 + regionCount * axes * 6 > v.byteLength) throw new TypeError("invalid font variation regions");
+    const items = v.getUint16(data), words = v.getUint16(data + 2), countRegions = v.getUint16(data + 4);
+    const wide = words & 0x8000 ? 4 : 2, wordCount = words & 0x7fff, rowSize = wordCount * wide + (countRegions - wordCount) * wide / 2;
+    if (inner >= items || wordCount > countRegions || data + 6 + countRegions * 2 + items * rowSize > v.byteLength) throw new TypeError("invalid font variation deltas");
+    let cursor = data + 6 + countRegions * 2 + inner * rowSize, result = 0;
+    for (let i = 0; i < countRegions; i++) {
+      if (step()) yield;
+      const index = v.getUint16(data + 6 + i * 2);
+      if (index >= regionCount) throw new TypeError("invalid font variation region index");
+      const size = i < wordCount ? wide : wide / 2;
+      const delta = size === 4 ? v.getInt32(cursor) : size === 2 ? v.getInt16(cursor) : v.getInt8(cursor);
+      cursor += size;
+      let scalar = 1;
+      for (let axis = 0; axis < axes; axis++) {
+        if (step()) yield;
+        const record = regions + 4 + (index * axes + axis) * 6;
+        const start = v.getInt16(record) / 16384, peak = v.getInt16(record + 2) / 16384, end = v.getInt16(record + 4) / 16384;
+        const value = this.coordinates[axis]!;
+        if (!peak || start > peak || peak > end || start < 0 && end > 0 || value === peak) continue;
+        if (value <= start || value >= end) { scalar = 0; break; }
+        scalar *= value < peak ? (value - start) / (peak - start) : (end - value) / (end - peak);
+      }
+      result += scalar * delta;
+    }
+    return result;
+  }
+
+  private *anchor(offset: number, step: () => boolean): Generator<void, [number, number]> {
     const format = this.view.getUint16(offset);
     if (format < 1 || format > 3) throw new TypeError("unsupported GPOS anchor format");
     if (offset + 4 + format * 2 > this.view.byteLength) throw new TypeError("truncated GPOS anchor");
-    return [this.view.getInt16(offset + 2), this.view.getInt16(offset + 4)];
+    const position: [number, number] = [this.view.getInt16(offset + 2), this.view.getInt16(offset + 4)];
+    if (format === 3) for (let axis = 0; axis < 2; axis++) {
+      const device = this.view.getUint16(offset + 6 + axis * 2);
+      if (device) position[axis] = (Math.round(position[axis]! * this.scale) + Math.round((yield* this.variation(offset + device, step)) * this.scale)) / this.scale;
+    }
+    return position;
   }
 
   private *cursive(offset: number, glyphs: GlyphPosition[], current: number, flags: number, filter: number, rightToLeft: boolean, step: () => boolean): Generator<void, boolean> {
@@ -43,7 +85,7 @@ export class GlyphPositioning extends OpenTypeLayout {
     const a = v.getUint16(offset + 6 + first * 4 + 2);
     const b = v.getUint16(offset + 6 + second * 4);
     if (!a || !b) return false;
-    const leftAnchor = this.anchor(offset + a), rightAnchor = this.anchor(offset + b);
+    const leftAnchor = yield* this.anchor(offset + a, step), rightAnchor = yield* this.anchor(offset + b, step);
     const left = glyphs[current]!, right = glyphs[next]!;
     if (left.advance === undefined || right.advance === undefined) throw new TypeError("cursive positioning requires glyph advances");
     if (rightToLeft) {
@@ -104,7 +146,7 @@ export class GlyphPositioning extends OpenTypeLayout {
     }
     const markAnchor = v.getUint16(record + 2), baseAnchor = v.getUint16(anchorRecord);
     if (!markAnchor || !baseAnchor) return false;
-    const a = this.anchor(marks + markAnchor), b = this.anchor(anchorBase + baseAnchor);
+    const a = yield* this.anchor(marks + markAnchor, step), b = yield* this.anchor(anchorBase + baseAnchor, step);
     // Attachment replaces earlier placement; subsequent lookups may adjust it.
     glyphs[current]!.x = 0; glyphs[current]!.y = 0;
     // Round the anchor difference before accounting for glyph advances.
@@ -123,18 +165,24 @@ export class GlyphPositioning extends OpenTypeLayout {
     return size;
   }
 
-  private value(offset: number, format: number, glyph: GlyphPosition): number {
+  private *value(offset: number, format: number, glyph: GlyphPosition, base: number, step: () => boolean, vertical: boolean): Generator<void, number> {
+    const adjustments = [0, 0, 0, 0];
     for (let bit = 0; bit < 8; bit++) if (format & (1 << bit)) {
-      const adjustment = Math.round(this.view.getInt16(offset) * this.scale) / this.scale; offset += 2;
-      if (bit === 0) glyph.x += adjustment;
-      else if (bit === 1) glyph.y += adjustment;
-      else if (bit === 2) glyph.advanceX += adjustment;
-      else if (bit === 3) glyph.advanceY += adjustment;
+      if (bit < 4) adjustments[bit] = Math.round(this.view.getInt16(offset) * this.scale) / this.scale;
+      else {
+        const device = this.view.getUint16(offset);
+        if (device) adjustments[bit - 4]! += Math.round((yield* this.variation(base + device, step)) * this.scale) / this.scale;
+      }
+      offset += 2;
     }
+    glyph.x += adjustments[0]!;
+    glyph.y += adjustments[1]!;
+    if (vertical) glyph.advanceY -= adjustments[3]!;
+    else glyph.advanceX += adjustments[2]!;
     return offset;
   }
 
-  private single(offset: number, glyph: GlyphPosition): boolean {
+  private *single(offset: number, glyph: GlyphPosition, step: () => boolean, vertical: boolean): Generator<void, boolean> {
     const v = this.view, format = v.getUint16(offset), coverage = this.coverage(v, offset + v.getUint16(offset + 2), glyph.id);
     if (coverage < 0) return false;
     const valueFormat = v.getUint16(offset + 4), size = this.valueSize(valueFormat);
@@ -144,20 +192,21 @@ export class GlyphPositioning extends OpenTypeLayout {
       if (coverage >= count || value + 2 + count * size > v.byteLength) throw new TypeError("invalid GPOS single value count");
       value += 2 + coverage * size;
     } else if (format !== 1) throw new TypeError("unsupported GPOS single format");
-    this.value(value, valueFormat, glyph);
+    yield* this.value(value, valueFormat, glyph, offset, step, vertical);
     return true;
   }
 
-  private pair(offset: number, left: GlyphPosition, right: GlyphPosition): number {
+  private *pair(offset: number, left: GlyphPosition, right: GlyphPosition, step: () => boolean, vertical: boolean): Generator<void, number> {
     const v = this.view, format = v.getUint16(offset), coverage = this.coverage(v, offset + v.getUint16(offset + 2), left.id);
     if (coverage < 0) return 0;
     const firstFormat = v.getUint16(offset + 4), secondFormat = v.getUint16(offset + 6);
     const firstSize = this.valueSize(firstFormat), secondSize = this.valueSize(secondFormat), recordSize = firstSize + secondSize;
-    let value: number;
+    let value: number, base = offset;
     if (format === 1) {
       const count = v.getUint16(offset + 8);
       if (coverage >= count || offset + 10 + count * 2 > v.byteLength) throw new TypeError("invalid GPOS pair set count");
       const set = offset + v.getUint16(offset + 10 + coverage * 2), pairs = v.getUint16(set), width = 2 + recordSize;
+      base = set;
       if (set + 2 + pairs * width > v.byteLength) throw new TypeError("truncated GPOS pair set");
       let lower = 0, upper = pairs, found = -1;
       while (lower < upper) {
@@ -174,7 +223,8 @@ export class GlyphPositioning extends OpenTypeLayout {
       if (first >= rows || second >= columns || offset + 16 + rows * columns * recordSize > v.byteLength) throw new TypeError("invalid GPOS class matrix");
       value = offset + 16 + (first * columns + second) * recordSize;
     } else throw new TypeError("unsupported GPOS pair format");
-    this.value(this.value(value, firstFormat, left), secondFormat, right);
+    const second = yield* this.value(value, firstFormat, left, base, step, vertical);
+    yield* this.value(second, secondFormat, right, base, step, vertical);
     return secondFormat ? 2 : 1;
   }
 
@@ -196,7 +246,7 @@ export class GlyphPositioning extends OpenTypeLayout {
     return current;
   }
 
-  private *context(type: number, offset: number, glyphs: GlyphPosition[], current: number, flags: number, filter: number, depth: number, step: () => boolean, allocate: (count: number) => void, rightToLeft: boolean): Generator<void, number | null> {
+  private *context(type: number, offset: number, glyphs: GlyphPosition[], current: number, flags: number, filter: number, depth: number, step: () => boolean, allocate: (count: number) => void, rightToLeft: boolean, vertical: boolean): Generator<void, number | null> {
     const v = this.view, format = v.getUint16(offset), chained = type === 8;
     if (format < 1 || format > 3) throw new TypeError("unsupported GPOS context format");
     let set = offset, rules = 1, backClasses = 0, inputClasses = 0, lookClasses = 0;
@@ -249,14 +299,14 @@ export class GlyphPositioning extends OpenTypeLayout {
         if (step()) yield;
         const sequence = v.getUint16(cursor + i * 4), lookup = v.getUint16(cursor + i * 4 + 2), target = targets[sequence];
         if (target === undefined) throw new TypeError("invalid GPOS sequence index");
-        yield* this.lookup(lookup, glyphs, target, depth + 1, step, allocate, rightToLeft);
+        yield* this.lookup(lookup, glyphs, target, depth + 1, step, allocate, rightToLeft, vertical);
       }
       return last + 1;
     }
     return null;
   }
 
-  private *lookup(index: number, glyphs: GlyphPosition[], current: number, depth: number, step: () => boolean, allocate: (count: number) => void, rightToLeft: boolean): Generator<void, number | null> {
+  private *lookup(index: number, glyphs: GlyphPosition[], current: number, depth: number, step: () => boolean, allocate: (count: number) => void, rightToLeft: boolean, vertical: boolean): Generator<void, number | null> {
     if (depth > 32) throw new RangeError("GPOS lookup depth limit exceeded");
     if (step()) yield;
     const v = this.view, lookups = v.getUint16(8), lookupCount = v.getUint16(lookups);
@@ -273,19 +323,19 @@ export class GlyphPositioning extends OpenTypeLayout {
         type = v.getUint16(offset + 2); offset += v.getUint32(offset + 4);
       }
       if (type === 1) {
-        if (this.single(offset, glyphs[current]!)) return current + 1;
+        if (yield* this.single(offset, glyphs[current]!, step, vertical)) return current + 1;
       } else if (type === 2) {
         let right = current + 1;
         while (right < glyphs.length && (glyphs[right]!.indic && glyphs[right]!.joinControl !== undefined || this.ignored(glyphs[right]!.id, flags, filter))) { if (step()) yield; right++; }
         if (right === glyphs.length) return null;
-        const consumed = this.pair(offset, glyphs[current]!, glyphs[right]!);
+        const consumed = yield* this.pair(offset, glyphs[current]!, glyphs[right]!, step, vertical);
         if (consumed) return consumed === 2 ? right + 1 : current + 1;
       } else if (type === 3) {
         if (yield* this.cursive(offset, glyphs, current, flags, filter, rightToLeft, step)) return current + 1;
       } else if (type === 4 || type === 5 || type === 6) {
         if (yield* this.attach(type, offset, glyphs, current, flags, filter, step)) return current + 1;
       } else if (type === 7 || type === 8) {
-        const next = yield* this.context(type, offset, glyphs, current, flags, filter, depth, step, allocate, rightToLeft);
+        const next = yield* this.context(type, offset, glyphs, current, flags, filter, depth, step, allocate, rightToLeft, vertical);
         if (next !== null) return next;
       } else throw new TypeError("unsupported GPOS kerning lookup");
     }
@@ -301,7 +351,7 @@ export class GlyphPositioning extends OpenTypeLayout {
     const selected = new Set([...kerning ?? [], ...marks ?? [], ...cursive ?? []]);
     for (const index of [...selected].sort((a, b) => a - b)) {
       if (step()) yield;
-      for (let i = 0; i < glyphs.length;) i = (yield* this.lookup(index, glyphs, i, 0, step, allocate, script === 0x61726162)) ?? i + 1;
+      for (let i = 0; i < glyphs.length;) i = (yield* this.lookup(index, glyphs, i, 0, step, allocate, script === 0x61726162, vertical)) ?? i + 1;
     }
     return !!kerning;
   }

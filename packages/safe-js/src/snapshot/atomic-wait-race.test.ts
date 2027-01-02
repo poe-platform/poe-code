@@ -1,4 +1,5 @@
 import { EventEmitter } from "node:events";
+import { nativeTypedArrayView } from "../interp/typed-array.js";
 import { expect, it, vi } from "vitest";
 import { Budget } from "../interp/budget.js";
 import { createAtomicsGlobal } from "../interp/globals/atomics.js";
@@ -44,7 +45,7 @@ it("rejects a restored registration race instead of inventing a not-equal settle
     try {
       await expect(withRunResources(undefined, () => restored.activateAtomicWaits()))
         .rejects.toThrow("Concurrent shared mutation prevents atomic wait restoration");
-      expect(Atomics.notify(restored.currentScope.lookup("view").value as Int32Array, 0)).toBe(0);
+      expect(Atomics.notify(nativeTypedArrayView(restored.currentScope.lookup("view").value as Int32Array), 0)).toBe(0);
       // The original registered waiter stays queued even after its value changes.
       Atomics.store(view, 0, 1);
       expect(Atomics.notify(view, 0)).toBe(1);

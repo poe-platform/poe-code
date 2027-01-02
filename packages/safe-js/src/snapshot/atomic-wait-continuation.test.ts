@@ -1,3 +1,4 @@
+import { nativeTypedArrayView } from "../interp/typed-array.js";
 import { assert, expect, it, vi } from "vitest";
 import { atomicWaitStates } from "../interp/atomic-wait-state.js";
 import { Budget, SandboxError } from "../interp/budget.js";
@@ -34,7 +35,7 @@ it("cleans up prior registrations when a later activation exceeds its budget", a
     try {
       await expect(withRunResources(undefined, () => restored.activateAtomicWaits())).rejects.toBe(failure);
       expect(usage).toEqual([1, 2, 3, 0]);
-      expect(Atomics.notify(restored.currentScope.lookup("view").value as Int32Array, 0)).toBe(0);
+      expect(Atomics.notify(nativeTypedArrayView(restored.currentScope.lookup("view").value as Int32Array), 0)).toBe(0);
       expect(Atomics.notify(view, 0)).toBe(2);
     } finally { reservation.mockRestore(); }
   });
@@ -105,10 +106,10 @@ it.each([false, true])("restores FIFO queues independently of heap order (BigInt
     const events: string[] = [];
     const observedA = a.then(value => { events.push("first:" + value); });
     const observedB = b.then(value => { events.push("second:" + value); });
-    expect(Reflect.apply(Atomics.notify, Atomics, [restoredView, 0, 1])).toBe(1);
+    expect(Reflect.apply(Atomics.notify, Atomics, [nativeTypedArrayView(restoredView), 0, 1])).toBe(1);
     await Promise.race([observedA, observedB]);
     expect(events).toEqual(["first:ok"]);
-    expect(Reflect.apply(Atomics.notify, Atomics, [restoredView, 0, 1])).toBe(1);
+    expect(Reflect.apply(Atomics.notify, Atomics, [nativeTypedArrayView(restoredView), 0, 1])).toBe(1);
     await Promise.all([observedA, observedB]);
     expect(events).toEqual(["first:ok", "second:ok"]);
   });
@@ -163,7 +164,7 @@ it.each(["before", "after"])("cancels restored wait activation %s registration",
         controller.abort(reason);
       }
     });
-    expect(Atomics.notify(restored.currentScope.lookup("view").value as Int32Array, 0)).toBe(0);
+    expect(Atomics.notify(nativeTypedArrayView(restored.currentScope.lookup("view").value as Int32Array), 0)).toBe(0);
     expect(Atomics.notify(view, 0)).toBe(1);
   });
 });
@@ -198,7 +199,7 @@ it.each([0, 1])("restores a pending atomic wait after the stored value becomes %
     const restoredView = restored.currentScope.lookup("view");
     expect(restoredView.found).toBe(true);
     expect(Atomics.notify(view, 0)).toBe(1);
-    expect(Atomics.notify(restoredView.value as Int32Array, 0)).toBe(1);
+    expect(Atomics.notify(nativeTypedArrayView(restoredView.value as Int32Array), 0)).toBe(1);
     const restoredWait = restored.currentScope.lookup("wait");
     expect(restoredWait.found).toBe(true);
     expect(await (restoredWait.value as {value: SandboxPromise}).value.promise).toBe("ok");
@@ -224,7 +225,7 @@ it("preserves wait reactions through another checkpoint before activation", asyn
     expect(Object.values(paused.heap ?? {}).some(node => node.kind === "promise-reaction")).toBe(true);
     const restored = restore(JSON.parse(JSON.stringify(paused)), {source});
     await restored.activateAtomicWaits();
-    expect(Atomics.notify(restored.currentScope.lookup("view").value as Int32Array, 0)).toBe(1);
+    expect(Atomics.notify(nativeTypedArrayView(restored.currentScope.lookup("view").value as Int32Array), 0)).toBe(1);
     expect(await (restored.currentScope.lookup("observed").value as SandboxPromise).promise).toBe("ok");
   });
 });

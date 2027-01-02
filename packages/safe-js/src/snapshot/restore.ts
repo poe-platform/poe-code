@@ -64,6 +64,7 @@ import {createThrowCompletion, type CompletionResult} from "../interp/exceptions
 import { toPropertyKey } from "../interp/property-key.js";
 import { CompileScope } from "../interp/regex/compile-guard.js";
 import { decodeTypedArrayStorage, restoreTypedArrayProperties } from "./typed-array.js";
+import { nativeTypedArrayView } from "../interp/typed-array.js";
 import { decodeArrayBufferStorage } from "./array-buffer.js";
 import { decodeSharedArrayBufferStorage } from "./shared-array-buffer.js";
 import { decodeDataViewStorage } from "./data-view.js";
@@ -2094,7 +2095,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
             state.signal?.throwIfAborted();
             const timeout = saved.remaining ?? Infinity;
             // This resumes an already queued wait, not its original comparison.
-            const expected = Reflect.apply(Atomics.load, Atomics, [view, saved.index]) as number | bigint;
+            const expected = Reflect.apply(Atomics.load, Atomics, [nativeTypedArrayView(view), saved.index]) as number | bigint;
             const pending = await waitForAtomicValue(view, saved.index,
               expected, timeout, state.budget);
             if (!pending.async && pending.value === "not-equal")

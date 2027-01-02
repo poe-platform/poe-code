@@ -738,35 +738,63 @@ impl Scale {
             return R::from_value(&self.range[0], budget, 0);
         }
         let start = numeric(&self.domain[0], budget)?;
-        let descending = start > numeric(&self.domain[n - 1], budget)?;
-        let mut boundary = n - 1;
-        for (i, endpoint) in self.domain.iter().enumerate().take(n).skip(1) {
-            let endpoint = numeric(endpoint, budget)?;
-            if if descending {
-                x >= endpoint
+        let stop = numeric(&self.domain[n - 1], budget)?;
+        let x = if self.clamp {
+            if start.is_nan() || stop.is_nan() {
+                f64::NAN
             } else {
-                x < endpoint
-            } {
-                boundary = i;
-                break;
+                let (min, max) = if stop < start {
+                    (stop, start)
+                } else {
+                    (start, stop)
+                };
+                let x = if x > max || (x == 0. && max == 0. && max.is_sign_negative()) {
+                    max
+                } else {
+                    x
+                };
+                if x < min || (x == 0. && min == 0. && !min.is_sign_negative()) {
+                    min
+                } else {
+                    x
+                }
+            }
+        } else {
+            x
+        };
+        let x = self.transform(x, start);
+        let descending = self.transform(start, start) > self.transform(stop, start);
+        let domain_len = if n > 2 { self.domain.len() } else { n };
+        let range_len = if n > 2 { self.range.len() } else { n };
+        let mut low = if x.is_nan() { n - 1 } else { 1 };
+        let mut high = n - 1;
+        while low < high {
+            let mid = (low + high) / 2;
+            let index = if descending {
+                domain_len - 1 - mid
+            } else {
+                mid
+            };
+            let endpoint = self.transform(numeric(&self.domain[index], budget)?, start);
+            if endpoint <= x {
+                low = mid + 1;
+            } else {
+                high = mid;
             }
         }
-        let index = boundary - 1;
         let (left, right) = if descending {
-            (index + 1, index)
+            (domain_len - low, domain_len - 1 - low)
         } else {
-            (index, index + 1)
+            (low - 1, low)
         };
         let a = self.transform(numeric(&self.domain[left], budget)?, start);
-        let b = self.transform(numeric(&self.domain[right], budget)?, start);
-        let mut t = if a == b {
-            0.5
+        let span = self.transform(numeric(&self.domain[right], budget)?, start) - a;
+        let t = if span == 0. { 0.5 } else { (x - a) / span };
+        let (left, right) = if descending {
+            (range_len - low, range_len - 1 - low)
         } else {
-            (self.transform(x, start) - a) / (b - a)
+            (low - 1, low)
         };
-        if self.clamp {
-            t = t.clamp(0., 1.);
-        }
         let result = interpolate(
             &self.range[left],
             &self.range[right],
@@ -1899,17 +1927,6 @@ mod tests {
                         ),
                         _ => (actual == expected, false),
                     };
-                    let unresolved = !invert && case.get("unresolvedMap").is_some_and(|values| {
-                        matches!(values, Value::Array(values) if values.contains(&Value::Number(index as f64)))
-                    });
-                    if unresolved {
-                        assert!(!exact && !close, "unresolved exact-zero refusal changed");
-                        eprintln!(
-                            "sqrt unresolved {} inverse={invert} index={index}: actual={actual:?} expected={expected:?}",
-                            text(case.get("id").unwrap())
-                        );
-                        continue;
-                    }
                     if !exact && close {
                         eprintln!(
                             "sqrt numeric ULP {} inverse={invert} index={index}: actual={actual:?} expected={expected:?}",
@@ -2465,6 +2482,116 @@ mod tests {
                     assert_eq!(run(&long, &mut Budget::new(used, 1000)).unwrap(), expected);
                 }
             }
+        }
+    }
+    #[test]
+    fn transformed_domain_selection_matches_recorded_reference() {
+        let Value::Array(cases) = parse(include_str!("../test/scale-ordering-reference.json"))
+        else {
+            panic!()
+        };
+        let mut failures = Vec::new();
+        for case in cases {
+            let scale = Scale::new(case.get("scale").unwrap()).unwrap();
+            let Value::Array(samples) = case.get("samples").unwrap() else {
+                panic!()
+            };
+            for sample in samples {
+                let Value::Array(pair) = sample else { panic!() };
+                let input = pair[0]
+                    .get("number")
+                    .map_or_else(|| number(&pair[0]), number);
+                let expected = pair[1]
+                    .get("number")
+                    .map_or_else(|| number(&pair[1]), number);
+                let R::Number(actual) = scale
+                    .map(&R::Number(input), &mut Budget::new(100_000, 1000))
+                    .unwrap()
+                else {
+                    panic!("continuous result must be Number")
+                };
+                let exact =
+                    actual.to_bits() == expected.to_bits() || actual.is_nan() && expected.is_nan();
+                if !exact {
+                    eprintln!(
+                        "ordering numeric {} input={:016x} expected={:016x} actual={:016x}",
+                        text(case.get("id").unwrap()),
+                        input.to_bits(),
+                        expected.to_bits(),
+                        actual.to_bits()
+                    );
+                }
+                if !exact {
+                    failures.push((text(case.get("id").unwrap()), input, expected, actual));
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{failures:?}");
+    }
+
+    #[test]
+    fn transformed_domain_selection_keeps_exact_zero_cancellation() {
+        for kind in ["pow", "sqrt"] {
+            let scale = Scale::new(&parse(&format!(r#"{{"type":"{kind}","domain":[1,9],"range":[-100,-20],"zero":false,"exponent":-1}}"#))).unwrap();
+            let actual = scale
+                .map(&R::Number(-9.), &mut Budget::new(1000, 100))
+                .unwrap()
+                .number();
+            assert_eq!(actual.to_bits(), 0_f64.to_bits(), "{kind}");
+        }
+    }
+    #[test]
+    fn transformed_domain_bisect_keeps_nan_endpoint_and_query_order() {
+        for reversed in [false, true] {
+            let mut scale = Scale::new(&parse(
+                r#"{"domain":[0,1,2,3],"range":[0,10,20,30],"zero":false}"#,
+            ))
+            .unwrap();
+            scale.domain[2] = Value::Number(f64::NAN);
+            if reversed {
+                scale.domain.reverse();
+                scale.range.reverse();
+            }
+            assert_eq!(
+                scale
+                    .map(&R::Number(0.5), &mut Budget::new(1000, 100))
+                    .unwrap()
+                    .number(),
+                5.
+            );
+        }
+        let scale = Scale::new(&parse(
+            r#"{"type":"log","domain":[1,2,2],"range":[0,10,20]}"#,
+        ))
+        .unwrap();
+        assert_eq!(
+            scale
+                .map(&R::Number(-1.), &mut Budget::new(1000, 100))
+                .unwrap()
+                .number(),
+            15.
+        );
+    }
+
+    #[test]
+    fn transformed_domain_clamp_preserves_javascript_zero_sign() {
+        for clamp in [false, true] {
+            let scale = Scale::new(&parse(&format!(
+                r#"{{"domain":[0,1],"range":[-0,-1],"clamp":{clamp}}}"#
+            )))
+            .unwrap();
+            let actual = scale
+                .map(&R::Number(-0.), &mut Budget::new(1000, 100))
+                .unwrap()
+                .number();
+            assert_eq!(
+                actual.to_bits(),
+                if clamp {
+                    (-0_f64).to_bits()
+                } else {
+                    0_f64.to_bits()
+                }
+            );
         }
     }
 }

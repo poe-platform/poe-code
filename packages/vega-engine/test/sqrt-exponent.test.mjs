@@ -10,7 +10,7 @@ const expression=x=>x&&typeof x==='object'?x.type==='undefined'?'({}).missing':x
 test('sqrt uses authored finite exponents for mapping and inversion',async()=>{
  const failures=[];
  for(const c of fixture.cases){const signals=[...fixture.mapInputs.map((x,i)=>({name:`m${i}`,update:`scale('s',${expression(x)})`})),...fixture.inverseInputs.map((x,i)=>({name:`i${i}`,update:`invert('s',${expression(x)})`}))],view=createVegaView({scales:[c.scale],signals});await view.render();
-  for(const[op,prefix,expected]of[['map','m',c.expectedMap],['invert','i',c.expectedInvert]])for(const[i,want]of expected.entries()){const a=view.signal(prefix+i),b=value(want),matches=c.scale.exponent===undefined||[.5,1].includes(c.scale.exponent)?exact(a,b):near(a,b);if(op==='map'&&c.unresolvedMap?.includes(i)){assert(!matches,c.id+' unresolved exact-zero refusal changed');continue;}if(!matches)failures.push([c.id,op,i,a,b]);}
+  for(const[op,prefix,expected]of[['map','m',c.expectedMap],['invert','i',c.expectedInvert]])for(const[i,want]of expected.entries()){const a=view.signal(prefix+i),b=value(want),matches=c.scale.exponent===undefined||[.5,1].includes(c.scale.exponent)?exact(a,b):near(a,b);if(!matches)failures.push([c.id,op,i,a,b]);}
  }
  assert.deepEqual(failures,[]);
 });

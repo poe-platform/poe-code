@@ -1,0 +1,213 @@
+{
+  "reference": "HarfBuzz 15.0.0, default Bengali shaping; same subset fonts as Bengali OpenSCAD fixtures",
+  "cases": [
+    {
+      "family": "SCAD Bengali Fixture",
+      "text": "ক্কো",
+      "ids": [
+        416,
+        250,
+        52
+      ]
+    },
+    {
+      "family": "SCAD Bengali Fixture",
+      "text": "র্ক্য",
+      "ids": [
+        18,
+        129,
+        168
+      ]
+    },
+    {
+      "family": "SCAD Bengali Fixture",
+      "text": "র্ক্যি",
+      "ids": [
+        53,
+        18,
+        129,
+        168
+      ]
+    },
+    {
+      "family": "SCAD Bengali Fixture",
+      "text": "র্ক্যো",
+      "ids": [
+        416,
+        18,
+        129,
+        168,
+        52
+      ]
+    },
+    {
+      "family": "SCAD Bengali Fixture",
+      "text": "র্ক্রো",
+      "ids": [
+        416,
+        169,
+        129,
+        52
+      ]
+    },
+    {
+      "family": "SCAD Bengali Fixture",
+      "text": "র্খ্যি",
+      "ids": [
+        53,
+        19,
+        129,
+        168
+      ]
+    },
+    {
+      "family": "SCAD Bengali Fixture",
+      "text": "র্গ্যো",
+      "ids": [
+        416,
+        20,
+        129,
+        168,
+        52
+      ]
+    },
+    {
+      "family": "SCAD Bengali Fixture",
+      "text": "র্ৱ্যি",
+      "ids": [
+        53,
+        84,
+        129,
+        168
+      ]
+    },
+    {
+      "family": "SCAD Bengali Serif Fixture",
+      "text": "ক্কো",
+      "ids": [
+        107,
+        187,
+        4
+      ]
+    },
+    {
+      "family": "SCAD Bengali Serif Fixture",
+      "text": "র্ক্য",
+      "ids": [
+        211,
+        397,
+        555
+      ]
+    },
+    {
+      "family": "SCAD Bengali Serif Fixture",
+      "text": "র্ক্যি",
+      "ids": [
+        158,
+        211,
+        560,
+        555
+      ]
+    },
+    {
+      "family": "SCAD Bengali Serif Fixture",
+      "text": "র্ক্যো",
+      "ids": [
+        107,
+        211,
+        397,
+        555,
+        4
+      ]
+    },
+    {
+      "family": "SCAD Bengali Serif Fixture",
+      "text": "র্ক্রো",
+      "ids": [
+        107,
+        191,
+        397,
+        4
+      ]
+    },
+    {
+      "family": "SCAD Bengali Serif Fixture",
+      "text": "র্খ্যি",
+      "ids": [
+        158,
+        217,
+        560,
+        555
+      ]
+    },
+    {
+      "family": "SCAD Bengali Serif Fixture",
+      "text": "র্গ্যো",
+      "ids": [
+        107,
+        125,
+        397,
+        555,
+        4
+      ]
+    },
+    {
+      "family": "SCAD Bengali Serif Fixture",
+      "text": "র্ৱ্যি",
+      "ids": [
+        158,
+        383,
+        560,
+        555
+      ]
+    },
+    {
+      "family": "SCAD Bengali Fixture",
+      "text": "র়্্ক",
+      "ids": [
+        44,
+        50,
+        63,
+        556,
+        63,
+        18
+      ]
+    },
+    {
+      "family": "SCAD Bengali Fixture",
+      "text": "র়্্যি",
+      "ids": [
+        44,
+        50,
+        63,
+        53,
+        556,
+        168
+      ]
+    },
+    {
+      "family": "SCAD Bengali Serif Fixture",
+      "text": "র়্্ক",
+      "ids": [
+        379,
+        332,
+        149,
+        104,
+        149,
+        211
+      ]
+    },
+    {
+      "family": "SCAD Bengali Serif Fixture",
+      "text": "র়্্যি",
+      "ids": [
+        379,
+        332,
+        149,
+        151,
+        104,
+        555
+      ]
+    }
+  ]
+}

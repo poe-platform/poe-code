@@ -1,0 +1,6601 @@
+{
+  "reference": "OpenSCAD 2026.11-RC1 Manifold, binary STL coordinates",
+  "cases": [
+    {
+      "text": "ক",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"ক\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ক\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          0
+        ],
+        [
+          13.7856,
+          10.368
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          13.45,
+          0
+        ]
+      ],
+      "volume": 55.18942960412728,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          0,
+          0
+        ],
+        "max": [
+          13.616640090942383,
+          10.366680145263672,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "কি",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"কি\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"কি\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          0
+        ],
+        [
+          18.2189,
+          15.2909
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          17.8832,
+          0
+        ]
+      ],
+      "volume": 88.93004854528473,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          0,
+          0
+        ],
+        "max": [
+          18.04991912841797,
+          15.283320426940918,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "কী",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"কী\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"কী\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          0
+        ],
+        [
+          18.2192,
+          15.2909
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          17.8832,
+          0
+        ]
+      ],
+      "volume": 96.29959832487947,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          0,
+          0
+        ],
+        "max": [
+          18.04991912841797,
+          15.283320426940918,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "কে",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"কে\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"কে\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.81408,
+          -0.08448
+        ],
+        [
+          18.5693,
+          10.4525
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          19.2167,
+          0
+        ]
+      ],
+      "volume": 73.5604692666359,
+      "bounds": {
+        "min": [
+          0.8167200088500977,
+          -0.08327999711036682,
+          0
+        ],
+        "max": [
+          19.383359909057617,
+          10.366680145263672,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "কৈ",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"কৈ\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"কৈ\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.5376,
+          -0.08448
+        ],
+        [
+          19.921,
+          15.2909
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          19.2167,
+          0
+        ]
+      ],
+      "volume": 83.905192073901,
+      "bounds": {
+        "min": [
+          -0.5332800149917603,
+          -0.08327999711036682,
+          0
+        ],
+        "max": [
+          19.383359909057617,
+          15.200039863586426,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "কো",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"কো\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"কো\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.81408,
+          -0.08448
+        ],
+        [
+          23.0029,
+          11.5584
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          23.65,
+          0
+        ]
+      ],
+      "volume": 91.94880655512522,
+      "bounds": {
+        "min": [
+          0.8167200088500977,
+          -0.08327999711036682,
+          0
+        ],
+        "max": [
+          23.816640853881836,
+          11.466719627380371,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "কৌ",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"কৌ\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"কৌ\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.81408,
+          -0.08448
+        ],
+        [
+          23.0029,
+          15.2909
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          23.65,
+          0
+        ]
+      ],
+      "volume": 103.79815779221121,
+      "bounds": {
+        "min": [
+          0.8167200088500977,
+          -0.08327999711036682,
+          0
+        ],
+        "max": [
+          23.816640853881836,
+          15.200039863586426,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "ক্র",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"ক্র\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ক্র\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          0
+        ],
+        [
+          15.8362,
+          10.368
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          15.5,
+          0
+        ]
+      ],
+      "volume": 63.677416166445425,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          0,
+          0
+        ],
+        "max": [
+          15.666720390319824,
+          10.366680145263672,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "র্ক",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"র্ক\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"র্ক\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          0
+        ],
+        [
+          13.7856,
+          15.2909
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          13.45,
+          0
+        ]
+      ],
+      "volume": 63.01969063060093,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          0,
+          0
+        ],
+        "max": [
+          13.616640090942383,
+          15.283320426940918,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "র্কি",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"র্কি\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"র্কি\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          0
+        ],
+        [
+          18.2189,
+          15.2909
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          17.8832,
+          0
+        ]
+      ],
+      "volume": 95.78226875832915,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          0,
+          0
+        ],
+        "max": [
+          18.04991912841797,
+          15.283320426940918,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "র্কো",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"র্কো\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"র্কো\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.81408,
+          -0.08448
+        ],
+        [
+          23.0029,
+          15.3754
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          23.65,
+          0
+        ]
+      ],
+      "volume": 99.77906758159885,
+      "bounds": {
+        "min": [
+          0.8167200088500977,
+          -0.08327999711036682,
+          0
+        ],
+        "max": [
+          23.816640853881836,
+          15.283320426940918,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "ক্ষ",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"ক্ষ\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ক্ষ\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          0
+        ],
+        [
+          15.6595,
+          10.368
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          15.3167,
+          0
+        ]
+      ],
+      "volume": 65.32707525025947,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          0,
+          0
+        ],
+        "max": [
+          15.483360290527344,
+          10.366680145263672,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "ক্ষি",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"ক্ষি\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ক্ষি\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          0
+        ],
+        [
+          20.0928,
+          15.2909
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          19.75,
+          0
+        ]
+      ],
+      "volume": 101.18929982611941,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          0,
+          0
+        ],
+        "max": [
+          19.91663932800293,
+          15.283320426940918,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "ক্ত",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"ক্ত\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ক্ত\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          0
+        ],
+        [
+          15.8362,
+          10.368
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          15.5,
+          0
+        ]
+      ],
+      "volume": 64.76371563925694,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          0,
+          0
+        ],
+        "max": [
+          15.666720390319824,
+          10.366680145263672,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "ক্তি",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"ক্তি\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ক্তি\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          0
+        ],
+        [
+          20.2694,
+          15.2909
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          19.9333,
+          0
+        ]
+      ],
+      "volume": 100.62594192012895,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          0,
+          0
+        ],
+        "max": [
+          20.100000381469727,
+          15.283320426940918,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "জ্ঞ",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"জ্ঞ\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"জ্ঞ\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          1.04448
+        ],
+        [
+          16.5734,
+          9.32352
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          16.2334,
+          0
+        ]
+      ],
+      "volume": 73.95233944684384,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          1.0499999523162842,
+          0
+        ],
+        "max": [
+          16.400039672851562,
+          10.366680145263672,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "ত্র",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"ত্র\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ত্র\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          0
+        ],
+        [
+          12.2573,
+          10.368
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          11.9167,
+          0
+        ]
+      ],
+      "volume": 49.308843882538376,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          0,
+          0
+        ],
+        "max": [
+          12.083399772644043,
+          10.366680145263672,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "স্ত্র",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"স্ত্র\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"স্ত্র\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          -1.95072
+        ],
+        [
+          12.4723,
+          12.3187
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.1333,
+          0
+        ]
+      ],
+      "volume": 62.84743699860589,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          -1.9500000476837158,
+          0
+        ],
+        "max": [
+          12.300000190734863,
+          10.366680145263672,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "শ্রী",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"শ্রী\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"শ্রী\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.0384,
+          -0.72192
+        ],
+        [
+          16.172,
+          16.0128
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          15.9666,
+          0
+        ]
+      ],
+      "volume": 90.11594276879951,
+      "bounds": {
+        "min": [
+          -0.03335999697446823,
+          -0.7166399955749512,
+          0
+        ],
+        "max": [
+          16.13327980041504,
+          15.283320426940918,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "ক্য",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"ক্য\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ক্য\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          -0.86784
+        ],
+        [
+          18.0426,
+          11.2358
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          17.7,
+          0
+        ]
+      ],
+      "volume": 74.51013330447698,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          -0.8666399717330933,
+          0
+        ],
+        "max": [
+          17.866680145263672,
+          10.366680145263672,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "ক্যো",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"ক্যো\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ক্যো\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.81408,
+          -0.86784
+        ],
+        [
+          27.253,
+          12.3418
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          27.9,
+          0
+        ]
+      ],
+      "volume": 111.26949268999546,
+      "bounds": {
+        "min": [
+          0.8167200088500977,
+          -0.8666399717330933,
+          0
+        ],
+        "max": [
+          28.066680908203125,
+          11.466719627380371,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "র্য",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"র্য\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"র্য\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          0
+        ],
+        [
+          12.4379,
+          15.2909
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          10.4334,
+          0
+        ]
+      ],
+      "volume": 51.29398028197634,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          0,
+          0
+        ],
+        "max": [
+          12.266759872436523,
+          15.283320426940918,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "র্‍য",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"র্‍য\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"র্‍য\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          -4.46976
+        ],
+        [
+          20.7084,
+          14.8378
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          20.3668,
+          0
+        ]
+      ],
+      "volume": 93.16582318400427,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          -4.466639995574951,
+          0
+        ],
+        "max": [
+          20.5333194732666,
+          10.366680145263672,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "র্‌য",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"র্‌য\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"র্‌য\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          -4.46976
+        ],
+        [
+          20.7084,
+          14.8378
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          20.3668,
+          0
+        ]
+      ],
+      "volume": 93.16582318400427,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          -4.466639995574951,
+          0
+        ],
+        "max": [
+          20.5333194732666,
+          10.366680145263672,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "ক্",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"ক্\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ক্\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          -4.46976
+        ],
+        [
+          13.7856,
+          14.8378
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          13.45,
+          0
+        ]
+      ],
+      "volume": 61.82827757707452,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          -4.466639995574951,
+          0
+        ],
+        "max": [
+          13.616640090942383,
+          10.366680145263672,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "ক্‍",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"ক্‍\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ক্‍\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          2.08128
+        ],
+        [
+          11.7043,
+          8.28672
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          11.3666,
+          0
+        ]
+      ],
+      "volume": 44.63599059139026,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          2.083319902420044,
+          0
+        ],
+        "max": [
+          11.533320426940918,
+          10.366680145263672,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "ক্‌ক",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"ক্‌ক\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ক্‌ক\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          -4.46976
+        ],
+        [
+          27.2356,
+          14.8378
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          26.8999,
+          0
+        ]
+      ],
+      "volume": 116.6232325026123,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          -4.466639995574951,
+          0
+        ],
+        "max": [
+          27.066600799560547,
+          10.366680145263672,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "ি",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"ি\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ি\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          0
+        ],
+        [
+          12.2362,
+          15.2909
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.9332,
+          0
+        ]
+      ],
+      "volume": 39.6692465953007,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          0,
+          0
+        ],
+        "max": [
+          12.06659984588623,
+          15.283320426940918,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "িু",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"িু\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"িু\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          -4.52352
+        ],
+        [
+          14.5921,
+          19.8144
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.9332,
+          0
+        ]
+      ],
+      "volume": 57.457957193564155,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          -4.516679763793945,
+          0
+        ],
+        "max": [
+          14.416560173034668,
+          15.283320426940918,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "র্ক্",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"র্ক্\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"র্ক্\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          -4.46976
+        ],
+        [
+          13.7856,
+          19.7606
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          13.45,
+          0
+        ]
+      ],
+      "volume": 69.65853860354818,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          -4.466639995574951,
+          0
+        ],
+        "max": [
+          13.616640090942383,
+          15.283320426940918,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "কিঁ",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"কিঁ\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"কিঁ\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          0
+        ],
+        [
+          18.2189,
+          15.2909
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          17.8832,
+          0
+        ]
+      ],
+      "volume": 95.56867886770078,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          0,
+          0
+        ],
+        "max": [
+          18.04991912841797,
+          15.283320426940918,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "বাংলা",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"বাংলা\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"বাংলা\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          -0.68352
+        ],
+        [
+          38.6192,
+          12.1574
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          38.2832,
+          0
+        ]
+      ],
+      "volume": 143.36960241850693,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          -0.6832799911499023,
+          0
+        ],
+        "max": [
+          38.449920654296875,
+          11.466719627380371,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "বাংলাদেশ",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"বাংলাদেশ\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"বাংলাদেশ\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          -0.68352
+        ],
+        [
+          65.7198,
+          12.1574
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          65.3833,
+          0
+        ]
+      ],
+      "volume": 240.09717588807212,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          -0.6832799911499023,
+          0
+        ],
+        "max": [
+          65.55000305175781,
+          11.466719627380371,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "বর্ণ",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"বর্ণ\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"বর্ণ\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          0
+        ],
+        [
+          21.2545,
+          15.2909
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          20.2667,
+          0
+        ]
+      ],
+      "volume": 80.93932398469826,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          0,
+          0
+        ],
+        "max": [
+          21.08340072631836,
+          15.283320426940918,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "গ্রন্থ",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"গ্রন্থ\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"গ্রন্থ\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.76032,
+          -1.95072
+        ],
+        [
+          21.7781,
+          13.4246
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          22.3667,
+          0
+        ]
+      ],
+      "volume": 99.95578058016125,
+      "bounds": {
+        "min": [
+          0.7666800022125244,
+          -1.9500000476837158,
+          0
+        ],
+        "max": [
+          22.53335952758789,
+          11.466719627380371,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "শক্তি",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"শক্তি\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"শক্তি\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.1536,
+          0
+        ],
+        [
+          31.5374,
+          15.2909
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          31.2167,
+          0
+        ]
+      ],
+      "volume": 137.69653751321076,
+      "bounds": {
+        "min": [
+          -0.15000000596046448,
+          0,
+          0
+        ],
+        "max": [
+          31.383359909057617,
+          15.283320426940918,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "সুন্দর",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"সুন্দর\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"সুন্দর\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          -4.52352
+        ],
+        [
+          36.5759,
+          14.8915
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          36.2334,
+          0
+        ]
+      ],
+      "volume": 158.6719138882782,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          -4.516679763793945,
+          0
+        ],
+        "max": [
+          36.400081634521484,
+          10.366680145263672,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "র্গ্যো",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"র্গ্যো\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"র্গ্যো\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.81408,
+          -0.86784
+        ],
+        [
+          24.7363,
+          16.1587
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          25.3834,
+          0
+        ]
+      ],
+      "volume": 102.21980421343075,
+      "bounds": {
+        "min": [
+          0.8167200088500977,
+          -0.8666399717330933,
+          0
+        ],
+        "max": [
+          25.550039291381836,
+          15.283320426940918,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "কো কি",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"কো কি\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"কো কি\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.81408,
+          -0.08448
+        ],
+        [
+          45.2191,
+          15.3754
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          45.8665,
+          0
+        ]
+      ],
+      "volume": 180.87887222372353,
+      "bounds": {
+        "min": [
+          0.8167200088500977,
+          -0.08327999711036682,
+          0
+        ],
+        "max": [
+          46.033199310302734,
+          15.283320426940918,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "র্ক্ষি",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"র্ক্ষি\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"র্ক্ষি\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          0
+        ],
+        [
+          20.0928,
+          15.2909
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          19.75,
+          0
+        ]
+      ],
+      "volume": 108.0472985998906,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          0,
+          0
+        ],
+        "max": [
+          19.91663932800293,
+          15.283320426940918,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "ককে",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"ককে\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ককে\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          -0.08448
+        ],
+        [
+          33.0023,
+          10.4525
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          32.6666,
+          0
+        ]
+      ],
+      "volume": 132.93796868206664,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          -0.08327999711036682,
+          0
+        ],
+        "max": [
+          32.83332061767578,
+          10.366680145263672,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "ক কে",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"ক কে\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ক কে\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          -0.08448
+        ],
+        [
+          37.3356,
+          10.4525
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          37,
+          0
+        ]
+      ],
+      "volume": 128.7498944421353,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          -0.08327999711036682,
+          0
+        ],
+        "max": [
+          37.16664123535156,
+          10.366680145263672,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "১কে",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"১কে\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"১কে\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          2.04288,
+          -0.08448
+        ],
+        [
+          27.2071,
+          10.6061
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          29.0833,
+          0
+        ]
+      ],
+      "volume": 97.67552541975834,
+      "bounds": {
+        "min": [
+          2.049959897994995,
+          -0.08327999711036682,
+          0
+        ],
+        "max": [
+          29.25,
+          10.516679763793945,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "-কে",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"-কে\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"-কে\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          10.814,
+          -0.08448
+        ],
+        [
+          18.5693,
+          10.4525
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          29.2166,
+          0
+        ]
+      ],
+      "volume": 73.56048109193796,
+      "bounds": {
+        "min": [
+          10.816679954528809,
+          -0.08327999711036682,
+          0
+        ],
+        "max": [
+          29.383319854736328,
+          10.366680145263672,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "্কে",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"্কে\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"্কে\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.86016,
+          -4.46976
+        ],
+        [
+          27.0232,
+          14.8378
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          27.7166,
+          0
+        ]
+      ],
+      "volume": 90.31603092966634,
+      "bounds": {
+        "min": [
+          0.8666399717330933,
+          -4.466639995574951,
+          0
+        ],
+        "max": [
+          27.883319854736328,
+          10.366680145263672,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "াকে",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"াকে\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"াকে\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.86016,
+          -0.08448
+        ],
+        [
+          31.4564,
+          11.5584
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          32.1499,
+          0
+        ]
+      ],
+      "volume": 102.06494491346609,
+      "bounds": {
+        "min": [
+          0.8666399717330933,
+          -0.08327999711036682,
+          0
+        ],
+        "max": [
+          32.31660079956055,
+          11.466719627380371,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "কে কে",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"কে কে\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"কে কে\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.81408,
+          -0.08448
+        ],
+        [
+          42.1193,
+          10.4525
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          42.7667,
+          0
+        ]
+      ],
+      "volume": 147.12095664321018,
+      "bounds": {
+        "min": [
+          0.8167200088500977,
+          -0.08327999711036682,
+          0
+        ],
+        "max": [
+          42.9333610534668,
+          10.366680145263672,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "কে‍কে",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"কে‍কে\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"কে‍কে\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.81408,
+          -0.08448
+        ],
+        [
+          37.786,
+          10.4525
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          38.4334,
+          0
+        ]
+      ],
+      "volume": 151.3090336269761,
+      "bounds": {
+        "min": [
+          0.8167200088500977,
+          -0.08327999711036682,
+          0
+        ],
+        "max": [
+          38.600040435791016,
+          10.366680145263672,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "কে‌কে",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"কে‌কে\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"কে‌কে\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.81408,
+          -0.08448
+        ],
+        [
+          37.786,
+          10.4525
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          38.4334,
+          0
+        ]
+      ],
+      "volume": 151.3090336269761,
+      "bounds": {
+        "min": [
+          0.8167200088500977,
+          -0.08327999711036682,
+          0
+        ],
+        "max": [
+          38.600040435791016,
+          10.366680145263672,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "ক।কে",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"ক।কে\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ক।কে\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          -0.08448
+        ],
+        [
+          43.0022,
+          10.4525
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          42.6666,
+          0
+        ]
+      ],
+      "volume": 128.74990215459522,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          -0.08327999711036682,
+          0
+        ],
+        "max": [
+          42.83327865600586,
+          10.366680145263672,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "ক\nকে",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"ক\\nকে\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ক\\nকে\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          -0.08448
+        ],
+        [
+          43.0022,
+          10.4525
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          42.6666,
+          0
+        ]
+      ],
+      "volume": 128.74990215459522,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          -0.08327999711036682,
+          0
+        ],
+        "max": [
+          42.83327865600586,
+          10.366680145263672,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "র্কে",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"র্কে\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"র্কে\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.81408,
+          -0.08448
+        ],
+        [
+          18.5693,
+          15.3754
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          19.2167,
+          0
+        ]
+      ],
+      "volume": 81.39073029310954,
+      "bounds": {
+        "min": [
+          0.8167200088500977,
+          -0.08327999711036682,
+          0
+        ],
+        "max": [
+          19.383359909057617,
+          15.283320426940918,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "র্কৈ",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"র্কৈ\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"র্কৈ\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.5376,
+          -0.08448
+        ],
+        [
+          19.921,
+          15.3754
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          19.2167,
+          0
+        ]
+      ],
+      "volume": 91.73545310037464,
+      "bounds": {
+        "min": [
+          -0.5332800149917603,
+          -0.08327999711036682,
+          0
+        ],
+        "max": [
+          19.383359909057617,
+          15.283320426940918,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "ক্কো",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"ক্কো\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ক্কো\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.81408,
+          -0.72192
+        ],
+        [
+          22.3196,
+          12.1958
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          22.9667,
+          0
+        ]
+      ],
+      "volume": 103.21902049677205,
+      "bounds": {
+        "min": [
+          0.8167200088500977,
+          -0.7166399955749512,
+          0
+        ],
+        "max": [
+          23.133359909057617,
+          11.466719627380371,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "র্ক্যো",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"র্ক্যো\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"র্ক্যো\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.81408,
+          -0.86784
+        ],
+        [
+          27.253,
+          16.1587
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          27.9,
+          0
+        ]
+      ],
+      "volume": 119.09975371646908,
+      "bounds": {
+        "min": [
+          0.8167200088500977,
+          -0.8666399717330933,
+          0
+        ],
+        "max": [
+          28.066680908203125,
+          15.283320426940918,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "র্‍ক",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"র্‍ক\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"র্‍ক\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          -4.46976
+        ],
+        [
+          23.719,
+          14.8378
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          23.3833,
+          0
+        ]
+      ],
+      "volume": 104.8915393845277,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          -4.466639995574951,
+          0
+        ],
+        "max": [
+          23.549999237060547,
+          10.366680145263672,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "র্‌ক",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"র্‌ক\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"র্‌ক\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          -4.46976
+        ],
+        [
+          23.719,
+          14.8378
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          23.3833,
+          0
+        ]
+      ],
+      "volume": 104.8915393845277,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          -4.466639995574951,
+          0
+        ],
+        "max": [
+          23.549999237060547,
+          10.366680145263672,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "ৰ্ক",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"ৰ্ক\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ৰ্ক\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          0
+        ],
+        [
+          13.7856,
+          15.2909
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          13.45,
+          0
+        ]
+      ],
+      "volume": 63.01969063060093,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          0,
+          0
+        ],
+        "max": [
+          13.616640090942383,
+          15.283320426940918,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "ৰ্কি",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"ৰ্কি\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ৰ্কি\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          0
+        ],
+        [
+          18.2189,
+          15.2909
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          17.8832,
+          0
+        ]
+      ],
+      "volume": 95.78226875832915,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          0,
+          0
+        ],
+        "max": [
+          18.04991912841797,
+          15.283320426940918,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "ৰ্য",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"ৰ্য\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ৰ্য\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          0
+        ],
+        [
+          12.4379,
+          15.2909
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          10.4334,
+          0
+        ]
+      ],
+      "volume": 51.29398028197634,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          0,
+          0
+        ],
+        "max": [
+          12.266759872436523,
+          15.283320426940918,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "খণ্ড",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"খণ্ড\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"খণ্ড\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.81408,
+          0
+        ],
+        [
+          22.137,
+          11.4739
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          23.9,
+          0
+        ]
+      ],
+      "volume": 86.6528436549702,
+      "bounds": {
+        "min": [
+          0.8167200088500977,
+          0,
+          0
+        ],
+        "max": [
+          22.950000762939453,
+          11.466719627380371,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "ৎ",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"ৎ\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ৎ\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.82944,
+          -0.16896
+        ],
+        [
+          8.3712,
+          10.6598
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.75004,
+          0
+        ]
+      ],
+      "volume": 30.285946332411406,
+      "bounds": {
+        "min": [
+          0.8332799673080444,
+          -0.1666800081729889,
+          0
+        ],
+        "max": [
+          9.200039863586426,
+          10.483320236206055,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "ক্ষ্ম",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"ক্ষ্ম\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ক্ষ্ম\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          -2.01984
+        ],
+        [
+          18.1094,
+          12.3878
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          17.7667,
+          0
+        ]
+      ],
+      "volume": 90.10017420223441,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          -2.0167200565338135,
+          0
+        ],
+        "max": [
+          17.933399200439453,
+          10.366680145263672,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "হ্ম",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"হ্ম\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"হ্ম\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          0
+        ],
+        [
+          15.8899,
+          10.368
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          15.55,
+          0
+        ]
+      ],
+      "volume": 67.78773844022517,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          0,
+          0
+        ],
+        "max": [
+          15.71664047241211,
+          10.366680145263672,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "দ্ব",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"দ্ব\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"দ্ব\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          -1.95072
+        ],
+        [
+          10.6214,
+          12.3187
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          10.2834,
+          0
+        ]
+      ],
+      "volume": 49.76403811660314,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          -1.9500000476837158,
+          0
+        ],
+        "max": [
+          10.449959754943848,
+          10.366680145263672,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "ন্দ্র",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"ন্দ্র\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ন্দ্র\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          -0.99072
+        ],
+        [
+          15.2755,
+          11.3587
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          14.9334,
+          0
+        ]
+      ],
+      "volume": 67.07460671845443,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          -0.9832800030708313,
+          0
+        ],
+        "max": [
+          15.099960327148438,
+          10.366680145263672,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "ন্দ্রি",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"ন্দ্রি\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ন্দ্রি\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          -0.99072
+        ],
+        [
+          19.7088,
+          16.2816
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          19.3667,
+          0
+        ]
+      ],
+      "volume": 105.03446527105432,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          -0.9832800030708313,
+          0
+        ],
+        "max": [
+          19.533239364624023,
+          15.283320426940918,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "প্রক্রিয়া",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"প্রক্রিয়া\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"প্রক্রিয়া\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.74496,
+          -0.72192
+        ],
+        [
+          46.8054,
+          16.0128
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          47.3833,
+          0
+        ]
+      ],
+      "volume": 219.0543204653579,
+      "bounds": {
+        "min": [
+          0.75,
+          -0.7166399955749512,
+          0
+        ],
+        "max": [
+          47.54999923706055,
+          15.283320426940918,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "ক়",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"ক়\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ক়\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          -0.10752
+        ],
+        [
+          13.7856,
+          10.4755
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          13.45,
+          0
+        ]
+      ],
+      "volume": 58.24026159099257,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          -0.10007999837398529,
+          0
+        ],
+        "max": [
+          13.616640090942383,
+          10.366680145263672,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "ড়",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"ড়\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ড়\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          -2.48832
+        ],
+        [
+          12.2035,
+          12.8563
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          11.8667,
+          0
+        ]
+      ],
+      "volume": 51.063021818591295,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          -2.4834001064300537,
+          0
+        ],
+        "max": [
+          12.03335952758789,
+          10.366680145263672,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "ঢ়",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"ঢ়\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ঢ়\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          -2.5344
+        ],
+        [
+          9.792,
+          12.9024
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.45,
+          0
+        ]
+      ],
+      "volume": 38.90802078383814,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          -2.5333199501037598,
+          0
+        ],
+        "max": [
+          9.616680145263672,
+          10.366680145263672,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "ড়ি",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"ড়ি\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ড়ি\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          -2.48832
+        ],
+        [
+          16.6368,
+          17.7792
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          16.3,
+          0
+        ]
+      ],
+      "volume": 84.80364521023014,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          -2.4834001064300537,
+          0
+        ],
+        "max": [
+          16.46664047241211,
+          15.283320426940918,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "ং",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"ং\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ং\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.86016,
+          -0.68352
+        ],
+        [
+          14.7131,
+          11.0515
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          15.7999,
+          0
+        ]
+      ],
+      "volume": 27.02327127954076,
+      "bounds": {
+        "min": [
+          0.8666399717330933,
+          -0.6832799911499023,
+          0
+        ],
+        "max": [
+          15.56663990020752,
+          10.366680145263672,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "ঃ",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"ঃ\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ঃ\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.86016,
+          0
+        ],
+        [
+          13.6456,
+          10.368
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          15.7999,
+          0
+        ]
+      ],
+      "volume": 29.98495422976817,
+      "bounds": {
+        "min": [
+          0.8666399717330933,
+          0,
+          0
+        ],
+        "max": [
+          14.499959945678711,
+          10.366680145263672,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "ঁ",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"ঁ\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ঁ\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.86016,
+          1.79712
+        ],
+        [
+          8.34636,
+          12.7565
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.49996,
+          0
+        ]
+      ],
+      "volume": 15.888126780466674,
+      "bounds": {
+        "min": [
+          0.8666399717330933,
+          1.7999999523162842,
+          0
+        ],
+        "max": [
+          9.199919700622559,
+          14.550000190734863,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "ৃ",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"ৃ\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ৃ\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.86016,
+          -4.52352
+        ],
+        [
+          8.22348,
+          13.0944
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.49996,
+          0
+        ]
+      ],
+      "volume": 16.784935651243114,
+      "bounds": {
+        "min": [
+          0.8666399717330933,
+          -4.516679763793945,
+          0
+        ],
+        "max": [
+          9.083279609680176,
+          8.566679954528809,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "ে",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"ে\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ে\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.81408,
+          -0.08448
+        ],
+        [
+          12.5866,
+          10.4525
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          14.2667,
+          0
+        ]
+      ],
+      "volume": 24.299523891928132,
+      "bounds": {
+        "min": [
+          0.8167200088500977,
+          -0.08327999711036682,
+          0
+        ],
+        "max": [
+          13.400039672851562,
+          10.366680145263672,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "কৈঁ",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"কৈঁ\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"কৈঁ\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.5376,
+          -0.08448
+        ],
+        [
+          19.921,
+          15.2909
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          19.2167,
+          0
+        ]
+      ],
+      "volume": 94.25916372349349,
+      "bounds": {
+        "min": [
+          -0.5332800149917603,
+          -0.08327999711036682,
+          0
+        ],
+        "max": [
+          19.383359909057617,
+          15.200039863586426,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "র্কিঁ",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"র্কিঁ\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"র্কিঁ\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          0
+        ],
+        [
+          20.9092,
+          15.2909
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          17.8832,
+          0
+        ]
+      ],
+      "volume": 107.09546931325102,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          0,
+          0
+        ],
+        "max": [
+          20.733240127563477,
+          15.283320426940918,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "র্কি্",
+      "direction": "ltr",
+      "source": "use <bengali.ttf> m=textmetrics(\"র্কি্\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"র্কি্\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          -4.46976
+        ],
+        [
+          18.2189,
+          19.7606
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          17.8832,
+          0
+        ]
+      ],
+      "volume": 102.42111925452694,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          -4.466639995574951,
+          0
+        ],
+        "max": [
+          18.04991912841797,
+          15.283320426940918,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "কি",
+      "direction": "rtl",
+      "source": "use <bengali.ttf> m=textmetrics(\"কি\",size=12,font=\"SCAD Bengali Fixture\",direction=\"rtl\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"কি\",size=12,font=\"SCAD Bengali Fixture\",direction=\"rtl\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          0
+        ],
+        [
+          18.2189,
+          15.2909
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          17.8832,
+          0
+        ]
+      ],
+      "volume": 88.93004854528473,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          0,
+          0
+        ],
+        "max": [
+          18.04991912841797,
+          15.283320426940918,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "র্কো",
+      "direction": "rtl",
+      "source": "use <bengali.ttf> m=textmetrics(\"র্কো\",size=12,font=\"SCAD Bengali Fixture\",direction=\"rtl\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"র্কো\",size=12,font=\"SCAD Bengali Fixture\",direction=\"rtl\",$fn=12);",
+      "metrics": [
+        [
+          0.81408,
+          -4.46976
+        ],
+        [
+          34.6432,
+          15.9437
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          33.5833,
+          0
+        ]
+      ],
+      "volume": 141.65091155868473,
+      "bounds": {
+        "min": [
+          0.8167200088500977,
+          -4.466639995574951,
+          0
+        ],
+        "max": [
+          35.45003890991211,
+          11.466719627380371,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "বাংলা",
+      "direction": "rtl",
+      "source": "use <bengali.ttf> m=textmetrics(\"বাংলা\",size=12,font=\"SCAD Bengali Fixture\",direction=\"rtl\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"বাংলা\",size=12,font=\"SCAD Bengali Fixture\",direction=\"rtl\",$fn=12);",
+      "metrics": [
+        [
+          -0.16896,
+          -0.68352
+        ],
+        [
+          38.2255,
+          12.1574
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          38.2832,
+          0
+        ]
+      ],
+      "volume": 142.97513879427808,
+      "bounds": {
+        "min": [
+          -0.1666800081729889,
+          -0.6832799911499023,
+          0
+        ],
+        "max": [
+          38.04996109008789,
+          11.466719627380371,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "কি",
+      "direction": "ttb",
+      "source": "use <bengali.ttf> m=textmetrics(\"কি\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ttb\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"কি\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ttb\",$fn=12);",
+      "metrics": [
+        [
+          -6.89388,
+          -38.3
+        ],
+        [
+          16.4276,
+          34.9076
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -44.1667
+        ]
+      ],
+      "volume": 89.32453918544232,
+      "bounds": {
+        "min": [
+          -6.891600131988525,
+          -38.30004119873047,
+          0
+        ],
+        "max": [
+          9.53339958190918,
+          -3.3999600410461426,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "র্কো",
+      "direction": "ttb",
+      "source": "use <bengali.ttf> m=textmetrics(\"র্কো\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ttb\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"র্কো\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ttb\",$fn=12);",
+      "metrics": [
+        [
+          -6.89388,
+          -83.0168
+        ],
+        [
+          13.7856,
+          77.2015
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -88.3334
+        ]
+      ],
+      "volume": 100.56732793925507,
+      "bounds": {
+        "min": [
+          -6.891600131988525,
+          -83.01683807373047,
+          0
+        ],
+        "max": [
+          6.891719818115234,
+          -5.8166399002075195,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "বাংলা",
+      "direction": "ttb",
+      "source": "use <bengali.ttf> m=textmetrics(\"বাংলা\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ttb\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"বাংলা\",size=12,font=\"SCAD Bengali Fixture\",direction=\"ttb\",$fn=12);",
+      "metrics": [
+        [
+          -6.26064,
+          -105.1
+        ],
+        [
+          12.5261,
+          99.2515
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -110.417
+        ]
+      ],
+      "volume": 144.1574380813646,
+      "bounds": {
+        "min": [
+          -6.258359909057617,
+          -105.1001968383789,
+          0
+        ],
+        "max": [
+          6.258359909057617,
+          -5.849999904632568,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "কি",
+      "direction": "btt",
+      "source": "use <bengali.ttf> m=textmetrics(\"কি\",size=12,font=\"SCAD Bengali Fixture\",direction=\"btt\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"কি\",size=12,font=\"SCAD Bengali Fixture\",direction=\"btt\",$fn=12);",
+      "metrics": [
+        [
+          -6.89388,
+          -38.3
+        ],
+        [
+          16.4276,
+          34.9076
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -44.1667
+        ]
+      ],
+      "volume": 89.32453918544232,
+      "bounds": {
+        "min": [
+          -6.891600131988525,
+          -38.30004119873047,
+          0
+        ],
+        "max": [
+          9.53339958190918,
+          -3.3999600410461426,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "র্কো",
+      "direction": "btt",
+      "source": "use <bengali.ttf> m=textmetrics(\"র্কো\",size=12,font=\"SCAD Bengali Fixture\",direction=\"btt\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"র্কো\",size=12,font=\"SCAD Bengali Fixture\",direction=\"btt\",$fn=12);",
+      "metrics": [
+        [
+          -6.89388,
+          -86.8865
+        ],
+        [
+          13.7856,
+          81.0712
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -110.417
+        ]
+      ],
+      "volume": 142.8336392034849,
+      "bounds": {
+        "min": [
+          -6.891600131988525,
+          -86.88336181640625,
+          0
+        ],
+        "max": [
+          6.891719818115234,
+          -5.8166399002075195,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "বাংলা",
+      "direction": "btt",
+      "source": "use <bengali.ttf> m=textmetrics(\"বাংলা\",size=12,font=\"SCAD Bengali Fixture\",direction=\"btt\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"বাংলা\",size=12,font=\"SCAD Bengali Fixture\",direction=\"btt\",$fn=12);",
+      "metrics": [
+        [
+          -6.26064,
+          -104.9
+        ],
+        [
+          12.5261,
+          99.0516
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -110.417
+        ]
+      ],
+      "volume": 144.15745559828588,
+      "bounds": {
+        "min": [
+          -6.258359909057617,
+          -104.90003967285156,
+          0
+        ],
+        "max": [
+          6.258359909057617,
+          -5.849999904632568,
+          1
+        ]
+      },
+      "family": "SCAD Bengali Fixture"
+    },
+    {
+      "text": "ক",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"ক\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ক\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -0.22272
+        ],
+        [
+          12.6874,
+          10.5907
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          11.7167,
+          0
+        ]
+      ],
+      "volume": 45.12616926839231,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -0.21671999990940094,
+          0
+        ],
+        "max": [
+          12.200039863586426,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "কি",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"কি\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"কি\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -0.4224
+        ],
+        [
+          16.254,
+          15.7594
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          15.2833,
+          0
+        ]
+      ],
+      "volume": 70.89821827326818,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -0.4166399836540222,
+          0
+        ],
+        "max": [
+          15.766679763793945,
+          15.333359718322754,
+          1
+        ]
+      }
+    },
+    {
+      "text": "কী",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"কী\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"কী\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -0.4224
+        ],
+        [
+          14.4354,
+          15.7286
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          14.95,
+          0
+        ]
+      ],
+      "volume": 75.62078378827593,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -0.4166399836540222,
+          0
+        ],
+        "max": [
+          13.949999809265137,
+          15.300000190734863,
+          1
+        ]
+      }
+    },
+    {
+      "text": "কে",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"কে\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"কে\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.05984,
+          -0.23808
+        ],
+        [
+          17.3771,
+          10.6061
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          17.9501,
+          0
+        ]
+      ],
+      "volume": 64.3714908772924,
+      "bounds": {
+        "min": [
+          1.0666799545288086,
+          -0.2332800030708313,
+          0
+        ],
+        "max": [
+          18.433439254760742,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "কৈ",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"কৈ\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"কৈ\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.68352,
+          -0.23808
+        ],
+        [
+          19.3704,
+          15.529
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          18.2,
+          0
+        ]
+      ],
+      "volume": 75.06261245840828,
+      "bounds": {
+        "min": [
+          -0.6832799911499023,
+          -0.2332800030708313,
+          0
+        ],
+        "max": [
+          18.683399200439453,
+          15.283320426940918,
+          1
+        ]
+      }
+    },
+    {
+      "text": "কো",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"কো\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"কো\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.05984,
+          -0.4224
+        ],
+        [
+          19.1251,
+          12.0576
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          21.1834,
+          0
+        ]
+      ],
+      "volume": 75.87915755595353,
+      "bounds": {
+        "min": [
+          1.0666799545288086,
+          -0.4166399836540222,
+          0
+        ],
+        "max": [
+          20.183399200439453,
+          11.633399963378906,
+          1
+        ]
+      }
+    },
+    {
+      "text": "কৌ",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"কৌ\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"কৌ\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.05984,
+          -0.384
+        ],
+        [
+          19.1251,
+          15.6749
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          21.1834,
+          0
+        ]
+      ],
+      "volume": 88.45520187390338,
+      "bounds": {
+        "min": [
+          1.0666799545288086,
+          -0.3832800090312958,
+          0
+        ],
+        "max": [
+          20.183399200439453,
+          15.283320426940918,
+          1
+        ]
+      }
+    },
+    {
+      "text": "ক্র",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"ক্র\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ক্র\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -0.89088
+        ],
+        [
+          15.6518,
+          11.2589
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          14.6833,
+          0
+        ]
+      ],
+      "volume": 58.574789273192145,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -0.8833199739456177,
+          0
+        ],
+        "max": [
+          15.166680335998535,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "র্ক",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"র্ক\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"র্ক\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -0.22272
+        ],
+        [
+          12.6874,
+          14.8774
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          11.7167,
+          0
+        ]
+      ],
+      "volume": 50.115754169098246,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -0.21671999990940094,
+          0
+        ],
+        "max": [
+          12.200039863586426,
+          14.650079727172852,
+          1
+        ]
+      }
+    },
+    {
+      "text": "র্কি",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"র্কি\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"র্কি\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.32256,
+          -0.4224
+        ],
+        [
+          16.0927,
+          15.7594
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          15.2833,
+          0
+        ]
+      ],
+      "volume": 74.94270432603302,
+      "bounds": {
+        "min": [
+          -0.31668001413345337,
+          -0.4166399836540222,
+          0
+        ],
+        "max": [
+          15.766679763793945,
+          15.333359718322754,
+          1
+        ]
+      }
+    },
+    {
+      "text": "র্কো",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"র্কো\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"র্কো\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.05984,
+          -0.4224
+        ],
+        [
+          19.1251,
+          15.077
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          21.1834,
+          0
+        ]
+      ],
+      "volume": 80.86874279042604,
+      "bounds": {
+        "min": [
+          1.0666799545288086,
+          -0.4166399836540222,
+          0
+        ],
+        "max": [
+          20.183399200439453,
+          14.650079727172852,
+          1
+        ]
+      }
+    },
+    {
+      "text": "ক্ষ",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"ক্ষ\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ক্ষ\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -0.22272
+        ],
+        [
+          13.5706,
+          10.5907
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.6,
+          0
+        ]
+      ],
+      "volume": 51.2234622965677,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -0.21671999990940094,
+          0
+        ],
+        "max": [
+          13.083359718322754,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "ক্ষি",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"ক্ষি\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ক্ষি\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -0.4224
+        ],
+        [
+          17.1372,
+          15.7133
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          16.1666,
+          0
+        ]
+      ],
+      "volume": 77.99151369122997,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -0.4166399836540222,
+          0
+        ],
+        "max": [
+          16.649999618530273,
+          15.283320426940918,
+          1
+        ]
+      }
+    },
+    {
+      "text": "ক্ত",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"ক্ত\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ক্ত\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -0.02304
+        ],
+        [
+          15.8208,
+          10.391
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          14.85,
+          0
+        ]
+      ],
+      "volume": 60.60783967937398,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -0.016680002212524414,
+          0
+        ],
+        "max": [
+          15.333359718322754,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "ক্তি",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"ক্তি\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ক্তি\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -0.4224
+        ],
+        [
+          19.3874,
+          15.7594
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          18.4166,
+          0
+        ]
+      ],
+      "volume": 86.3798945342289,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -0.4166399836540222,
+          0
+        ],
+        "max": [
+          18.899999618530273,
+          15.333359718322754,
+          1
+        ]
+      }
+    },
+    {
+      "text": "জ্ঞ",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"জ্ঞ\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"জ্ঞ\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          0.94464
+        ],
+        [
+          15.1526,
+          9.42336
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          14.1834,
+          0
+        ]
+      ],
+      "volume": 61.40885327797838,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          0.9500399827957153,
+          0
+        ],
+        "max": [
+          14.666640281677246,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "ত্র",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"ত্র\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ত্র\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -0.89088
+        ],
+        [
+          11.5507,
+          11.2589
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          10.5834,
+          0
+        ]
+      ],
+      "volume": 42.65426317195297,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -0.8833199739456177,
+          0
+        ],
+        "max": [
+          11.06663990020752,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "স্ত্র",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"স্ত্র\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"স্ত্র\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -2.21952
+        ],
+        [
+          12.4877,
+          12.5875
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          11.5166,
+          0
+        ]
+      ],
+      "volume": 57.668267041601275,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -2.216639995574951,
+          0
+        ],
+        "max": [
+          12,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "শ্রী",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"শ্রী\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"শ্রী\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -0.4224
+        ],
+        [
+          14.8021,
+          15.7286
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          15.3167,
+          0
+        ]
+      ],
+      "volume": 82.12775113325192,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -0.4166399836540222,
+          0
+        ],
+        "max": [
+          14.316720008850098,
+          15.300000190734863,
+          1
+        ]
+      }
+    },
+    {
+      "text": "ক্য",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"ক্য\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ক্য\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -0.70656
+        ],
+        [
+          17.4383,
+          11.0746
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          16.4666,
+          0
+        ]
+      ],
+      "volume": 62.061905512413794,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -0.6999599933624268,
+          0
+        ],
+        "max": [
+          16.950000762939453,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "ক্যো",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"ক্যো\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ক্যো\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.05984,
+          -0.70656
+        ],
+        [
+          23.8751,
+          12.3418
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          25.9333,
+          0
+        ]
+      ],
+      "volume": 92.81489340757113,
+      "bounds": {
+        "min": [
+          1.0666799545288086,
+          -0.6999599933624268,
+          0
+        ],
+        "max": [
+          24.933359146118164,
+          11.633399963378906,
+          1
+        ]
+      }
+    },
+    {
+      "text": "র্য",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"র্য\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"র্য\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -0.22272
+        ],
+        [
+          11.537,
+          14.8774
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.88336,
+          0
+        ]
+      ],
+      "volume": 38.58733149470651,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -0.21671999990940094,
+          0
+        ],
+        "max": [
+          11.050080299377441,
+          14.650079727172852,
+          1
+        ]
+      }
+    },
+    {
+      "text": "র্‍য",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"র্‍য\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"র্‍য\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -3.9552
+        ],
+        [
+          18.3701,
+          14.3232
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          17.4,
+          0
+        ]
+      ],
+      "volume": 72.65512272257837,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -3.950040102005005,
+          0
+        ],
+        "max": [
+          17.883359909057617,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "র্‌য",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"র্‌য\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"র্‌য\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -3.9552
+        ],
+        [
+          18.3701,
+          14.3232
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          17.4,
+          0
+        ]
+      ],
+      "volume": 72.65512272257837,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -3.950040102005005,
+          0
+        ],
+        "max": [
+          17.883359909057617,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "ক্",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"ক্\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ক্\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -3.95508
+        ],
+        [
+          12.6874,
+          14.3231
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          11.7167,
+          0
+        ]
+      ],
+      "volume": 49.37060675504148,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -3.950040102005005,
+          0
+        ],
+        "max": [
+          12.200039863586426,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "ক্‍",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"ক্‍\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ক্‍\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          2.69568
+        ],
+        [
+          11.0208,
+          7.67232
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          10.05,
+          0
+        ]
+      ],
+      "volume": 33.58150984737661,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          2.700000047683716,
+          0
+        ],
+        "max": [
+          10.53335952758789,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "ক্‌ক",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"ক্‌ক\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ক্‌ক\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -3.95508
+        ],
+        [
+          24.404,
+          14.3231
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          23.4334,
+          0
+        ]
+      ],
+      "volume": 94.15004344272425,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -3.950040102005005,
+          0
+        ],
+        "max": [
+          23.916719436645508,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "ি",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"ি\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ি\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -0.4224
+        ],
+        [
+          13.1897,
+          15.7594
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          13.5334,
+          0
+        ]
+      ],
+      "volume": 35.27022816252595,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -0.4166399836540222,
+          0
+        ],
+        "max": [
+          12.699959754943848,
+          15.333359718322754,
+          1
+        ]
+      }
+    },
+    {
+      "text": "িু",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"িু\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"িু\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -4.8
+        ],
+        [
+          13.1897,
+          20.137
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          13.5334,
+          0
+        ]
+      ],
+      "volume": 49.48191296238362,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -4.800000190734863,
+          0
+        ],
+        "max": [
+          12.699959754943848,
+          15.333359718322754,
+          1
+        ]
+      }
+    },
+    {
+      "text": "র্ক্",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"র্ক্\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"র্ক্\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -3.95508
+        ],
+        [
+          12.6874,
+          18.6097
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          11.7167,
+          0
+        ]
+      ],
+      "volume": 54.36019165574742,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -3.950040102005005,
+          0
+        ],
+        "max": [
+          12.200039863586426,
+          14.650079727172852,
+          1
+        ]
+      }
+    },
+    {
+      "text": "কিঁ",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"কিঁ\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"কিঁ\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -0.4224
+        ],
+        [
+          16.254,
+          15.7594
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          15.2833,
+          0
+        ]
+      ],
+      "volume": 77.68038624782935,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -0.4166399836540222,
+          0
+        ],
+        "max": [
+          15.766679763793945,
+          15.333359718322754,
+          1
+        ]
+      }
+    },
+    {
+      "text": "বাংলা",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"বাংলা\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"বাংলা\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -0.63744
+        ],
+        [
+          31.502,
+          12.2726
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          32.0166,
+          0
+        ]
+      ],
+      "volume": 111.78489074022801,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -0.6333600282669067,
+          0
+        ],
+        "max": [
+          31.016639709472656,
+          11.633399963378906,
+          1
+        ]
+      }
+    },
+    {
+      "text": "বাংলাদেশ",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"বাংলাদেশ\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"বাংলাদেশ\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -0.63744
+        ],
+        [
+          58.5704,
+          12.2726
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          57.6,
+          0
+        ]
+      ],
+      "volume": 201.9585803943173,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -0.6333600282669067,
+          0
+        ],
+        "max": [
+          58.08335876464844,
+          11.633399963378906,
+          1
+        ]
+      }
+    },
+    {
+      "text": "বর্ণ",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"বর্ণ\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"বর্ণ\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -0.4224
+        ],
+        [
+          20.0036,
+          14.777
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          17.9,
+          0
+        ]
+      ],
+      "volume": 65.4574903969993,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -0.4166399836540222,
+          0
+        ],
+        "max": [
+          19.516679763793945,
+          14.350079536437988,
+          1
+        ]
+      }
+    },
+    {
+      "text": "গ্রন্থ",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"গ্রন্থ\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"গ্রন্থ\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.82944,
+          -2.48832
+        ],
+        [
+          21.1108,
+          14.1235
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          21.45,
+          0
+        ]
+      ],
+      "volume": 90.11270289398759,
+      "bounds": {
+        "min": [
+          0.8332799673080444,
+          -2.4832799434661865,
+          0
+        ],
+        "max": [
+          21.933359146118164,
+          11.633399963378906,
+          1
+        ]
+      }
+    },
+    {
+      "text": "শক্তি",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"শক্তি\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"শক্তি\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -0.4224
+        ],
+        [
+          29.6375,
+          15.7594
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          28.6667,
+          0
+        ]
+      ],
+      "volume": 122.875249303163,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -0.4166399836540222,
+          0
+        ],
+        "max": [
+          29.150039672851562,
+          15.333359718322754,
+          1
+        ]
+      }
+    },
+    {
+      "text": "সুন্দর",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"সুন্দর\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"সুন্দর\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -3.98328
+        ],
+        [
+          32.5182,
+          14.3513
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          31.55,
+          0
+        ]
+      ],
+      "volume": 127.2259075557005,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -3.9832799434661865,
+          0
+        ],
+        "max": [
+          32.03340148925781,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "র্গ্যো",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"র্গ্যো\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"র্গ্যো\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.05984,
+          -0.70656
+        ],
+        [
+          22.325,
+          15.0612
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          24.3833,
+          0
+        ]
+      ],
+      "volume": 84.16146265128003,
+      "bounds": {
+        "min": [
+          1.0666799545288086,
+          -0.6999599933624268,
+          0
+        ],
+        "max": [
+          23.383319854736328,
+          14.350079536437988,
+          1
+        ]
+      }
+    },
+    {
+      "text": "কো কি",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"কো কি\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"কো কি\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.05984,
+          -0.4224
+        ],
+        [
+          40.1936,
+          15.7594
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          40.7666,
+          0
+        ]
+      ],
+      "volume": 146.777388837298,
+      "bounds": {
+        "min": [
+          1.0666799545288086,
+          -0.4166399836540222,
+          0
+        ],
+        "max": [
+          41.25,
+          15.333359718322754,
+          1
+        ]
+      }
+    },
+    {
+      "text": "র্ক্ষি",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"র্ক্ষি\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"র্ক্ষি\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -0.4224
+        ],
+        [
+          17.1372,
+          15.7133
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          16.1666,
+          0
+        ]
+      ],
+      "volume": 82.69437827947465,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -0.4166399836540222,
+          0
+        ],
+        "max": [
+          16.649999618530273,
+          15.283320426940918,
+          1
+        ]
+      }
+    },
+    {
+      "text": "ককে",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"ককে\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ককে\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -0.23808
+        ],
+        [
+          30.6374,
+          10.6061
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          29.6668,
+          0
+        ]
+      ],
+      "volume": 112.53799204391156,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -0.2332800030708313,
+          0
+        ],
+        "max": [
+          30.15011978149414,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "ক কে",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"ক কে\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ক কে\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -0.23808
+        ],
+        [
+          34.9374,
+          10.6061
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          33.9667,
+          0
+        ]
+      ],
+      "volume": 109.4976576522338,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -0.2332800030708313,
+          0
+        ],
+        "max": [
+          34.45008087158203,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "১কে",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"১কে\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"১কে\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.32864,
+          -0.23808
+        ],
+        [
+          25.8583,
+          10.6445
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          26.7001,
+          0
+        ]
+      ],
+      "volume": 87.72819890560235,
+      "bounds": {
+        "min": [
+          1.3333200216293335,
+          -0.2332800030708313,
+          0
+        ],
+        "max": [
+          27.18347930908203,
+          10.400039672851562,
+          1
+        ]
+      }
+    },
+    {
+      "text": "-কে",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"-কে\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"-কে\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          11.0598,
+          -0.23808
+        ],
+        [
+          17.3771,
+          10.6061
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          27.95,
+          0
+        ]
+      ],
+      "volume": 64.3714820381082,
+      "bounds": {
+        "min": [
+          11.06663990020752,
+          -0.2332800030708313,
+          0
+        ],
+        "max": [
+          28.433399200439453,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "্কে",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"্কে\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"্কে\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.82944,
+          -4.05504
+        ],
+        [
+          27.5742,
+          14.423
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          27.9168,
+          0
+        ]
+      ],
+      "volume": 81.16166010393957,
+      "bounds": {
+        "min": [
+          0.8332799673080444,
+          -4.050000190734863,
+          0
+        ],
+        "max": [
+          28.40015983581543,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "াকে",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"াকে\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"াকে\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.82944,
+          -0.4224
+        ],
+        [
+          31.1408,
+          12.0576
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          31.4834,
+          0
+        ]
+      ],
+      "volume": 89.71877367712918,
+      "bounds": {
+        "min": [
+          0.8332799673080444,
+          -0.4166399836540222,
+          0
+        ],
+        "max": [
+          31.966800689697266,
+          11.633399963378906,
+          1
+        ]
+      }
+    },
+    {
+      "text": "কে কে",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"কে কে\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"কে কে\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.05984,
+          -0.23808
+        ],
+        [
+          39.6271,
+          10.6061
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          40.2001,
+          0
+        ]
+      ],
+      "volume": 128.7429676164849,
+      "bounds": {
+        "min": [
+          1.0666799545288086,
+          -0.2332800030708313,
+          0
+        ],
+        "max": [
+          40.68347930908203,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "কে‍কে",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"কে‍কে\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"কে‍কে\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.05984,
+          -0.23808
+        ],
+        [
+          35.3272,
+          10.6061
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          35.9002,
+          0
+        ]
+      ],
+      "volume": 131.78330765952614,
+      "bounds": {
+        "min": [
+          1.0666799545288086,
+          -0.2332800030708313,
+          0
+        ],
+        "max": [
+          36.38351821899414,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "কে‌কে",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"কে‌কে\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"কে‌কে\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.05984,
+          -0.23808
+        ],
+        [
+          35.3272,
+          10.6061
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          35.9002,
+          0
+        ]
+      ],
+      "volume": 131.78330765952614,
+      "bounds": {
+        "min": [
+          1.0666799545288086,
+          -0.2332800030708313,
+          0
+        ],
+        "max": [
+          36.38351821899414,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "ক।কে",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"ক।কে\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ক।কে\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -0.23808
+        ],
+        [
+          40.6374,
+          10.6061
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          39.6667,
+          0
+        ]
+      ],
+      "volume": 109.49767931658825,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -0.2332800030708313,
+          0
+        ],
+        "max": [
+          40.150081634521484,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "ক\nকে",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"ক\\nকে\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ক\\nকে\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -0.23808
+        ],
+        [
+          40.6374,
+          10.6061
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          39.6667,
+          0
+        ]
+      ],
+      "volume": 109.49767931658825,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -0.2332800030708313,
+          0
+        ],
+        "max": [
+          40.150081634521484,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "র্কে",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"র্কে\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"র্কে\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.05984,
+          -0.23808
+        ],
+        [
+          17.3771,
+          14.8927
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          17.9501,
+          0
+        ]
+      ],
+      "volume": 69.36107611176494,
+      "bounds": {
+        "min": [
+          1.0666799545288086,
+          -0.2332800030708313,
+          0
+        ],
+        "max": [
+          18.433439254760742,
+          14.650079727172852,
+          1
+        ]
+      }
+    },
+    {
+      "text": "র্কৈ",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"র্কৈ\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"র্কৈ\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.68352,
+          -0.23808
+        ],
+        [
+          19.3704,
+          15.529
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          18.2,
+          0
+        ]
+      ],
+      "volume": 80.05219769288082,
+      "bounds": {
+        "min": [
+          -0.6832799911499023,
+          -0.2332800030708313,
+          0
+        ],
+        "max": [
+          18.683399200439453,
+          15.283320426940918,
+          1
+        ]
+      }
+    },
+    {
+      "text": "ক্কো",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"ক্কো\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ক্কো\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.05984,
+          -1.4208
+        ],
+        [
+          19.3751,
+          13.056
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          21.4333,
+          0
+        ]
+      ],
+      "volume": 89.77953521952071,
+      "bounds": {
+        "min": [
+          1.0666799545288086,
+          -1.4167200326919556,
+          0
+        ],
+        "max": [
+          20.433359146118164,
+          11.633399963378906,
+          1
+        ]
+      }
+    },
+    {
+      "text": "র্ক্যো",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"র্ক্যো\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"র্ক্যো\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.05984,
+          -0.70656
+        ],
+        [
+          23.8751,
+          15.3612
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          25.9333,
+          0
+        ]
+      ],
+      "volume": 97.80447864204368,
+      "bounds": {
+        "min": [
+          1.0666799545288086,
+          -0.6999599933624268,
+          0
+        ],
+        "max": [
+          24.933359146118164,
+          14.650079727172852,
+          1
+        ]
+      }
+    },
+    {
+      "text": "র্‍ক",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"র্‍ক\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"র্‍ক\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -3.9552
+        ],
+        [
+          21.204,
+          14.3232
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          20.2333,
+          0
+        ]
+      ],
+      "volume": 84.18895394915327,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -3.950040102005005,
+          0
+        ],
+        "max": [
+          20.7166805267334,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "র্‌ক",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"র্‌ক\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"র্‌ক\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -3.9552
+        ],
+        [
+          21.204,
+          14.3232
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          20.2333,
+          0
+        ]
+      ],
+      "volume": 84.18895394915327,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -3.950040102005005,
+          0
+        ],
+        "max": [
+          20.7166805267334,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "ৰ্ক",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"ৰ্ক\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ৰ্ক\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -0.22272
+        ],
+        [
+          12.6874,
+          14.8774
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          11.7167,
+          0
+        ]
+      ],
+      "volume": 50.115754169098246,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -0.21671999990940094,
+          0
+        ],
+        "max": [
+          12.200039863586426,
+          14.650079727172852,
+          1
+        ]
+      }
+    },
+    {
+      "text": "ৰ্কি",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"ৰ্কি\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ৰ্কি\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.32256,
+          -0.4224
+        ],
+        [
+          16.0927,
+          15.7594
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          15.2833,
+          0
+        ]
+      ],
+      "volume": 74.94270432603302,
+      "bounds": {
+        "min": [
+          -0.31668001413345337,
+          -0.4166399836540222,
+          0
+        ],
+        "max": [
+          15.766679763793945,
+          15.333359718322754,
+          1
+        ]
+      }
+    },
+    {
+      "text": "ৰ্য",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"ৰ্য\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ৰ্য\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -0.22272
+        ],
+        [
+          11.537,
+          14.8774
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.88336,
+          0
+        ]
+      ],
+      "volume": 38.58733149470651,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -0.21671999990940094,
+          0
+        ],
+        "max": [
+          11.050080299377441,
+          14.650079727172852,
+          1
+        ]
+      }
+    },
+    {
+      "text": "খণ্ড",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"খণ্ড\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"খণ্ড\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.576,
+          -0.22272
+        ],
+        [
+          21.3935,
+          11.8579
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          22.7166,
+          0
+        ]
+      ],
+      "volume": 84.34877710483042,
+      "bounds": {
+        "min": [
+          0.5833200216293335,
+          -0.21671999990940094,
+          0
+        ],
+        "max": [
+          21.96660041809082,
+          11.633399963378906,
+          1
+        ]
+      }
+    },
+    {
+      "text": "ৎ",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"ৎ\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ৎ\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.08288,
+          -0.66816
+        ],
+        [
+          7.68768,
+          10.9747
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.18336,
+          0
+        ]
+      ],
+      "volume": 28.745499672084488,
+      "bounds": {
+        "min": [
+          1.083359956741333,
+          -0.6667200326919556,
+          0
+        ],
+        "max": [
+          8.766719818115234,
+          10.299960136413574,
+          1
+        ]
+      }
+    },
+    {
+      "text": "ক্ষ্ম",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"ক্ষ্ম\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ক্ষ্ম\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -2.0352
+        ],
+        [
+          15.1219,
+          12.4032
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          14.15,
+          0
+        ]
+      ],
+      "volume": 66.78432651071702,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -2.0332798957824707,
+          0
+        ],
+        "max": [
+          14.633399963378906,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "হ্ম",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"হ্ম\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"হ্ম\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -0.22272
+        ],
+        [
+          13.5706,
+          10.5907
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.6,
+          0
+        ]
+      ],
+      "volume": 50.0713898355828,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -0.21671999990940094,
+          0
+        ],
+        "max": [
+          13.083359718322754,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "দ্ব",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"দ্ব\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"দ্ব\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -1.22112
+        ],
+        [
+          10.153,
+          11.5891
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.18336,
+          0
+        ]
+      ],
+      "volume": 39.88444827686354,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -1.2166800498962402,
+          0
+        ],
+        "max": [
+          9.666720390319824,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "ন্দ্র",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"ন্দ্র\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ন্দ্র\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -1.152
+        ],
+        [
+          14.4845,
+          11.52
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          13.5167,
+          0
+        ]
+      ],
+      "volume": 59.890169666028065,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -1.1499600410461426,
+          0
+        ],
+        "max": [
+          14.000040054321289,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "ন্দ্রি",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"ন্দ্রি\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ন্দ্রি\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -1.152
+        ],
+        [
+          18.0511,
+          16.489
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          17.0833,
+          0
+        ]
+      ],
+      "volume": 85.66222377406123,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -1.1499600410461426,
+          0
+        ],
+        "max": [
+          17.566680908203125,
+          15.333359718322754,
+          1
+        ]
+      }
+    },
+    {
+      "text": "প্রক্রিয়া",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"প্রক্রিয়া\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"প্রক্রিয়া\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.82944,
+          -0.89088
+        ],
+        [
+          39.4888,
+          16.2278
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          41.3166,
+          0
+        ]
+      ],
+      "volume": 176.98389700810264,
+      "bounds": {
+        "min": [
+          0.8332799673080444,
+          -0.8833199739456177,
+          0
+        ],
+        "max": [
+          40.3166389465332,
+          15.333359718322754,
+          1
+        ]
+      }
+    },
+    {
+      "text": "ক়",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"ক়\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ক়\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -0.22272
+        ],
+        [
+          12.6874,
+          10.5907
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          11.7167,
+          0
+        ]
+      ],
+      "volume": 48.47290735000616,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -0.21671999990940094,
+          0
+        ],
+        "max": [
+          12.200039863586426,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "ড়",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"ড়\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ড়\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -2.05056
+        ],
+        [
+          11.2742,
+          12.4186
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          10.3,
+          0
+        ]
+      ],
+      "volume": 39.281714908301694,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -2.049959897994995,
+          0
+        ],
+        "max": [
+          10.783320426940918,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "ঢ়",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"ঢ়\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ঢ়\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -2.21952
+        ],
+        [
+          9.28512,
+          12.5875
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.31672,
+          0
+        ]
+      ],
+      "volume": 33.74009553035812,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -2.216639995574951,
+          0
+        ],
+        "max": [
+          8.799960136413574,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "ড়ি",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"ড়ি\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ড়ি\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -2.05056
+        ],
+        [
+          14.8409,
+          17.3875
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          13.8666,
+          0
+        ]
+      ],
+      "volume": 65.05376854884732,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -2.049959897994995,
+          0
+        ],
+        "max": [
+          14.349960327148438,
+          15.333359718322754,
+          1
+        ]
+      }
+    },
+    {
+      "text": "ং",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"ং\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ং\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.82944,
+          -0.63744
+        ],
+        [
+          15.1738,
+          11.0208
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          16.3834,
+          0
+        ]
+      ],
+      "volume": 26.730267912836773,
+      "bounds": {
+        "min": [
+          0.8332799673080444,
+          -0.6333600282669067,
+          0
+        ],
+        "max": [
+          16.000080108642578,
+          10.383359909057617,
+          1
+        ]
+      }
+    },
+    {
+      "text": "ঃ",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"ঃ\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ঃ\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.82944,
+          0.16128
+        ],
+        [
+          14.4749,
+          10.2221
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          16.35,
+          0
+        ]
+      ],
+      "volume": 28.784753851543115,
+      "bounds": {
+        "min": [
+          0.8332799673080444,
+          0.1666800081729889,
+          0
+        ],
+        "max": [
+          15.300000190734863,
+          10.383359909057617,
+          1
+        ]
+      }
+    },
+    {
+      "text": "ঁ",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"ঁ\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ঁ\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.82944,
+          0.69888
+        ],
+        [
+          8.30976,
+          14.4376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.96672,
+          0
+        ]
+      ],
+      "volume": 17.507610552104033,
+      "bounds": {
+        "min": [
+          0.8332799673080444,
+          0.6999599933624268,
+          0
+        ],
+        "max": [
+          9.133319854736328,
+          15.133319854736328,
+          1
+        ]
+      }
+    },
+    {
+      "text": "ৃ",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"ৃ\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ৃ\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.82944,
+          -4.60032
+        ],
+        [
+          8.30976,
+          13.6013
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.96672,
+          0
+        ]
+      ],
+      "volume": 17.659890084917695,
+      "bounds": {
+        "min": [
+          0.8332799673080444,
+          -4.599959850311279,
+          0
+        ],
+        "max": [
+          9.133319854736328,
+          9,
+          1
+        ]
+      }
+    },
+    {
+      "text": "ে",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"ে\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ে\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.05984,
+          -0.23808
+        ],
+        [
+          14.5627,
+          10.6061
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          16.4501,
+          0
+        ]
+      ],
+      "volume": 28.967300259204375,
+      "bounds": {
+        "min": [
+          1.0666799545288086,
+          -0.2332800030708313,
+          0
+        ],
+        "max": [
+          15.616680145263672,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "কৈঁ",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"কৈঁ\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"কৈঁ\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.68352,
+          -0.23808
+        ],
+        [
+          19.3704,
+          15.529
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          18.2,
+          0
+        ]
+      ],
+      "volume": 83.4115460704557,
+      "bounds": {
+        "min": [
+          -0.6832799911499023,
+          -0.2332800030708313,
+          0
+        ],
+        "max": [
+          18.683399200439453,
+          15.283320426940918,
+          1
+        ]
+      }
+    },
+    {
+      "text": "র্কিঁ",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"র্কিঁ\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"র্কিঁ\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -0.4224
+        ],
+        [
+          16.254,
+          16.0224
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          15.2833,
+          0
+        ]
+      ],
+      "volume": 80.21378098291304,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -0.4166399836540222,
+          0
+        ],
+        "max": [
+          15.766679763793945,
+          15.600000381469727,
+          1
+        ]
+      }
+    },
+    {
+      "text": "র্কি্",
+      "direction": "ltr",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"র্কি্\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"র্কি্\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -3.95508
+        ],
+        [
+          16.254,
+          19.292
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          15.2833,
+          0
+        ]
+      ],
+      "volume": 79.83057121970013,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -3.950040102005005,
+          0
+        ],
+        "max": [
+          15.766679763793945,
+          15.333359718322754,
+          1
+        ]
+      }
+    },
+    {
+      "text": "কি",
+      "direction": "rtl",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"কি\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"rtl\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"কি\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"rtl\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -0.4224
+        ],
+        [
+          16.254,
+          15.7594
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          15.2833,
+          0
+        ]
+      ],
+      "volume": 70.89821827326818,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -0.4166399836540222,
+          0
+        ],
+        "max": [
+          15.766679763793945,
+          15.333359718322754,
+          1
+        ]
+      }
+    },
+    {
+      "text": "র্কো",
+      "direction": "rtl",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"র্কো\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"rtl\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"র্কো\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"rtl\",$fn=12);",
+      "metrics": [
+        [
+          1.05984,
+          -3.9552
+        ],
+        [
+          30.4639,
+          15.5904
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          30.0334,
+          0
+        ]
+      ],
+      "volume": 116.2286489233467,
+      "bounds": {
+        "min": [
+          1.0666799545288086,
+          -3.950040102005005,
+          0
+        ],
+        "max": [
+          31.516679763793945,
+          11.633399963378906,
+          1
+        ]
+      }
+    },
+    {
+      "text": "বাংলা",
+      "direction": "rtl",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"বাংলা\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"rtl\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"বাংলা\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"rtl\",$fn=12);",
+      "metrics": [
+        [
+          -0.48384,
+          -0.63744
+        ],
+        [
+          32.4536,
+          12.2726
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          32.35,
+          0
+        ]
+      ],
+      "volume": 112.72483570818902,
+      "bounds": {
+        "min": [
+          -0.4833599925041199,
+          -0.6333600282669067,
+          0
+        ],
+        "max": [
+          31.9666805267334,
+          11.633399963378906,
+          1
+        ]
+      }
+    },
+    {
+      "text": "কি",
+      "direction": "ttb",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"কি\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ttb\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"কি\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ttb\",$fn=12);",
+      "metrics": [
+        [
+          -6.34212,
+          -45.1394
+        ],
+        [
+          14.9959,
+          39.743
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -53.1334
+        ]
+      ],
+      "volume": 71.23770577574984,
+      "bounds": {
+        "min": [
+          -6.341639995574951,
+          -45.13343811035156,
+          0
+        ],
+        "max": [
+          8.650079727172852,
+          -5.400000095367432,
+          1
+        ]
+      }
+    },
+    {
+      "text": "র্কো",
+      "direction": "ttb",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"র্কো\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ttb\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"র্কো\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ttb\",$fn=12);",
+      "metrics": [
+        [
+          -6.34212,
+          -99.0059
+        ],
+        [
+          12.6874,
+          91.0238
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -106.267
+        ]
+      ],
+      "volume": 83.06540981499538,
+      "bounds": {
+        "min": [
+          -6.341639995574951,
+          -99.0001220703125,
+          0
+        ],
+        "max": [
+          6.341760158538818,
+          -7.9833598136901855,
+          1
+        ]
+      }
+    },
+    {
+      "text": "বাংলা",
+      "direction": "ttb",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"বাংলা\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ttb\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"বাংলা\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"ttb\",$fn=12);",
+      "metrics": [
+        [
+          -5.62548,
+          -125.573
+        ],
+        [
+          11.2512,
+          117.591
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -132.833
+        ]
+      ],
+      "volume": 113.76481075207822,
+      "bounds": {
+        "min": [
+          -5.625,
+          -125.56680297851562,
+          0
+        ],
+        "max": [
+          5.625,
+          -7.9833598136901855,
+          1
+        ]
+      }
+    },
+    {
+      "text": "কি",
+      "direction": "btt",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"কি\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"btt\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"কি\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"btt\",$fn=12);",
+      "metrics": [
+        [
+          -6.34212,
+          -45.1394
+        ],
+        [
+          14.9959,
+          39.743
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -53.1334
+        ]
+      ],
+      "volume": 71.23770577574984,
+      "bounds": {
+        "min": [
+          -6.341639995574951,
+          -45.13343811035156,
+          0
+        ],
+        "max": [
+          8.650079727172852,
+          -5.400000095367432,
+          1
+        ]
+      }
+    },
+    {
+      "text": "র্কো",
+      "direction": "btt",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"র্কো\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"btt\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"র্কো\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"btt\",$fn=12);",
+      "metrics": [
+        [
+          -6.34212,
+          -100.139
+        ],
+        [
+          12.6874,
+          92.1565
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -106.267
+        ]
+      ],
+      "volume": 117.48530285367568,
+      "bounds": {
+        "min": [
+          -6.341639995574951,
+          -100.1333999633789,
+          0
+        ],
+        "max": [
+          6.341760158538818,
+          -7.9833598136901855,
+          1
+        ]
+      }
+    },
+    {
+      "text": "বাংলা",
+      "direction": "btt",
+      "family": "SCAD Bengali Serif Fixture",
+      "source": "use <bengali-serif.ttf> m=textmetrics(\"বাংলা\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"btt\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"বাংলা\",size=12,font=\"SCAD Bengali Serif Fixture\",direction=\"btt\",$fn=12);",
+      "metrics": [
+        [
+          -5.62548,
+          -125.054
+        ],
+        [
+          11.2512,
+          117.172
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -132.833
+        ]
+      ],
+      "volume": 113.76484267800436,
+      "bounds": {
+        "min": [
+          -5.625,
+          -125.05007934570312,
+          0
+        ],
+        "max": [
+          5.625,
+          -7.883399963378906,
+          1
+        ]
+      }
+    }
+  ],
+  "fonts": [
+    {
+      "family": "SCAD Bengali Fixture",
+      "sha256": "f788f1bc7e810a6f6884165cf8add70306b16ca29e56684bf75f6933a4e8d26a"
+    },
+    {
+      "family": "SCAD Bengali Serif Fixture",
+      "sha256": "279afe6225b77d5781d6eebd5015b7bea9ba3bbe3e4e22912f45d38caddc3f83"
+    }
+  ]
+}

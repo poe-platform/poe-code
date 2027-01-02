@@ -222,6 +222,8 @@ Thai and Lao text decompose Sara Am and order vowel and tone marks before font
 substitution, including vertical and reversed writing directions.
 Devanagari text reorders vowel signs and reph, selects conjuncts and half forms
 from the supplied font, respects join controls, and positions Vedic marks.
+Bengali and Assamese text split two-part vowels, place pre-base vowels and reph,
+select conjuncts and initial vowel forms, and respect join controls.
 Metrics and outlines share these rules in horizontal and vertical text.
 Canonical normalization uses the selected font’s available glyphs, retaining
 separate letters and accents when a precomposed glyph is unavailable.

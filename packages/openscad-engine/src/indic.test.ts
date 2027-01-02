@@ -4,7 +4,7 @@ import fixtures from "./indic-fixtures.json" with { type: "json" };
 import native from "./indic.native.json" with { type: "json" };
 import { OpenTypeFont } from "./opentype.js";
 import { layoutText } from "./text-layout.js";
-import { shapeDevanagari } from "./text-devanagari.js";
+import { shapeIndic } from "./text-indic.js";
 import type { GlyphPosition } from "./gpos.js";
 
 const fonts = new Map(fixtures.map(fixture => [fixture.family, Uint8Array.from(atob(fixture.base64), c => c.charCodeAt(0))]));
@@ -29,7 +29,7 @@ test.each(native.cases)("matches native Devanagari shaping: $family $text $direc
 
 test("reorders Devanagari without font substitution tables", () => {
   const glyphs: GlyphPosition[] = [..."कि ि"].map(character => ({ id: character.codePointAt(0)!, x: 0, y: 0, advanceX: 0, advanceY: 0, indic: { code: character.codePointAt(0)! } }));
-  const execution = shapeDevanagari(glyphs, undefined, code => code, false, 0, () => true, () => {});
+  const execution = shapeIndic(glyphs, undefined, code => code, false, 0x64657661, 0, () => true, () => {});
   let yields = 0;
   while (!execution.next().done) yields++;
   expect(yields).toBeGreaterThan(0);

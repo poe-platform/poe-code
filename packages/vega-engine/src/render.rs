@@ -7823,34 +7823,30 @@ impl Renderer<'_> {
                         .iter()
                         .rev()
                         .map(|p| {
-                            let (second, position, extent) = if horizontal {
-                                ("x2", "x", "width")
+                            let (position, extent) = if horizontal {
+                                ("x", "width")
                             } else {
-                                ("y2", "y", "height")
+                                ("y", "height")
                             };
-                            let end = if let Some(value) = p.get(second) {
-                                number(value)
-                            } else {
-                                self.budget.charge(2)?;
-                                let position = E::from_value(
-                                    p.get(position)
-                                        .filter(|v| truthy(v))
-                                        .unwrap_or(&Value::Number(0.)),
-                                    self.budget,
-                                    0,
-                                )?;
-                                let extent = E::from_value(
-                                    p.get(extent)
-                                        .filter(|v| truthy(v))
-                                        .unwrap_or(&Value::Number(0.)),
-                                    self.budget,
-                                    0,
-                                )?;
-                                let end =
-                                    crate::expression::binary("+", position, extent, self.budget)?;
-                                end.coercion_work(self.budget)?;
-                                end.number()
-                            };
+                            self.budget.charge(2)?;
+                            let position = E::from_value(
+                                p.get(position)
+                                    .filter(|v| truthy(v))
+                                    .unwrap_or(&Value::Number(0.)),
+                                self.budget,
+                                0,
+                            )?;
+                            let extent = E::from_value(
+                                p.get(extent)
+                                    .filter(|v| truthy(v))
+                                    .unwrap_or(&Value::Number(0.)),
+                                self.budget,
+                                0,
+                            )?;
+                            let end =
+                                crate::expression::binary("+", position, extent, self.budget)?;
+                            end.coercion_work(self.budget)?;
+                            let end = end.number();
                             Ok(if horizontal {
                                 [end, num(p, "y", 0.)]
                             } else {
@@ -9225,6 +9221,98 @@ mod tests {
             }
         }
         assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn area_second_edge_uses_encoded_extent_and_preserves_parser_boundary() {
+        let Value::Array(cases) = spec(include_str!("../test/area-second-edge-reference.json"))
+        else {
+            panic!("cases")
+        };
+        let mut failures = Vec::new();
+        let request = |source: &Value| {
+            mcp_protocol_rust::json::stringify(&Value::Object(vec![(
+                "spec".encode_utf16().collect(),
+                source.clone(),
+            )]))
+        };
+        for case in &cases {
+            let mut view = crate::engine::View::default();
+            let result = view.render_request(request(case.get("spec").unwrap()).as_bytes());
+            let name = text(case.get("name").unwrap());
+            if let Some(error) = case.get("error") {
+                if result.as_ref().err() != Some(&text(error)) {
+                    failures.push(format!("{name}: expected parser error {}", text(error)));
+                }
+            } else {
+                let expected = format!("d=\"{}\"", text(case.get("path").unwrap()));
+                if !result
+                    .as_ref()
+                    .is_ok_and(|bytes| String::from_utf8_lossy(bytes).contains(&expected))
+                {
+                    failures.push(format!("{name}: expected {expected}"));
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn area_second_edge_budget_identity_and_error_recovery() {
+        let source = spec(
+            r#"{"width":180,"height":180,"padding":0,"autosize":"none","marks":[{"name":"area","type":"area","from":{"data":"rows"},"encode":{"update":{"x":{"field":"x"},"y":{"field":"y"},"y2":{"signal":"edge"},"fill":{"value":"blue"}}}}]}"#,
+        );
+        let mut measured = 0;
+        for pass in 0..3 {
+            let mut context = context("native");
+            let rows = [(10., "30"), (70., "10"), (140., "30")]
+                .map(|(x, y)| E::object([("x".into(), E::Number(x)), ("y".into(), E::string(y))]));
+            context.datasets.insert("rows".into(), rows.to_vec());
+            context.signals.insert("edge".into(), E::Number(100.));
+            let mut budget = Budget::new(1_000_000, 1000);
+            let expected = render(&source, &mut context, &mut budget).unwrap();
+            assert!(expected.contains("L140,3070L70,1090L10,3070Z"));
+            let first = context.data("area").unwrap()[0].clone();
+            let available = if pass == 0 {
+                1_000_000
+            } else {
+                measured - usize::from(pass == 1)
+            };
+            budget.remaining = available;
+            let result = render(&source, &mut context, &mut budget);
+            if pass == 1 {
+                assert!(result.unwrap_err().contains("operation limit exceeded"));
+            } else {
+                assert_eq!(result.unwrap(), expected);
+                if pass == 0 {
+                    measured = available - budget.remaining;
+                } else {
+                    assert_eq!(budget.remaining, 0);
+                }
+            }
+            budget.remaining = 1_000_000;
+            assert_eq!(
+                render(&source, &mut context, &mut budget).unwrap(),
+                expected
+            );
+            assert_eq!(first.field("y"), E::string("30"));
+            assert_eq!(first.field("height"), E::Number(70.));
+            assert_eq!(first.field("datum"), rows[0]);
+            context.signals.insert("edge".into(), E::Null);
+            budget.remaining = 1_000_000;
+            assert_eq!(
+                render(&source, &mut context, &mut budget).unwrap_err(),
+                "invalid SVG path number"
+            );
+            context.signals.insert("edge".into(), E::Number(100.));
+            budget.remaining = 1_000_000;
+            assert_eq!(
+                render(&source, &mut context, &mut budget).unwrap(),
+                expected
+            );
+            assert_eq!(context.data("area").unwrap()[0], first);
+            assert_eq!(rows[0].field("y"), E::string("30"));
+        }
     }
 
     #[test]

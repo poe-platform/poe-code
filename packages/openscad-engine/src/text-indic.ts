@@ -3,7 +3,7 @@ import type { GlyphPosition } from "./gpos.js";
 import type { GlyphSubstitution } from "./gsub.js";
 
 // Unicode 17: https://www.unicode.org/Public/17.0.0/ucd/IndicSyllabicCategory.txt
-// Shaping follows the OpenType dev2 and bng2 models.
+// Shaping follows the OpenType dev2, bng2 and gjr2 models.
 // https://learn.microsoft.com/en-us/typography/script-development/devanagari
 // https://learn.microsoft.com/en-us/typography/script-development/bengali
 function category(code: number): string {
@@ -29,7 +29,7 @@ function baseCharacter(glyph: GlyphPosition): boolean {
 
 /** Basic forms stay within syllables; final presentation sees adjacent text. */
 export function* shapeIndic(glyphs: GlyphPosition[], substitution: GlyphSubstitution | undefined, glyphId: (code: number) => number, vertical: boolean, script: number, language: number, step: () => boolean, allocate: (count: number) => void): Generator<void> {
-  const block = script === 0x62656e67 ? 0x980 : 0x900;
+  const block = script === 0x62656e67 ? 0x980 : script === 0x67756a72 ? 0xa80 : 0x900;
   const halantCode = block + 0x4d;
   const ra = (code: number | undefined): boolean => code === block + 0x30 || script === 0x62656e67 && code === 0x9f0;
   const prebase = (code: number): boolean => code === block + 0x3f || script === 0x62656e67 && (code === 0x9c7 || code === 0x9c8);

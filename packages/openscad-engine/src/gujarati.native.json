@@ -1,0 +1,5417 @@
+{
+  "reference": "OpenSCAD 2026.11-RC1 Manifold, binary STL coordinates",
+  "fonts": [
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "sha256": "7d15509e2741606742a2357683d4633dfa64bc00dad9ccaf171f1b1ab2d8956e"
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "sha256": "dd35d33dfe05905c5a3f1c4261cda7726e822feefc1f9ca5c9eb3da042567115"
+    }
+  ],
+  "cases": [
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ક",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ક\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ક\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.29952,
+          -0.16896
+        ],
+        [
+          7.97184,
+          10.2221
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.51664,
+          0
+        ]
+      ],
+      "volume": 32.321775034086095,
+      "bounds": {
+        "min": [
+          0.30000001192092896,
+          -0.1666800081729889,
+          0
+        ],
+        "max": [
+          8.266679763793945,
+          10.050000190734863,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "કિ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"કિ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"કિ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.4976,
+          -0.16896
+        ],
+        [
+          11.1905,
+          15.1066
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.9334,
+          0
+        ]
+      ],
+      "volume": 60.021630064823476,
+      "bounds": {
+        "min": [
+          1.5,
+          -0.1666800081729889,
+          0
+        ],
+        "max": [
+          12.68340015411377,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "કી",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"કી\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"કી\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.29952,
+          -0.16896
+        ],
+        [
+          12.5026,
+          15.1066
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.9334,
+          0
+        ]
+      ],
+      "volume": 59.61649485678083,
+      "bounds": {
+        "min": [
+          0.30000001192092896,
+          -0.1666800081729889,
+          0
+        ],
+        "max": [
+          12.799920082092285,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "કુ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"કુ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"કુ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.12096,
+          -4.46976
+        ],
+        [
+          8.39232,
+          14.5229
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.51664,
+          0
+        ]
+      ],
+      "volume": 47.926623709747076,
+      "bounds": {
+        "min": [
+          -0.11664000153541565,
+          -4.466639995574951,
+          0
+        ],
+        "max": [
+          8.266679763793945,
+          10.050000190734863,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "કૂ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"કૂ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"કૂ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.29952,
+          -4.46976
+        ],
+        [
+          9.58656,
+          14.5229
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.51664,
+          0
+        ]
+      ],
+      "volume": 48.10895892828491,
+      "bounds": {
+        "min": [
+          0.30000001192092896,
+          -4.466639995574951,
+          0
+        ],
+        "max": [
+          9.883440017700195,
+          10.050000190734863,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "કૃ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"કૃ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"કૃ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.29952,
+          -4.46976
+        ],
+        [
+          7.97184,
+          14.5229
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.51664,
+          0
+        ]
+      ],
+      "volume": 42.06950754955351,
+      "bounds": {
+        "min": [
+          0.30000001192092896,
+          -4.466639995574951,
+          0
+        ],
+        "max": [
+          8.266679763793945,
+          10.050000190734863,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "કૄ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"કૄ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"કૄ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.29952,
+          -6.57408
+        ],
+        [
+          8.28732,
+          16.6272
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.51664,
+          0
+        ]
+      ],
+      "volume": 47.837205697133655,
+      "bounds": {
+        "min": [
+          0.30000001192092896,
+          -6.5666399002075195,
+          0
+        ],
+        "max": [
+          8.583359718322754,
+          10.050000190734863,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "કે",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"કે\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"કે\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.29952,
+          -0.16896
+        ],
+        [
+          7.97184,
+          15.1066
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.51664,
+          0
+        ]
+      ],
+      "volume": 39.83260923138134,
+      "bounds": {
+        "min": [
+          0.30000001192092896,
+          -0.1666800081729889,
+          0
+        ],
+        "max": [
+          8.266679763793945,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "કૈ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"કૈ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"કૈ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.29952,
+          -0.16896
+        ],
+        [
+          7.97184,
+          15.1066
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.51664,
+          0
+        ]
+      ],
+      "volume": 44.65321713871286,
+      "bounds": {
+        "min": [
+          0.30000001192092896,
+          -0.1666800081729889,
+          0
+        ],
+        "max": [
+          8.266679763793945,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "કો",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"કો\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"કો\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.29952,
+          -0.16896
+        ],
+        [
+          12.5026,
+          15.1066
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.9334,
+          0
+        ]
+      ],
+      "volume": 54.0816099997306,
+      "bounds": {
+        "min": [
+          0.30000001192092896,
+          -0.1666800081729889,
+          0
+        ],
+        "max": [
+          12.799920082092285,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "કૌ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"કૌ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"કૌ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.29952,
+          -0.16896
+        ],
+        [
+          12.5026,
+          15.1066
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.9334,
+          0
+        ]
+      ],
+      "volume": 58.90226025191588,
+      "bounds": {
+        "min": [
+          0.30000001192092896,
+          -0.1666800081729889,
+          0
+        ],
+        "max": [
+          12.799920082092285,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "કૅ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"કૅ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"કૅ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.29952,
+          -0.16896
+        ],
+        [
+          7.97184,
+          14.6381
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.51664,
+          0
+        ]
+      ],
+      "volume": 39.97982193046851,
+      "bounds": {
+        "min": [
+          0.30000001192092896,
+          -0.1666800081729889,
+          0
+        ],
+        "max": [
+          8.266679763793945,
+          14.466719627380371,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "કૉ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"કૉ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"કૉ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.29952,
+          -0.16896
+        ],
+        [
+          12.5026,
+          14.6381
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.9334,
+          0
+        ]
+      ],
+      "volume": 54.228898491651634,
+      "bounds": {
+        "min": [
+          0.30000001192092896,
+          -0.1666800081729889,
+          0
+        ],
+        "max": [
+          12.799920082092285,
+          14.466719627380371,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ક્ર",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ક્ર\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ક્ર\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.29952,
+          -0.16896
+        ],
+        [
+          8.07168,
+          10.2221
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.61672,
+          0
+        ]
+      ],
+      "volume": 36.03614954500105,
+      "bounds": {
+        "min": [
+          0.30000001192092896,
+          -0.1666800081729889,
+          0
+        ],
+        "max": [
+          8.366640090942383,
+          10.050000190734863,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ર્ક",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ર્ક\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ર્ક\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.29952,
+          -0.16896
+        ],
+        [
+          7.97184,
+          15.1066
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.51664,
+          0
+        ]
+      ],
+      "volume": 40.36406104457326,
+      "bounds": {
+        "min": [
+          0.30000001192092896,
+          -0.1666800081729889,
+          0
+        ],
+        "max": [
+          8.266679763793945,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ર્કિ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ર્કિ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ર્કિ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.4976,
+          -0.16896
+        ],
+        [
+          11.1905,
+          15.1066
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.9334,
+          0
+        ]
+      ],
+      "volume": 65.64047216833117,
+      "bounds": {
+        "min": [
+          1.5,
+          -0.1666800081729889,
+          0
+        ],
+        "max": [
+          12.68340015411377,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ર્કો",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ર્કો\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ર્કો\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.29952,
+          -0.16896
+        ],
+        [
+          13.4856,
+          15.1066
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.9334,
+          0
+        ]
+      ],
+      "volume": 58.25924548219165,
+      "bounds": {
+        "min": [
+          0.30000001192092896,
+          -0.1666800081729889,
+          0
+        ],
+        "max": [
+          13.783320426940918,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ક્ષ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ક્ષ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ક્ષ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.76032,
+          -0.72192
+        ],
+        [
+          11.0592,
+          10.775
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          11.95,
+          0
+        ]
+      ],
+      "volume": 49.84690808455164,
+      "bounds": {
+        "min": [
+          0.7666800022125244,
+          -0.7166399955749512,
+          0
+        ],
+        "max": [
+          11.81663990020752,
+          10.050000190734863,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ક્ષિ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ક્ષિ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ક્ષિ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.4976,
+          -0.72192
+        ],
+        [
+          14.7386,
+          15.6595
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          16.3667,
+          0
+        ]
+      ],
+      "volume": 81.76996672994562,
+      "bounds": {
+        "min": [
+          1.5,
+          -0.7166399955749512,
+          0
+        ],
+        "max": [
+          16.233360290527344,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ક્ત",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ક્ત\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ક્ત\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.29952,
+          -0.16896
+        ],
+        [
+          16.9674,
+          10.2221
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          17.4,
+          0
+        ]
+      ],
+      "volume": 60.838925190059385,
+      "bounds": {
+        "min": [
+          0.30000001192092896,
+          -0.1666800081729889,
+          0
+        ],
+        "max": [
+          17.266559600830078,
+          10.050000190734863,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ક્તિ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ક્તિ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ક્તિ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.4976,
+          -0.16896
+        ],
+        [
+          20.186,
+          15.1066
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          21.8167,
+          0
+        ]
+      ],
+      "volume": 97.6534489320984,
+      "bounds": {
+        "min": [
+          1.5,
+          -0.1666800081729889,
+          0
+        ],
+        "max": [
+          21.68328094482422,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "જ્ઞ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"જ્ઞ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"જ્ઞ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.59904,
+          -0.72192
+        ],
+        [
+          10.775,
+          10.775
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          11.5,
+          0
+        ]
+      ],
+      "volume": 45.814613112186336,
+      "bounds": {
+        "min": [
+          0.6000000238418579,
+          -0.7166399955749512,
+          0
+        ],
+        "max": [
+          11.366640090942383,
+          10.050000190734863,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ત્ર",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ત્ર\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ત્ર\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.17664,
+          0
+        ],
+        [
+          9.39264,
+          10.0531
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.69996,
+          0
+        ]
+      ],
+      "volume": 29.58593968888126,
+      "bounds": {
+        "min": [
+          0.1833600103855133,
+          0,
+          0
+        ],
+        "max": [
+          9.56663990020752,
+          10.050000190734863,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "સ્ત્ર",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"સ્ત્ર\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"સ્ત્ર\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.47616,
+          0
+        ],
+        [
+          16.681,
+          10.0531
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          17.3,
+          0
+        ]
+      ],
+      "volume": 57.9283059952587,
+      "bounds": {
+        "min": [
+          0.4833599925041199,
+          0,
+          0
+        ],
+        "max": [
+          17.150039672851562,
+          10.050000190734863,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "શ્રી",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"શ્રી\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"શ્રી\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.21504,
+          0
+        ],
+        [
+          16.0704,
+          14.9376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          16.4167,
+          0
+        ]
+      ],
+      "volume": 72.0000620620844,
+      "bounds": {
+        "min": [
+          0.21671999990940094,
+          0,
+          0
+        ],
+        "max": [
+          16.283279418945312,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ક્ય",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ક્ય\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ક્ય\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.29952,
+          -0.16896
+        ],
+        [
+          16.7347,
+          10.2221
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          17.1667,
+          0
+        ]
+      ],
+      "volume": 63.325408976385674,
+      "bounds": {
+        "min": [
+          0.30000001192092896,
+          -0.1666800081729889,
+          0
+        ],
+        "max": [
+          17.03339958190918,
+          10.050000190734863,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ર્ય",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ર્ય\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ર્ય\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.2304,
+          0
+        ],
+        [
+          10.3224,
+          14.9376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.9,
+          0
+        ]
+      ],
+      "volume": 39.51284452684981,
+      "bounds": {
+        "min": [
+          0.2332800030708313,
+          0,
+          0
+        ],
+        "max": [
+          10.550040245056152,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ર્‍ય",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ર્‍ય\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ર્‍ય\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.47616,
+          -4.3008
+        ],
+        [
+          16.7095,
+          14.3539
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          17.3167,
+          0
+        ]
+      ],
+      "volume": 63.51001616973648,
+      "bounds": {
+        "min": [
+          0.4833599925041199,
+          -4.299960136413574,
+          0
+        ],
+        "max": [
+          17.183399200439453,
+          10.050000190734863,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ર્‌ય",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ર્‌ય\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ર્‌ય\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.47616,
+          -4.3008
+        ],
+        [
+          16.7095,
+          14.3539
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          17.3167,
+          0
+        ]
+      ],
+      "volume": 63.51001616973648,
+      "bounds": {
+        "min": [
+          0.4833599925041199,
+          -4.299960136413574,
+          0
+        ],
+        "max": [
+          17.183399200439453,
+          10.050000190734863,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ક્",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ક્\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ક્\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.29952,
+          -4.3008
+        ],
+        [
+          9.75552,
+          14.3539
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.51664,
+          0
+        ]
+      ],
+      "volume": 39.318352774209934,
+      "bounds": {
+        "min": [
+          0.30000001192092896,
+          -4.299960136413574,
+          0
+        ],
+        "max": [
+          10.050000190734863,
+          10.050000190734863,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ક્‍",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ક્‍\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ક્‍\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.29952,
+          -0.16896
+        ],
+        [
+          8.68608,
+          10.2221
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.51664,
+          0
+        ]
+      ],
+      "volume": 32.629398292691604,
+      "bounds": {
+        "min": [
+          0.30000001192092896,
+          -0.1666800081729889,
+          0
+        ],
+        "max": [
+          8.983320236206055,
+          10.050000190734863,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ક્‌ક",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ક્‌ક\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ક્‌ક\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.29952,
+          -4.3008
+        ],
+        [
+          16.4885,
+          14.3539
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          17.0333,
+          0
+        ]
+      ],
+      "volume": 71.64012933328961,
+      "bounds": {
+        "min": [
+          0.30000001192092896,
+          -4.299960136413574,
+          0
+        ],
+        "max": [
+          16.7833194732666,
+          10.050000190734863,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "િ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"િ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"િ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.4976,
+          0
+        ],
+        [
+          10.553,
+          14.9376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.9167,
+          0
+        ]
+      ],
+      "volume": 34.60529999572849,
+      "bounds": {
+        "min": [
+          1.5,
+          0,
+          0
+        ],
+        "max": [
+          12.050040245056152,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "િુ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"િુ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"િુ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.4976,
+          -4.46976
+        ],
+        [
+          11.7032,
+          19.4074
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.9167,
+          0
+        ]
+      ],
+      "volume": 50.308420710982325,
+      "bounds": {
+        "min": [
+          1.5,
+          -4.466639995574951,
+          0
+        ],
+        "max": [
+          13.199999809265137,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ર્ક્",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ર્ક્\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ર્ક્\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.29952,
+          -4.3008
+        ],
+        [
+          9.75552,
+          19.2384
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.51664,
+          0
+        ]
+      ],
+      "volume": 47.360638784697095,
+      "bounds": {
+        "min": [
+          0.30000001192092896,
+          -4.299960136413574,
+          0
+        ],
+        "max": [
+          10.050000190734863,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "કિઁ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"કિઁ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"કિઁ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.4976,
+          -0.16896
+        ],
+        [
+          11.1905,
+          15.1066
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.9334,
+          0
+        ]
+      ],
+      "volume": 68.46466167375067,
+      "bounds": {
+        "min": [
+          1.5,
+          -0.1666800081729889,
+          0
+        ],
+        "max": [
+          12.68340015411377,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ગુજરાતી",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ગુજરાતી\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ગુજરાતી\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.17664,
+          -4.46976
+        ],
+        [
+          50.0756,
+          19.4074
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          50.3836,
+          0
+        ]
+      ],
+      "volume": 190.56608967150467,
+      "bounds": {
+        "min": [
+          0.1833600103855133,
+          -4.466639995574951,
+          0
+        ],
+        "max": [
+          50.250118255615234,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ગુજરાત",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ગુજરાત\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ગુજરાત\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.17664,
+          -4.46976
+        ],
+        [
+          45.6571,
+          14.5382
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          45.9668,
+          0
+        ]
+      ],
+      "volume": 163.59178116911713,
+      "bounds": {
+        "min": [
+          0.1833600103855133,
+          -4.466639995574951,
+          0
+        ],
+        "max": [
+          45.83340072631836,
+          10.066679954528809,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "શક્તિ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"શક્તિ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"શક્તિ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.51456,
+          -0.16896
+        ],
+        [
+          32.4524,
+          15.1066
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          33.1001,
+          0
+        ]
+      ],
+      "volume": 139.91985050579527,
+      "bounds": {
+        "min": [
+          0.5167199969291687,
+          -0.1666800081729889,
+          0
+        ],
+        "max": [
+          32.96664047241211,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "શ્રદ્ધા",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"શ્રદ્ધા\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"શ્રદ્ધા\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.21504,
+          -2.31936
+        ],
+        [
+          28.0038,
+          12.3725
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          28.3501,
+          0
+        ]
+      ],
+      "volume": 105.60087584772987,
+      "bounds": {
+        "min": [
+          0.21671999990940094,
+          -2.3167200088500977,
+          0
+        ],
+        "max": [
+          28.2166805267334,
+          10.050000190734863,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "પ્રક્રિયા",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"પ્રક્રિયા\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"પ્રક્રિયા\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.09984,
+          -0.16896
+        ],
+        [
+          36.5857,
+          15.1066
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          36.8168,
+          0
+        ]
+      ],
+      "volume": 142.83645247027604,
+      "bounds": {
+        "min": [
+          0.09995999932289124,
+          -0.1666800081729889,
+          0
+        ],
+        "max": [
+          36.68339920043945,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "વિદ્યાર્થી",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"વિદ્યાર્થી\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"વિદ્યાર્થી\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.4976,
+          0
+        ],
+        [
+          42.7378,
+          14.9376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          43.3836,
+          0
+        ]
+      ],
+      "volume": 183.0532671165947,
+      "bounds": {
+        "min": [
+          1.5,
+          0,
+          0
+        ],
+        "max": [
+          44.233558654785156,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "મિત્ર",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"મિત્ર\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"મિત્ર\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.4976,
+          0
+        ],
+        [
+          22.3884,
+          14.9376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          24.0167,
+          0
+        ]
+      ],
+      "volume": 91.7713589078238,
+      "bounds": {
+        "min": [
+          1.5,
+          0,
+          0
+        ],
+        "max": [
+          23.883359909057617,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ઑ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ઑ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ઑ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.51456,
+          0
+        ],
+        [
+          18.4858,
+          14.4691
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          19.1334,
+          0
+        ]
+      ],
+      "volume": 67.69357565503972,
+      "bounds": {
+        "min": [
+          0.5167199969291687,
+          0,
+          0
+        ],
+        "max": [
+          18.99995994567871,
+          14.466719627380371,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ઍ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ઍ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ઍ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.51456,
+          0
+        ],
+        [
+          14.0698,
+          14.4691
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          14.7167,
+          0
+        ]
+      ],
+      "volume": 53.442279204869095,
+      "bounds": {
+        "min": [
+          0.5167199969291687,
+          0,
+          0
+        ],
+        "max": [
+          14.583359718322754,
+          14.466719627380371,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ં",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ં\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ં\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.86016,
+          1.79712
+        ],
+        [
+          6.77376,
+          11.8886
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.49996,
+          0
+        ]
+      ],
+      "volume": 8.401224579805332,
+      "bounds": {
+        "min": [
+          0.8666399717330933,
+          1.7999999523162842,
+          0
+        ],
+        "max": [
+          7.633319854736328,
+          13.68336009979248,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ઃ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ઃ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ઃ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.86016,
+          0.82944
+        ],
+        [
+          10.7272,
+          7.74144
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.6332,
+          0
+        ]
+      ],
+      "volume": 12.32270324925005,
+      "bounds": {
+        "min": [
+          0.8666399717330933,
+          0.8332799673080444,
+          0
+        ],
+        "max": [
+          11.583239555358887,
+          8.566679954528809,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ઁ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ઁ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ઁ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.86016,
+          1.79712
+        ],
+        [
+          8.73036,
+          12.9101
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.49996,
+          0
+        ]
+      ],
+      "volume": 16.225034748665728,
+      "bounds": {
+        "min": [
+          0.8666399717330933,
+          1.7999999523162842,
+          0
+        ],
+        "max": [
+          9.583319664001465,
+          14.699999809265137,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ૃ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ૃ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ૃ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.86016,
+          -4.46976
+        ],
+        [
+          8.0622,
+          13.0406
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.49996,
+          0
+        ]
+      ],
+      "volume": 15.607081604598042,
+      "bounds": {
+        "min": [
+          0.8666399717330933,
+          -4.466639995574951,
+          0
+        ],
+        "max": [
+          8.916600227355957,
+          8.566679954528809,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ર્કિ્",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ર્કિ્\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ર્કિ્\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.4976,
+          -4.3008
+        ],
+        [
+          12.9742,
+          19.2384
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.9334,
+          0
+        ]
+      ],
+      "volume": 72.79756022948979,
+      "bounds": {
+        "min": [
+          1.5,
+          -4.299960136413574,
+          0
+        ],
+        "max": [
+          14.466719627380371,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ક્ક્ષિ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ક્ક્ષિ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ક્ક્ષિ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.4976,
+          -0.72192
+        ],
+        [
+          23.2553,
+          15.6595
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          24.8833,
+          0
+        ]
+      ],
+      "volume": 119.2908091315251,
+      "bounds": {
+        "min": [
+          1.5,
+          -0.7166399955749512,
+          0
+        ],
+        "max": [
+          24.75,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ર્ક્યિ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ર્ક્યિ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ર્ક્યિ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.4976,
+          -0.16896
+        ],
+        [
+          20.7386,
+          15.1066
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          21.5834,
+          0
+        ]
+      ],
+      "volume": 108.18220985475041,
+      "bounds": {
+        "min": [
+          1.5,
+          -0.1666800081729889,
+          0
+        ],
+        "max": [
+          22.23348045349121,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ક્્ક",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ક્્ક\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ક્્ક\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.29952,
+          -4.3008
+        ],
+        [
+          24.9884,
+          14.3539
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          25.5332,
+          0
+        ]
+      ],
+      "volume": 84.17085913143757,
+      "bounds": {
+        "min": [
+          0.30000001192092896,
+          -4.299960136413574,
+          0
+        ],
+        "max": [
+          25.283279418945312,
+          10.050000190734863,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "િ્",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"િ્\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"િ્\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.4976,
+          -4.3008
+        ],
+        [
+          13.9074,
+          19.2384
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.9167,
+          0
+        ]
+      ],
+      "volume": 41.601877629093316,
+      "bounds": {
+        "min": [
+          1.5,
+          -4.299960136413574,
+          0
+        ],
+        "max": [
+          15.399959564208984,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ા્",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ા્\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ા્\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.86016,
+          -4.3008
+        ],
+        [
+          14.5448,
+          14.3539
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.9167,
+          0
+        ]
+      ],
+      "volume": 26.77979451608244,
+      "bounds": {
+        "min": [
+          0.8666399717330933,
+          -4.299960136413574,
+          0
+        ],
+        "max": [
+          15.399959564208984,
+          10.050000190734863,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "૧",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"૧\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"૧\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.41312,
+          0
+        ],
+        [
+          6.95808,
+          10.0531
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.18336,
+          0
+        ]
+      ],
+      "volume": 25.313307687621453,
+      "bounds": {
+        "min": [
+          1.4167200326919556,
+          0,
+          0
+        ],
+        "max": [
+          8.366640090942383,
+          10.050000190734863,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ૐ",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"ૐ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ૐ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.19968,
+          -0.16896
+        ],
+        [
+          13.9392,
+          14.4922
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          14.8333,
+          0
+        ]
+      ],
+      "volume": 58.253066508587885,
+      "bounds": {
+        "min": [
+          0.20003999769687653,
+          -0.1666800081729889,
+          0
+        ],
+        "max": [
+          14.133359909057617,
+          14.316720008850098,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "૱",
+      "direction": "ltr",
+      "source": "use <sans.ttf> m=textmetrics(\"૱\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"૱\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.47616,
+          -3.27168
+        ],
+        [
+          12.4646,
+          13.3248
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          13.65,
+          0
+        ]
+      ],
+      "volume": 45.82460667630264,
+      "bounds": {
+        "min": [
+          0.4833599925041199,
+          -3.2666399478912354,
+          0
+        ],
+        "max": [
+          12.93336009979248,
+          10.050000190734863,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "કિ",
+      "direction": "rtl",
+      "source": "use <sans.ttf> m=textmetrics(\"કિ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"rtl\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"કિ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"rtl\",$fn=12);",
+      "metrics": [
+        [
+          1.4976,
+          -0.16896
+        ],
+        [
+          11.1905,
+          15.1066
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.9334,
+          0
+        ]
+      ],
+      "volume": 60.021630064823476,
+      "bounds": {
+        "min": [
+          1.5,
+          -0.1666800081729889,
+          0
+        ],
+        "max": [
+          12.68340015411377,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ર્કો",
+      "direction": "rtl",
+      "source": "use <sans.ttf> m=textmetrics(\"ર્કો\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"rtl\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ર્કો\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"rtl\",$fn=12);",
+      "metrics": [
+        [
+          0.29952,
+          -4.3008
+        ],
+        [
+          21.151,
+          19.2384
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          20.3501,
+          0
+        ]
+      ],
+      "volume": 86.12106074363001,
+      "bounds": {
+        "min": [
+          0.30000001192092896,
+          -4.299960136413574,
+          0
+        ],
+        "max": [
+          21.450000762939453,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ગુજરાતી",
+      "direction": "rtl",
+      "source": "use <sans.ttf> m=textmetrics(\"ગુજરાતી\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"rtl\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ગુજરાતી\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"rtl\",$fn=12);",
+      "metrics": [
+        [
+          0.71424,
+          -4.46976
+        ],
+        [
+          49.9535,
+          19.4074
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          50.3836,
+          0
+        ]
+      ],
+      "volume": 190.56609612526321,
+      "bounds": {
+        "min": [
+          0.7166399955749512,
+          -4.466639995574951,
+          0
+        ],
+        "max": [
+          50.6668815612793,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ર્ક્યિ",
+      "direction": "rtl",
+      "source": "use <sans.ttf> m=textmetrics(\"ર્ક્યિ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"rtl\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ર્ક્યિ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"rtl\",$fn=12);",
+      "metrics": [
+        [
+          1.4976,
+          -4.3008
+        ],
+        [
+          22.9408,
+          19.2384
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          22.9334,
+          0
+        ]
+      ],
+      "volume": 105.26082162417443,
+      "bounds": {
+        "min": [
+          1.5,
+          -4.299960136413574,
+          0
+        ],
+        "max": [
+          24.433319091796875,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ક્‌ક",
+      "direction": "rtl",
+      "source": "use <sans.ttf> m=textmetrics(\"ક્‌ક\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"rtl\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ક્‌ક\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"rtl\",$fn=12);",
+      "metrics": [
+        [
+          0.29952,
+          -4.3008
+        ],
+        [
+          18.2722,
+          14.3539
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          17.0333,
+          0
+        ]
+      ],
+      "volume": 71.64012965864515,
+      "bounds": {
+        "min": [
+          0.30000001192092896,
+          -4.299960136413574,
+          0
+        ],
+        "max": [
+          18.566640853881836,
+          10.050000190734863,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "કિ",
+      "direction": "ttb",
+      "source": "use <sans.ttf> m=textmetrics(\"કિ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ttb\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"કિ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ttb\",$fn=12);",
+      "metrics": [
+        [
+          -3.9588,
+          -37.7023
+        ],
+        [
+          10.521,
+          34.3066
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -43.4666
+        ]
+      ],
+      "volume": 60.0216286688992,
+      "bounds": {
+        "min": [
+          -3.958319902420044,
+          -37.70003890991211,
+          0
+        ],
+        "max": [
+          6.5583600997924805,
+          -3.3999600410461426,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ર્કો",
+      "direction": "ttb",
+      "source": "use <sans.ttf> m=textmetrics(\"ર્કો\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ttb\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ર્કો\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ttb\",$fn=12);",
+      "metrics": [
+        [
+          -4.29732,
+          -40.0667
+        ],
+        [
+          8.31036,
+          34.3198
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -43.4666
+        ]
+      ],
+      "volume": 58.25924666725607,
+      "bounds": {
+        "min": [
+          -4.291679859161377,
+          -40.066680908203125,
+          0
+        ],
+        "max": [
+          4.008359909057617,
+          -5.750040054321289,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ગુજરાતી",
+      "direction": "ttb",
+      "source": "use <sans.ttf> m=textmetrics(\"ગુજરાતી\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ttb\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ગુજરાતી\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ttb\",$fn=12);",
+      "metrics": [
+        [
+          -7.68768,
+          -148.733
+        ],
+        [
+          14.6233,
+          143.253
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -152.133
+        ]
+      ],
+      "volume": 191.46437656919036,
+      "bounds": {
+        "min": [
+          -7.6833600997924805,
+          -148.7332763671875,
+          0
+        ],
+        "max": [
+          6.9333600997924805,
+          -5.483280181884766,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ર્ક્યિ",
+      "direction": "ttb",
+      "source": "use <sans.ttf> m=textmetrics(\"ર્ક્યિ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ttb\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ર્ક્યિ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ttb\",$fn=12);",
+      "metrics": [
+        [
+          -8.28384,
+          -56.5374
+        ],
+        [
+          23.4937,
+          53.1416
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -65.2
+        ]
+      ],
+      "volume": 108.1821990434745,
+      "bounds": {
+        "min": [
+          -8.28335952758789,
+          -56.533321380615234,
+          0
+        ],
+        "max": [
+          15.208319664001465,
+          -3.3999600410461426,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ક્‌ક",
+      "direction": "ttb",
+      "source": "use <sans.ttf> m=textmetrics(\"ક્‌ક\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ttb\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ક્‌ક\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"ttb\",$fn=12);",
+      "metrics": [
+        [
+          -3.9588,
+          -59.4356
+        ],
+        [
+          9.75552,
+          53.6887
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -65.2
+        ]
+      ],
+      "volume": 71.64013659253479,
+      "bounds": {
+        "min": [
+          -3.958319902420044,
+          -59.4333610534668,
+          0
+        ],
+        "max": [
+          5.791679859161377,
+          -5.750040054321289,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "કિ",
+      "direction": "btt",
+      "source": "use <sans.ttf> m=textmetrics(\"કિ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"btt\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"કિ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"btt\",$fn=12);",
+      "metrics": [
+        [
+          -3.9588,
+          -37.7023
+        ],
+        [
+          10.521,
+          34.3066
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -43.4666
+        ]
+      ],
+      "volume": 60.0216286688992,
+      "bounds": {
+        "min": [
+          -3.958319902420044,
+          -37.70003890991211,
+          0
+        ],
+        "max": [
+          6.5583600997924805,
+          -3.3999600410461426,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ર્કો",
+      "direction": "btt",
+      "source": "use <sans.ttf> m=textmetrics(\"ર્કો\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"btt\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ર્કો\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"btt\",$fn=12);",
+      "metrics": [
+        [
+          -4.29732,
+          -61.5007
+        ],
+        [
+          9.10608,
+          55.7538
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -65.2
+        ]
+      ],
+      "volume": 86.12106466057158,
+      "bounds": {
+        "min": [
+          -4.291679859161377,
+          -61.499881744384766,
+          0
+        ],
+        "max": [
+          4.808279991149902,
+          -5.750040054321289,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ગુજરાતી",
+      "direction": "btt",
+      "source": "use <sans.ttf> m=textmetrics(\"ગુજરાતી\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"btt\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ગુજરાતી\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"btt\",$fn=12);",
+      "metrics": [
+        [
+          -7.68768,
+          -143.503
+        ],
+        [
+          14.6233,
+          137.673
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -152.133
+        ]
+      ],
+      "volume": 191.46441017574287,
+      "bounds": {
+        "min": [
+          -7.6833600997924805,
+          -143.4999542236328,
+          0
+        ],
+        "max": [
+          6.9333600997924805,
+          -5.833320140838623,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ર્ક્યિ",
+      "direction": "btt",
+      "source": "use <sans.ttf> m=textmetrics(\"ર્ક્યિ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"btt\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ર્ક્યિ\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"btt\",$fn=12);",
+      "metrics": [
+        [
+          -4.7196,
+          -63.5675
+        ],
+        [
+          14.1848,
+          60.1717
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -86.9333
+        ]
+      ],
+      "volume": 105.26081148764192,
+      "bounds": {
+        "min": [
+          -4.716720104217529,
+          -63.5666389465332,
+          0
+        ],
+        "max": [
+          9.458279609680176,
+          -3.3999600410461426,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ક્‌ક",
+      "direction": "btt",
+      "source": "use <sans.ttf> m=textmetrics(\"ક્‌ક\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"btt\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ક્‌ક\",size=12,font=\"SCAD Gujarati Sans Fixture\",direction=\"btt\",$fn=12);",
+      "metrics": [
+        [
+          -3.9588,
+          -41.8342
+        ],
+        [
+          9.75552,
+          36.0872
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -65.2
+        ]
+      ],
+      "volume": 71.64012805518381,
+      "bounds": {
+        "min": [
+          -3.958319902420044,
+          -41.83332061767578,
+          0
+        ],
+        "max": [
+          5.791679859161377,
+          -5.750040054321289,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ક",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ક\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ક\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.12896,
+          -0.10752
+        ],
+        [
+          7.01184,
+          10.1606
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.43336,
+          0
+        ]
+      ],
+      "volume": 27.47247547865726,
+      "bounds": {
+        "min": [
+          1.1332800388336182,
+          -0.09995999932289124,
+          0
+        ],
+        "max": [
+          8.133359909057617,
+          10.050000190734863,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "કિ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"કિ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"કિ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.41312,
+          -0.10752
+        ],
+        [
+          10.911,
+          15.0298
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.6167,
+          0
+        ]
+      ],
+      "volume": 55.476447264594455,
+      "bounds": {
+        "min": [
+          1.4167200326919556,
+          -0.09995999932289124,
+          0
+        ],
+        "max": [
+          12.316679954528809,
+          14.916720390319824,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "કી",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"કી\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"કી\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.12896,
+          -0.10752
+        ],
+        [
+          12.2119,
+          15.0298
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.6334,
+          0
+        ]
+      ],
+      "volume": 53.824998898216705,
+      "bounds": {
+        "min": [
+          1.1332800388336182,
+          -0.09995999932289124,
+          0
+        ],
+        "max": [
+          13.333319664001465,
+          14.916720390319824,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "કુ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"કુ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"કુ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.2118,
+          -5.23776
+        ],
+        [
+          7.929,
+          15.2909
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.43336,
+          0
+        ]
+      ],
+      "volume": 40.281205802950225,
+      "bounds": {
+        "min": [
+          0.21671999990940094,
+          -5.233320236206055,
+          0
+        ],
+        "max": [
+          8.133359909057617,
+          10.050000190734863,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "કૂ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"કૂ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"કૂ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.12896,
+          -5.40672
+        ],
+        [
+          8.20668,
+          15.4598
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.43336,
+          0
+        ]
+      ],
+      "volume": 41.30757877088386,
+      "bounds": {
+        "min": [
+          1.1332800388336182,
+          -5.400000095367432,
+          0
+        ],
+        "max": [
+          9.333359718322754,
+          10.050000190734863,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "કૃ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"કૃ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"કૃ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.12896,
+          -5.3376
+        ],
+        [
+          7.01184,
+          15.3907
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.43336,
+          0
+        ]
+      ],
+      "volume": 37.55704525574896,
+      "bounds": {
+        "min": [
+          1.1332800388336182,
+          -5.333280086517334,
+          0
+        ],
+        "max": [
+          8.133359909057617,
+          10.050000190734863,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "કૄ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"કૄ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"કૄ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.12896,
+          -6.58944
+        ],
+        [
+          7.9434,
+          16.6426
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.43336,
+          0
+        ]
+      ],
+      "volume": 41.05980333964834,
+      "bounds": {
+        "min": [
+          1.1332800388336182,
+          -6.583320140838623,
+          0
+        ],
+        "max": [
+          9.06659984588623,
+          10.050000190734863,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "કે",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"કે\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"કે\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.32904,
+          -0.10752
+        ],
+        [
+          7.81176,
+          15.0451
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.43336,
+          0
+        ]
+      ],
+      "volume": 34.11872757843899,
+      "bounds": {
+        "min": [
+          0.3333600163459778,
+          -0.09995999932289124,
+          0
+        ],
+        "max": [
+          8.133359909057617,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "કૈ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"કૈ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"કૈ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.46968,
+          -0.10752
+        ],
+        [
+          8.61048,
+          15.0912
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.43336,
+          0
+        ]
+      ],
+      "volume": 37.76095997262487,
+      "bounds": {
+        "min": [
+          -0.46667999029159546,
+          -0.09995999932289124,
+          0
+        ],
+        "max": [
+          8.133359909057617,
+          14.983320236206055,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "કો",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"કો\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"કો\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.12896,
+          -0.10752
+        ],
+        [
+          12.1889,
+          15.0451
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.6167,
+          0
+        ]
+      ],
+      "volume": 48.581449073497325,
+      "bounds": {
+        "min": [
+          1.1332800388336182,
+          -0.09995999932289124,
+          0
+        ],
+        "max": [
+          13.31663990020752,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "કૌ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"કૌ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"કૌ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.12896,
+          -0.10752
+        ],
+        [
+          12.1889,
+          15.0912
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.6167,
+          0
+        ]
+      ],
+      "volume": 52.22376643780184,
+      "bounds": {
+        "min": [
+          1.1332800388336182,
+          -0.09995999932289124,
+          0
+        ],
+        "max": [
+          13.31663990020752,
+          14.983320236206055,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "કૅ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"કૅ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"કૅ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.12896,
+          -0.10752
+        ],
+        [
+          7.07604,
+          14.5459
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.43336,
+          0
+        ]
+      ],
+      "volume": 35.80053510535612,
+      "bounds": {
+        "min": [
+          1.1332800388336182,
+          -0.09995999932289124,
+          0
+        ],
+        "max": [
+          8.199959754943848,
+          14.43336009979248,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "કૉ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"કૉ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"કૉ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.12896,
+          -0.10752
+        ],
+        [
+          12.1889,
+          14.5459
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.6167,
+          0
+        ]
+      ],
+      "volume": 50.263258495734945,
+      "bounds": {
+        "min": [
+          1.1332800388336182,
+          -0.09995999932289124,
+          0
+        ],
+        "max": [
+          13.31663990020752,
+          14.43336009979248,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ક્ર",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ક્ર\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ક્ર\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.12896,
+          -0.10752
+        ],
+        [
+          7.01184,
+          10.1606
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.43336,
+          0
+        ]
+      ],
+      "volume": 30.85068476938727,
+      "bounds": {
+        "min": [
+          1.1332800388336182,
+          -0.09995999932289124,
+          0
+        ],
+        "max": [
+          8.133359909057617,
+          10.050000190734863,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ર્ક",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ર્ક\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ર્ક\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.12896,
+          -0.10752
+        ],
+        [
+          7.01184,
+          15.0451
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.43336,
+          0
+        ]
+      ],
+      "volume": 34.86939253943885,
+      "bounds": {
+        "min": [
+          1.1332800388336182,
+          -0.09995999932289124,
+          0
+        ],
+        "max": [
+          8.133359909057617,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ર્કિ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ર્કિ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ર્કિ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.41312,
+          -0.10752
+        ],
+        [
+          12.0883,
+          15.0912
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.6167,
+          0
+        ]
+      ],
+      "volume": 60.8506197840772,
+      "bounds": {
+        "min": [
+          1.4167200326919556,
+          -0.09995999932289124,
+          0
+        ],
+        "max": [
+          13.5,
+          14.983320236206055,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ર્કો",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ર્કો\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ર્કો\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.12896,
+          -0.10752
+        ],
+        [
+          12.223,
+          15.0451
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.6167,
+          0
+        ]
+      ],
+      "volume": 52.52614805042241,
+      "bounds": {
+        "min": [
+          1.1332800388336182,
+          -0.09995999932289124,
+          0
+        ],
+        "max": [
+          13.350000381469727,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ક્ષ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ક્ષ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ક્ષ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.7296,
+          -2.27328
+        ],
+        [
+          11.6582,
+          12.48
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          11.6833,
+          0
+        ]
+      ],
+      "volume": 49.789114416479805,
+      "bounds": {
+        "min": [
+          0.7333199977874756,
+          -2.2666800022125244,
+          0
+        ],
+        "max": [
+          12.383399963378906,
+          10.199999809265137,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ક્ષિ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ક્ષિ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ક્ષિ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.41312,
+          -2.27328
+        ],
+        [
+          15.158,
+          17.1955
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          15.8666,
+          0
+        ]
+      ],
+      "volume": 80.94982472105981,
+      "bounds": {
+        "min": [
+          1.4167200326919556,
+          -2.2666800022125244,
+          0
+        ],
+        "max": [
+          16.56671905517578,
+          14.916720390319824,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ક્ત",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ક્ત\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ક્ત\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.12896,
+          -0.10752
+        ],
+        [
+          16.1747,
+          10.3142
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          16.6001,
+          0
+        ]
+      ],
+      "volume": 56.387565301316485,
+      "bounds": {
+        "min": [
+          1.1332800388336182,
+          -0.09995999932289124,
+          0
+        ],
+        "max": [
+          17.300039291381836,
+          10.199999809265137,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ક્તિ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ક્તિ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ક્તિ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.41312,
+          -0.10752
+        ],
+        [
+          20.0738,
+          15.0298
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          20.7834,
+          0
+        ]
+      ],
+      "volume": 91.86765051452119,
+      "bounds": {
+        "min": [
+          1.4167200326919556,
+          -0.09995999932289124,
+          0
+        ],
+        "max": [
+          21.483360290527344,
+          14.916720390319824,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "જ્ઞ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"જ્ઞ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"જ્ઞ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.96,
+          -1.75104
+        ],
+        [
+          11.3126,
+          11.9578
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          11.5667,
+          0
+        ]
+      ],
+      "volume": 45.471725074672065,
+      "bounds": {
+        "min": [
+          0.9667199850082397,
+          -1.749959945678711,
+          0
+        ],
+        "max": [
+          12.266639709472656,
+          10.199999809265137,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ત્ર",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ત્ર\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ત્ર\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.16128,
+          -0.08448
+        ],
+        [
+          10.0224,
+          10.2912
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.48336,
+          0
+        ]
+      ],
+      "volume": 30.05696904542653,
+      "bounds": {
+        "min": [
+          0.1666800081729889,
+          -0.08327999711036682,
+          0
+        ],
+        "max": [
+          10.183320045471191,
+          10.199999809265137,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "સ્ત્ર",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"સ્ત્ર\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"સ્ત્ર\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.4992,
+          -0.1536
+        ],
+        [
+          14.3846,
+          10.3603
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          14.1834,
+          0
+        ]
+      ],
+      "volume": 54.21484786620768,
+      "bounds": {
+        "min": [
+          0.5000399947166443,
+          -0.15000000596046448,
+          0
+        ],
+        "max": [
+          14.883359909057617,
+          10.199999809265137,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "શ્રી",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"શ્રી\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"શ્રી\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.26112,
+          -0.08448
+        ],
+        [
+          15.413,
+          15.0067
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          14.9666,
+          0
+        ]
+      ],
+      "volume": 68.81881638179658,
+      "bounds": {
+        "min": [
+          0.2666400074958801,
+          -0.08327999711036682,
+          0
+        ],
+        "max": [
+          15.666600227355957,
+          14.916720390319824,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ક્ય",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ક્ય\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ક્ય\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.12896,
+          -0.10752
+        ],
+        [
+          16.4736,
+          10.3142
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          16.9,
+          0
+        ]
+      ],
+      "volume": 57.30872975212498,
+      "bounds": {
+        "min": [
+          1.1332800388336182,
+          -0.09995999932289124,
+          0
+        ],
+        "max": [
+          17.600040435791016,
+          10.199999809265137,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ર્ય",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ર્ય\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ર્ય\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.56064,
+          -0.08448
+        ],
+        [
+          9.60768,
+          15.0221
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.46668,
+          0
+        ]
+      ],
+      "volume": 36.72605883477095,
+      "bounds": {
+        "min": [
+          0.5666400194168091,
+          -0.08327999711036682,
+          0
+        ],
+        "max": [
+          10.166640281677246,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ર્‍ય",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ર્‍ય\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ર્‍ય\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.62976,
+          -4.25472
+        ],
+        [
+          16.7219,
+          14.4614
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          16.65,
+          0
+        ]
+      ],
+      "volume": 56.666879905603764,
+      "bounds": {
+        "min": [
+          0.6333600282669067,
+          -4.250040054321289,
+          0
+        ],
+        "max": [
+          17.349960327148438,
+          10.199999809265137,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ર્‌ય",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ર્‌ય\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ર્‌ય\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.62976,
+          -4.25472
+        ],
+        [
+          16.7219,
+          14.4614
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          16.65,
+          0
+        ]
+      ],
+      "volume": 56.666879905603764,
+      "bounds": {
+        "min": [
+          0.6333600282669067,
+          -4.250040054321289,
+          0
+        ],
+        "max": [
+          17.349960327148438,
+          10.199999809265137,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ક્",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ક્\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ક્\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.12896,
+          -4.25472
+        ],
+        [
+          7.01184,
+          14.3078
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.43336,
+          0
+        ]
+      ],
+      "volume": 32.63804118411505,
+      "bounds": {
+        "min": [
+          1.1332800388336182,
+          -4.250040054321289,
+          0
+        ],
+        "max": [
+          8.133359909057617,
+          10.050000190734863,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ક્‍",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ક્‍\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ક્‍\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.12896,
+          -0.10752
+        ],
+        [
+          8.87808,
+          10.1606
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          7.55004,
+          0
+        ]
+      ],
+      "volume": 29.452531976467316,
+      "bounds": {
+        "min": [
+          1.1332800388336182,
+          -0.09995999932289124,
+          0
+        ],
+        "max": [
+          9.999959945678711,
+          10.050000190734863,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ક્‌ક",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ક્‌ક\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ક્‌ક\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.12896,
+          -4.25472
+        ],
+        [
+          15.4452,
+          14.3078
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          16.8667,
+          0
+        ]
+      ],
+      "volume": 60.11051825587695,
+      "bounds": {
+        "min": [
+          1.1332800388336182,
+          -4.250040054321289,
+          0
+        ],
+        "max": [
+          16.56671905517578,
+          10.050000190734863,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "િ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"િ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"િ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.41312,
+          -0.08448
+        ],
+        [
+          11.894,
+          15.0067
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          14.1167,
+          0
+        ]
+      ],
+      "volume": 37.761757858037505,
+      "bounds": {
+        "min": [
+          1.4167200326919556,
+          -0.08327999711036682,
+          0
+        ],
+        "max": [
+          13.299960136413574,
+          14.916720390319824,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "િુ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"િુ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"િુ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.41312,
+          -5.23776
+        ],
+        [
+          11.894,
+          20.16
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          14.1167,
+          0
+        ]
+      ],
+      "volume": 50.57048756706891,
+      "bounds": {
+        "min": [
+          1.4167200326919556,
+          -5.233320236206055,
+          0
+        ],
+        "max": [
+          13.299960136413574,
+          14.916720390319824,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ર્ક્",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ર્ક્\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ર્ક્\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.12896,
+          -4.25472
+        ],
+        [
+          7.01184,
+          19.1923
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.43336,
+          0
+        ]
+      ],
+      "volume": 40.03495824489661,
+      "bounds": {
+        "min": [
+          1.1332800388336182,
+          -4.250040054321289,
+          0
+        ],
+        "max": [
+          8.133359909057617,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "કિઁ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"કિઁ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"કિઁ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.41312,
+          -0.10752
+        ],
+        [
+          11.0059,
+          15.3446
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.6167,
+          0
+        ]
+      ],
+      "volume": 64.51801489213602,
+      "bounds": {
+        "min": [
+          1.4167200326919556,
+          -0.09995999932289124,
+          0
+        ],
+        "max": [
+          12.416640281677246,
+          15.233400344848633,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ગુજરાતી",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ગુજરાતી\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ગુજરાતી\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.26112,
+          -5.23776
+        ],
+        [
+          46.913,
+          20.16
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          46.4666,
+          0
+        ]
+      ],
+      "volume": 173.80781789844013,
+      "bounds": {
+        "min": [
+          0.2666400074958801,
+          -5.233320236206055,
+          0
+        ],
+        "max": [
+          47.16659927368164,
+          14.916720390319824,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ગુજરાત",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ગુજરાત\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ગુજરાત\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.26112,
+          -5.23776
+        ],
+        [
+          42.7091,
+          15.4445
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          42.2666,
+          0
+        ]
+      ],
+      "volume": 147.4553051688002,
+      "bounds": {
+        "min": [
+          0.2666400074958801,
+          -5.233320236206055,
+          0
+        ],
+        "max": [
+          42.96659851074219,
+          10.199999809265137,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "શક્તિ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"શક્તિ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"શક્તિ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.7296,
+          -0.10752
+        ],
+        [
+          32.574,
+          15.0298
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          32.6,
+          0
+        ]
+      ],
+      "volume": 132.36208776512387,
+      "bounds": {
+        "min": [
+          0.7333199977874756,
+          -0.09995999932289124,
+          0
+        ],
+        "max": [
+          33.29999923706055,
+          14.916720390319824,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "શ્રદ્ધા",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"શ્રદ્ધા\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"શ્રદ્ધા\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.26112,
+          -2.9184
+        ],
+        [
+          26.4067,
+          13.2019
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          25.9667,
+          0
+        ]
+      ],
+      "volume": 99.67560624883185,
+      "bounds": {
+        "min": [
+          0.2666400074958801,
+          -2.916719913482666,
+          0
+        ],
+        "max": [
+          26.66663932800293,
+          10.28339958190918,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "પ્રક્રિયા",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"પ્રક્રિયા\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"પ્રક્રિયા\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          -0.13824,
+          -0.10752
+        ],
+        [
+          36.3228,
+          15.0298
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          35.4834,
+          0
+        ]
+      ],
+      "volume": 134.80941831062268,
+      "bounds": {
+        "min": [
+          -0.13332000374794006,
+          -0.09995999932289124,
+          0
+        ],
+        "max": [
+          36.1833610534668,
+          14.916720390319824,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "વિદ્યાર્થી",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"વિદ્યાર્થી\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"વિદ્યાર્થી\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.41312,
+          -0.08448
+        ],
+        [
+          40.5401,
+          15.0221
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          40.8834,
+          0
+        ]
+      ],
+      "volume": 171.1656663634159,
+      "bounds": {
+        "min": [
+          1.4167200326919556,
+          -0.08327999711036682,
+          0
+        ],
+        "max": [
+          41.95008087158203,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "મિત્ર",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"મિત્ર\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"મિત્ર\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.41312,
+          -0.08448
+        ],
+        [
+          22.6206,
+          15.0067
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          23.3334,
+          0
+        ]
+      ],
+      "volume": 90.2405068722077,
+      "bounds": {
+        "min": [
+          1.4167200326919556,
+          -0.08327999711036682,
+          0
+        ],
+        "max": [
+          24.03335952758789,
+          14.916720390319824,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ઑ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ઑ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ઑ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.59904,
+          -0.08448
+        ],
+        [
+          17.7178,
+          14.5229
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          17.6167,
+          0
+        ]
+      ],
+      "volume": 65.13328397154356,
+      "bounds": {
+        "min": [
+          0.6000000238418579,
+          -0.08327999711036682,
+          0
+        ],
+        "max": [
+          18.316680908203125,
+          14.43336009979248,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ઍ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ઍ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ઍ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.59904,
+          -0.08448
+        ],
+        [
+          14.0237,
+          14.5229
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          13.4334,
+          0
+        ]
+      ],
+      "volume": 50.67055185130776,
+      "bounds": {
+        "min": [
+          0.6000000238418579,
+          -0.08327999711036682,
+          0
+        ],
+        "max": [
+          14.616600036621094,
+          14.43336009979248,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ં",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ં\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ં\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.81408,
+          0.69888
+        ],
+        [
+          8.30976,
+          13.0253
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.93336,
+          0
+        ]
+      ],
+      "volume": 11.878700810022137,
+      "bounds": {
+        "min": [
+          0.8167200088500977,
+          0.6999599933624268,
+          0
+        ],
+        "max": [
+          9.116640090942383,
+          13.716719627380371,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ઃ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ઃ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ઃ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.81408,
+          0.69888
+        ],
+        [
+          12.1222,
+          8.30208
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          14.0666,
+          0
+        ]
+      ],
+      "volume": 15.356749921149701,
+      "bounds": {
+        "min": [
+          0.8167200088500977,
+          0.6999599933624268,
+          0
+        ],
+        "max": [
+          12.93336009979248,
+          9,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ઁ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ઁ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ઁ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.81408,
+          0.69888
+        ],
+        [
+          8.30976,
+          14.5382
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.93336,
+          0
+        ]
+      ],
+      "volume": 20.17440898813062,
+      "bounds": {
+        "min": [
+          0.8167200088500977,
+          0.6999599933624268,
+          0
+        ],
+        "max": [
+          9.116640090942383,
+          15.233400344848633,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ૃ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ૃ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ૃ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.81408,
+          -5.3376
+        ],
+        [
+          8.30976,
+          14.3386
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.93336,
+          0
+        ]
+      ],
+      "volume": 19.243321432641892,
+      "bounds": {
+        "min": [
+          0.8167200088500977,
+          -5.333280086517334,
+          0
+        ],
+        "max": [
+          9.116640090942383,
+          9,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ર્કિ્",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ર્કિ્\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ર્કિ્\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.41312,
+          -4.25472
+        ],
+        [
+          12.0883,
+          19.2384
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.6167,
+          0
+        ]
+      ],
+      "volume": 66.01618570435134,
+      "bounds": {
+        "min": [
+          1.4167200326919556,
+          -4.250040054321289,
+          0
+        ],
+        "max": [
+          13.5,
+          14.983320236206055,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ક્ક્ષિ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ક્ક્ષિ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ક્ક્ષિ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.41312,
+          -2.27328
+        ],
+        [
+          22.7081,
+          17.1955
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          23.4167,
+          0
+        ]
+      ],
+      "volume": 107.43568498802387,
+      "bounds": {
+        "min": [
+          1.4167200326919556,
+          -2.2666800022125244,
+          0
+        ],
+        "max": [
+          24.11676025390625,
+          14.916720390319824,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ર્ક્યિ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ર્ક્યિ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ર્ક્યિ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.41312,
+          -0.10752
+        ],
+        [
+          20.3728,
+          15.2755
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          21.0833,
+          0
+        ]
+      ],
+      "volume": 99.0795628533572,
+      "bounds": {
+        "min": [
+          1.4167200326919556,
+          -0.09995999932289124,
+          0
+        ],
+        "max": [
+          21.78335952758789,
+          15.166680335998535,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ક્્ક",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ક્્ક\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ક્્ક\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.12896,
+          -4.25472
+        ],
+        [
+          25.3786,
+          14.3078
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          26.8001,
+          0
+        ]
+      ],
+      "volume": 74.43483071847942,
+      "bounds": {
+        "min": [
+          1.1332800388336182,
+          -4.250040054321289,
+          0
+        ],
+        "max": [
+          26.500080108642578,
+          10.050000190734863,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "િ્",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"િ્\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"િ્\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          1.41312,
+          -4.25472
+        ],
+        [
+          11.894,
+          19.177
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          14.1167,
+          0
+        ]
+      ],
+      "volume": 42.92732263984613,
+      "bounds": {
+        "min": [
+          1.4167200326919556,
+          -4.250040054321289,
+          0
+        ],
+        "max": [
+          13.299960136413574,
+          14.916720390319824,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ા્",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ા્\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ા્\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.81408,
+          -4.25472
+        ],
+        [
+          14.537,
+          14.4614
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          14.1167,
+          0
+        ]
+      ],
+      "volume": 28.78703870347365,
+      "bounds": {
+        "min": [
+          0.8167200088500977,
+          -4.250040054321289,
+          0
+        ],
+        "max": [
+          15.350040435791016,
+          10.199999809265137,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "૧",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"૧\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"૧\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.26112,
+          -0.08448
+        ],
+        [
+          7.24224,
+          10.007
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          7.59996,
+          0
+        ]
+      ],
+      "volume": 22.18650330409898,
+      "bounds": {
+        "min": [
+          0.2666400074958801,
+          -0.08327999711036682,
+          0
+        ],
+        "max": [
+          7.5,
+          9.916680335998535,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ૐ",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"ૐ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ૐ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.86016,
+          0
+        ],
+        [
+          13.5629,
+          14.0851
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          14.95,
+          0
+        ]
+      ],
+      "volume": 54.322356434279136,
+      "bounds": {
+        "min": [
+          0.8666399717330933,
+          0,
+          0
+        ],
+        "max": [
+          14.416680335998535,
+          14.083319664001465,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "૱",
+      "direction": "ltr",
+      "source": "use <serif.ttf> m=textmetrics(\"૱\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"૱\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ltr\",$fn=12);",
+      "metrics": [
+        [
+          0.39936,
+          -2.5344
+        ],
+        [
+          11.2512,
+          12.4877
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.1333,
+          0
+        ]
+      ],
+      "volume": 41.02290274807103,
+      "bounds": {
+        "min": [
+          0.3999599814414978,
+          -2.5333199501037598,
+          0
+        ],
+        "max": [
+          11.649959564208984,
+          9.950039863586426,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "કિ",
+      "direction": "rtl",
+      "source": "use <serif.ttf> m=textmetrics(\"કિ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"rtl\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"કિ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"rtl\",$fn=12);",
+      "metrics": [
+        [
+          1.41312,
+          -0.10752
+        ],
+        [
+          10.911,
+          15.0298
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.6167,
+          0
+        ]
+      ],
+      "volume": 55.476447264594455,
+      "bounds": {
+        "min": [
+          1.4167200326919556,
+          -0.09995999932289124,
+          0
+        ],
+        "max": [
+          12.316679954528809,
+          14.916720390319824,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ર્કો",
+      "direction": "rtl",
+      "source": "use <serif.ttf> m=textmetrics(\"ર્કો\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"rtl\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ર્કો\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"rtl\",$fn=12);",
+      "metrics": [
+        [
+          1.12896,
+          -4.25472
+        ],
+        [
+          18.7453,
+          19.1923
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          19.8,
+          0
+        ]
+      ],
+      "volume": 75.91918385141817,
+      "bounds": {
+        "min": [
+          1.1332800388336182,
+          -4.250040054321289,
+          0
+        ],
+        "max": [
+          19.86672019958496,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ગુજરાતી",
+      "direction": "rtl",
+      "source": "use <serif.ttf> m=textmetrics(\"ગુજરાતી\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"rtl\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ગુજરાતી\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"rtl\",$fn=12);",
+      "metrics": [
+        [
+          0.92928,
+          -5.23776
+        ],
+        [
+          48.2234,
+          20.16
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          46.4666,
+          0
+        ]
+      ],
+      "volume": 173.80787906211623,
+      "bounds": {
+        "min": [
+          0.9333599805831909,
+          -5.233320236206055,
+          0
+        ],
+        "max": [
+          49.149959564208984,
+          14.916720390319824,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ર્ક્યિ",
+      "direction": "rtl",
+      "source": "use <serif.ttf> m=textmetrics(\"ર્ક્યિ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"rtl\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ર્ક્યિ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"rtl\",$fn=12);",
+      "metrics": [
+        [
+          1.41312,
+          -4.25472
+        ],
+        [
+          23.988,
+          19.177
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          22.0834,
+          0
+        ]
+      ],
+      "volume": 93.94840405989468,
+      "bounds": {
+        "min": [
+          1.4167200326919556,
+          -4.250040054321289,
+          0
+        ],
+        "max": [
+          25.400039672851562,
+          14.916720390319824,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ક્‌ક",
+      "direction": "rtl",
+      "source": "use <serif.ttf> m=textmetrics(\"ક્‌ક\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"rtl\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ક્‌ક\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"rtl\",$fn=12);",
+      "metrics": [
+        [
+          1.12896,
+          -4.25472
+        ],
+        [
+          15.4452,
+          14.3078
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          16.8667,
+          0
+        ]
+      ],
+      "volume": 60.110518140395406,
+      "bounds": {
+        "min": [
+          1.1332800388336182,
+          -4.250040054321289,
+          0
+        ],
+        "max": [
+          16.56671905517578,
+          10.050000190734863,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "કિ",
+      "direction": "ttb",
+      "source": "use <serif.ttf> m=textmetrics(\"કિ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ttb\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"કિ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ttb\",$fn=12);",
+      "metrics": [
+        [
+          -3.08772,
+          -41.2574
+        ],
+        [
+          12.0323,
+          36.7129
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -48.2333
+        ]
+      ],
+      "volume": 55.47644567375933,
+      "bounds": {
+        "min": [
+          -3.083400011062622,
+          -41.249881744384766,
+          0
+        ],
+        "max": [
+          8.941800117492676,
+          -4.550039768218994,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ર્કો",
+      "direction": "ttb",
+      "source": "use <serif.ttf> m=textmetrics(\"ર્કો\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ttb\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ર્કો\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ttb\",$fn=12);",
+      "metrics": [
+        [
+          -4.43064,
+          -41.3178
+        ],
+        [
+          8.35476,
+          34.3376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -72.3499
+        ]
+      ],
+      "volume": 52.52614239395525,
+      "bounds": {
+        "min": [
+          -4.424880027770996,
+          -41.31660079956055,
+          0
+        ],
+        "max": [
+          3.916680097579956,
+          -6.983280181884766,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ગુજરાતી",
+      "direction": "ttb",
+      "source": "use <serif.ttf> m=textmetrics(\"ગુજરાતી\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ttb\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ગુજરાતી\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ttb\",$fn=12);",
+      "metrics": [
+        [
+          -5.48904,
+          -164.251
+        ],
+        [
+          13.2502,
+          157.341
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -168.816
+        ]
+      ],
+      "volume": 173.80789569606745,
+      "bounds": {
+        "min": [
+          -5.483280181884766,
+          -164.2498779296875,
+          0
+        ],
+        "max": [
+          7.758359909057617,
+          -6.916679859161377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ર્ક્યિ",
+      "direction": "ttb",
+      "source": "use <serif.ttf> m=textmetrics(\"ર્ક્યિ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ttb\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ર્ક્યિ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ttb\",$fn=12);",
+      "metrics": [
+        [
+          -7.32096,
+          -41.3242
+        ],
+        [
+          25.8502,
+          36.8922
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -72.3499
+        ]
+      ],
+      "volume": 99.07956132099679,
+      "bounds": {
+        "min": [
+          -7.3166399002075195,
+          -41.31660079956055,
+          0
+        ],
+        "max": [
+          18.52511978149414,
+          -4.433279991149902,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ક્‌ક",
+      "direction": "ttb",
+      "source": "use <serif.ttf> m=textmetrics(\"ક્‌ક\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ttb\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ક્‌ક\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"ttb\",$fn=12);",
+      "metrics": [
+        [
+          -3.08772,
+          -65.3741
+        ],
+        [
+          7.01184,
+          58.3939
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -72.3499
+        ]
+      ],
+      "volume": 60.11052459451314,
+      "bounds": {
+        "min": [
+          -3.083400011062622,
+          -65.36652374267578,
+          0
+        ],
+        "max": [
+          3.916680097579956,
+          -6.983280181884766,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "કિ",
+      "direction": "btt",
+      "source": "use <serif.ttf> m=textmetrics(\"કિ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"btt\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"કિ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"btt\",$fn=12);",
+      "metrics": [
+        [
+          -3.08772,
+          -41.2574
+        ],
+        [
+          12.0323,
+          36.7129
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -48.2333
+        ]
+      ],
+      "volume": 55.47644567375933,
+      "bounds": {
+        "min": [
+          -3.083400011062622,
+          -41.249881744384766,
+          0
+        ],
+        "max": [
+          8.941800117492676,
+          -4.550039768218994,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ર્કો",
+      "direction": "btt",
+      "source": "use <serif.ttf> m=textmetrics(\"ર્કો\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"btt\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ર્કો\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"btt\",$fn=12);",
+      "metrics": [
+        [
+          -5.32488,
+          -67.388
+        ],
+        [
+          9.249,
+          60.4079
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -72.3499
+        ]
+      ],
+      "volume": 75.91917419153788,
+      "bounds": {
+        "min": [
+          -5.324880123138428,
+          -67.38336181640625,
+          0
+        ],
+        "max": [
+          3.916680097579956,
+          -6.983280181884766,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ગુજરાતી",
+      "direction": "btt",
+      "source": "use <serif.ttf> m=textmetrics(\"ગુજરાતી\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"btt\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ગુજરાતી\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"btt\",$fn=12);",
+      "metrics": [
+        [
+          -5.48904,
+          -142.938
+        ],
+        [
+          13.2502,
+          136.028
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -168.816
+        ]
+      ],
+      "volume": 173.80783971024383,
+      "bounds": {
+        "min": [
+          -5.483280181884766,
+          -142.93319702148438,
+          0
+        ],
+        "max": [
+          7.758359909057617,
+          -6.916679859161377,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ર્ક્યિ",
+      "direction": "btt",
+      "source": "use <serif.ttf> m=textmetrics(\"ર્ક્યિ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"btt\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ર્ક્યિ\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"btt\",$fn=12);",
+      "metrics": [
+        [
+          -4.17264,
+          -86.1713
+        ],
+        [
+          13.9006,
+          81.6268
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -96.4666
+        ]
+      ],
+      "volume": 93.94840107928292,
+      "bounds": {
+        "min": [
+          -4.166639804840088,
+          -86.1666030883789,
+          0
+        ],
+        "max": [
+          9.725040435791016,
+          -4.550039768218994,
+          1
+        ]
+      }
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ક્‌ક",
+      "direction": "btt",
+      "source": "use <serif.ttf> m=textmetrics(\"ક્‌ક\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"btt\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ક્‌ક\",size=12,font=\"SCAD Gujarati Serif Fixture\",direction=\"btt\",$fn=12);",
+      "metrics": [
+        [
+          -3.08772,
+          -45.4046
+        ],
+        [
+          7.01184,
+          38.4245
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -72.3499
+        ]
+      ],
+      "volume": 60.11051300307916,
+      "bounds": {
+        "min": [
+          -3.083400011062622,
+          -45.399959564208984,
+          0
+        ],
+        "max": [
+          3.916680097579956,
+          -6.983280181884766,
+          1
+        ]
+      }
+    }
+  ]
+}

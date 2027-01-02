@@ -15,6 +15,10 @@ export interface GlyphPosition {
 
 /** Design-unit kerning and contextual positioning; device hints do not affect outlines. */
 export class GlyphPositioning extends OpenTypeLayout {
+  constructor(bytes: Uint8Array, definitions?: Uint8Array, private readonly scale = 1) {
+    super(bytes, definitions);
+  }
+
   private anchor(offset: number): [number, number] {
     const format = this.view.getUint16(offset);
     if (format < 1 || format > 3) throw new TypeError("unsupported GPOS anchor format");
@@ -42,12 +46,12 @@ export class GlyphPositioning extends OpenTypeLayout {
     const left = glyphs[current]!, right = glyphs[next]!;
     if (left.advance === undefined || right.advance === undefined) throw new TypeError("cursive positioning requires glyph advances");
     if (rightToLeft) {
-      const shift = leftAnchor[0] + left.x;
+      const shift = Math.round((leftAnchor[0] + left.x) * this.scale) / this.scale;
       left.advanceX -= shift; left.x -= shift;
-      right.advance = rightAnchor[0] + right.x; right.advanceX = 0;
+      right.advance = Math.round((rightAnchor[0] + right.x) * this.scale) / this.scale; right.advanceX = 0;
     } else {
-      left.advance = leftAnchor[0] + left.x; left.advanceX = 0;
-      const shift = rightAnchor[0] + right.x;
+      left.advance = Math.round((leftAnchor[0] + left.x) * this.scale) / this.scale; left.advanceX = 0;
+      const shift = Math.round((rightAnchor[0] + right.x) * this.scale) / this.scale;
       right.advanceX -= shift; right.x -= shift;
     }
     const child = flags & 1 ? current : next, parent = flags & 1 ? next : current;
@@ -64,7 +68,7 @@ export class GlyphPositioning extends OpenTypeLayout {
     }
     const attached = glyphs[child]!;
     attached.cursiveParent = parent;
-    attached.y = (flags & 1 ? -1 : 1) * (leftAnchor[1] - rightAnchor[1]);
+    attached.y = (flags & 1 ? -1 : 1) * Math.round((leftAnchor[1] - rightAnchor[1]) * this.scale) / this.scale;
     delete attached.attachment;
     if (glyphs[parent]!.cursiveParent === child) { delete glyphs[parent]!.cursiveParent; glyphs[parent]!.y = 0; }
     return true;
@@ -102,7 +106,11 @@ export class GlyphPositioning extends OpenTypeLayout {
     const a = this.anchor(marks + markAnchor), b = this.anchor(anchorBase + baseAnchor);
     // Attachment replaces earlier placement; subsequent lookups may adjust it.
     glyphs[current]!.x = 0; glyphs[current]!.y = 0;
-    glyphs[current]!.attachment = { parent, x: b[0] - a[0], y: b[1] - a[1] };
+    // Round the anchor difference before accounting for glyph advances.
+    // Combining both first can move a mark by a whole layout-grid unit.
+    glyphs[current]!.attachment = { parent,
+      x: Math.round((b[0] - a[0]) * this.scale) / this.scale,
+      y: Math.round((b[1] - a[1]) * this.scale) / this.scale };
     delete glyphs[current]!.cursiveParent;
     return true;
   }
@@ -116,7 +124,7 @@ export class GlyphPositioning extends OpenTypeLayout {
 
   private value(offset: number, format: number, glyph: GlyphPosition): number {
     for (let bit = 0; bit < 8; bit++) if (format & (1 << bit)) {
-      const adjustment = this.view.getInt16(offset); offset += 2;
+      const adjustment = Math.round(this.view.getInt16(offset) * this.scale) / this.scale; offset += 2;
       if (bit === 0) glyph.x += adjustment;
       else if (bit === 1) glyph.y += adjustment;
       else if (bit === 2) glyph.advanceX += adjustment;
@@ -286,7 +294,7 @@ export class GlyphPositioning extends OpenTypeLayout {
   *apply(glyphs: GlyphPosition[], step: () => boolean, allocate: (count: number) => void, script = 0x6c61746e, language = 0, vertical = false): Generator<void, boolean> {
     // Native vertical text enables mark attachment but neither kern nor vkrn.
     const kerning = vertical ? undefined : yield* this.lookups([0x6b65726e], step, allocate, script, language);
-    const marks = yield* this.lookups(script === 0x64657661 || script === 0x62656e67 ? [0x6d61726b, 0x6d6b6d6b, ...vertical ? [] : [0x64697374], 0x6162766d, 0x626c776d] : [0x6d61726b, 0x6d6b6d6b], step, allocate, script, language); // mark, mkmk; Indic also dist, abvm, blwm
+    const marks = yield* this.lookups(script === 0x64657661 || script === 0x62656e67 || script === 0x67756a72 ? [0x6d61726b, 0x6d6b6d6b, ...vertical ? [] : [0x64697374], 0x6162766d, 0x626c776d] : [0x6d61726b, 0x6d6b6d6b], step, allocate, script, language); // mark, mkmk; Indic also dist, abvm, blwm
     const cursive = vertical ? undefined : yield* this.lookups([0x63757273], step, allocate, script, language); // curs
     if (!kerning && !marks && !cursive) return false;
     const selected = new Set([...kerning ?? [], ...marks ?? [], ...cursive ?? []]);

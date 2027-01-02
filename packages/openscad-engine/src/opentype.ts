@@ -52,7 +52,7 @@ export class OpenTypeFont {
     else { this.table("loca", (this.glyphCount + 1) * (this.longLocations ? 4 : 2)); this.table("glyf", 0); }
     this.outlineUnit = cff ? 100 / 72 / this.unitsPerEm : 1 / 100000;
     const gpos = this.tables.get("GPOS"), gdef = this.tables.get("GDEF");
-    if (gpos) this.positioning = new GlyphPositioning(bytes.subarray(gpos.offset, gpos.offset + gpos.length), gdef && bytes.subarray(gdef.offset, gdef.offset + gdef.length));
+    if (gpos) this.positioning = new GlyphPositioning(bytes.subarray(gpos.offset, gpos.offset + gpos.length), gdef && bytes.subarray(gdef.offset, gdef.offset + gdef.length), 138889 / this.unitsPerEm);
     const gsub = this.tables.get("GSUB");
     if (gsub) this.substitution = new GlyphSubstitution(bytes.subarray(gsub.offset, gsub.offset + gsub.length), gdef && bytes.subarray(gdef.offset, gdef.offset + gdef.length));
     this.verticalMetricsCount = this.tables.has("vhea") ? this.view.getUint16(this.table("vhea", 36) + 34) : 0;
@@ -224,20 +224,21 @@ export class OpenTypeFont {
   }
 
   *position(glyphs: GlyphPosition[], step: () => boolean, allocate: (count: number) => void, vertical = false, script = 0x6c61746e, language = 0, rightToLeft = false): Generator<void> {
-    if (script === 0x64657661 || script === 0x62656e67) yield* shapeIndic(glyphs, this.substitution, code => this.glyphId(code), vertical, script, language, step, allocate);
+    if (script === 0x64657661 || script === 0x62656e67 || script === 0x67756a72) yield* shapeIndic(glyphs, this.substitution, code => this.glyphId(code), vertical, script, language, step, allocate);
     else if (this.substitution) yield* this.substitution.apply(glyphs, vertical, step, allocate, script, language);
     const layout = this.substitution ?? this.positioning;
     const glyphClasses = this.tables.has("GDEF") && this.view.getUint16(this.table("GDEF", 12) + 4);
+    const scale = 138889 / this.unitsPerEm;
     for (const glyph of glyphs) {
       if (step()) yield;
-      glyph.advance = this.advance(glyph.id);
+      glyph.advance = Math.round(this.advance(glyph.id) * scale) / scale;
       // Unicode mark classes are a fallback only when GDEF supplies none.
       glyph.mark = !!(layout?.isMark(glyph.id) || !glyphClasses && glyph.mark) && !glyph.indic?.spacing;
-      if (glyph.mark && !vertical) glyph.advanceX -= this.advance(glyph.id);
+      if (glyph.mark && !vertical) glyph.advanceX -= glyph.advance;
     }
     for (const glyph of glyphs) if (glyph.joinControl) {
       if (step()) yield;
-      if (!vertical && !glyph.mark) glyph.advanceX -= this.advance(glyph.id);
+      if (!vertical && !glyph.mark) glyph.advanceX -= glyph.advance!;
       glyph.mark = true;
     }
     const kerned = this.positioning && (yield* this.positioning.apply(glyphs, step, allocate, script, language, vertical));

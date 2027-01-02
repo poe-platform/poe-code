@@ -1,0 +1,978 @@
+{
+  "reference": "HarfBuzz 15.0.0, Gujarati horizontal shaping with invisible join controls removed",
+  "cases": [
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ક",
+      "ids": [
+        19
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "કિ",
+      "ids": [
+        625,
+        19
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "કી",
+      "ids": [
+        19,
+        651
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "કુ",
+      "ids": [
+        19,
+        58
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "કૂ",
+      "ids": [
+        19,
+        59
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "કૃ",
+      "ids": [
+        19,
+        60
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "કૄ",
+      "ids": [
+        19,
+        61
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "કે",
+      "ids": [
+        19,
+        63
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "કૈ",
+      "ids": [
+        19,
+        64
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "કો",
+      "ids": [
+        19,
+        66
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "કૌ",
+      "ids": [
+        19,
+        67
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "કૅ",
+      "ids": [
+        19,
+        62
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "કૉ",
+      "ids": [
+        19,
+        65
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ક્ર",
+      "ids": [
+        202
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ર્ક",
+      "ids": [
+        19,
+        674
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ર્કિ",
+      "ids": [
+        637,
+        19,
+        649
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ર્કો",
+      "ids": [
+        19,
+        424
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ક્ષ",
+      "ids": [
+        127
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ક્ષિ",
+      "ids": [
+        628,
+        127
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ક્ત",
+      "ids": [
+        131,
+        34
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ક્તિ",
+      "ids": [
+        404,
+        131,
+        34
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "જ્ઞ",
+      "ids": [
+        128
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ત્ર",
+      "ids": [
+        217
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "સ્ત્ર",
+      "ids": [
+        395
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "શ્રી",
+      "ids": [
+        232,
+        57
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ક્ય",
+      "ids": [
+        345
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ર્ય",
+      "ids": [
+        44,
+        129
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ર્‍ય",
+      "ids": [
+        157,
+        44
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ર્‌ય",
+      "ids": [
+        157,
+        44
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ક્",
+      "ids": [
+        19,
+        68
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ક્‍",
+      "ids": [
+        131
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ક્‌ક",
+      "ids": [
+        19,
+        68,
+        19
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "િ",
+      "ids": [
+        56,
+        687
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "િુ",
+      "ids": [
+        56,
+        687,
+        58
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ર્ક્",
+      "ids": [
+        19,
+        68,
+        674
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "કિઁ",
+      "ids": [
+        625,
+        19,
+        672
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ગુજરાતી",
+      "ids": [
+        463,
+        58,
+        26,
+        45,
+        55,
+        34,
+        57
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ગુજરાત",
+      "ids": [
+        463,
+        58,
+        26,
+        45,
+        55,
+        34
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "શક્તિ",
+      "ids": [
+        49,
+        404,
+        131,
+        34
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "શ્રદ્ધા",
+      "ids": [
+        232,
+        377,
+        55
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "પ્રક્રિયા",
+      "ids": [
+        222,
+        625,
+        202,
+        44,
+        55
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "વિદ્યાર્થી",
+      "ids": [
+        627,
+        48,
+        382,
+        55,
+        35,
+        409
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "મિત્ર",
+      "ids": [
+        627,
+        43,
+        217
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ઑ",
+      "ids": [
+        16
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ઍ",
+      "ids": [
+        13
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ં",
+      "ids": [
+        687,
+        3
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ઃ",
+      "ids": [
+        687,
+        4
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ઁ",
+      "ids": [
+        687,
+        2
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ૃ",
+      "ids": [
+        687,
+        60
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ર્કિ્",
+      "ids": [
+        625,
+        19,
+        68,
+        674
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ક્ક્ષિ",
+      "ids": [
+        404,
+        131,
+        127
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ર્ક્યિ",
+      "ids": [
+        404,
+        345,
+        129
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ક્્ક",
+      "ids": [
+        19,
+        68,
+        687,
+        68,
+        19
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "િ્",
+      "ids": [
+        56,
+        687,
+        68
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ા્",
+      "ids": [
+        687,
+        55,
+        68
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "૧",
+      "ids": [
+        75
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "ૐ",
+      "ids": [
+        69
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Sans Fixture",
+      "text": "૱",
+      "ids": [
+        85
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ક",
+      "ids": [
+        19
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "કિ",
+      "ids": [
+        97,
+        19
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "કી",
+      "ids": [
+        19,
+        59
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "કુ",
+      "ids": [
+        19,
+        60
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "કૂ",
+      "ids": [
+        19,
+        61
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "કૃ",
+      "ids": [
+        19,
+        62
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "કૄ",
+      "ids": [
+        19,
+        63
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "કે",
+      "ids": [
+        19,
+        65
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "કૈ",
+      "ids": [
+        19,
+        66
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "કો",
+      "ids": [
+        19,
+        68
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "કૌ",
+      "ids": [
+        19,
+        69
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "કૅ",
+      "ids": [
+        19,
+        64
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "કૉ",
+      "ids": [
+        19,
+        67
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ક્ર",
+      "ids": [
+        203
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ર્ક",
+      "ids": [
+        19,
+        145
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ર્કિ",
+      "ids": [
+        106,
+        19,
+        347
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ર્કો",
+      "ids": [
+        19,
+        57,
+        149
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ક્ષ",
+      "ids": [
+        240
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ક્ષિ",
+      "ids": [
+        98,
+        240
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ક્ત",
+      "ids": [
+        165,
+        35
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ક્તિ",
+      "ids": [
+        101,
+        165,
+        35
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "જ્ઞ",
+      "ids": [
+        251
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ત્ર",
+      "ids": [
+        215
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "સ્ત્ર",
+      "ids": [
+        311
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "શ્રી",
+      "ids": [
+        229,
+        59
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ક્ય",
+      "ids": [
+        239
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ર્ય",
+      "ids": [
+        45,
+        145
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ર્‍ય",
+      "ids": [
+        190,
+        45
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ર્‌ય",
+      "ids": [
+        190,
+        45
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ક્",
+      "ids": [
+        19,
+        70
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ક્‍",
+      "ids": [
+        165
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ક્‌ક",
+      "ids": [
+        19,
+        70,
+        19
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "િ",
+      "ids": [
+        58,
+        346
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "િુ",
+      "ids": [
+        58,
+        346,
+        60
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ર્ક્",
+      "ids": [
+        19,
+        70,
+        145
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "કિઁ",
+      "ids": [
+        97,
+        19,
+        2
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ગુજરાતી",
+      "ids": [
+        21,
+        60,
+        26,
+        46,
+        57,
+        35,
+        59
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ગુજરાત",
+      "ids": [
+        21,
+        60,
+        26,
+        46,
+        57,
+        35
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "શક્તિ",
+      "ids": [
+        50,
+        101,
+        165,
+        35
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "શ્રદ્ધા",
+      "ids": [
+        229,
+        277,
+        57
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "પ્રક્રિયા",
+      "ids": [
+        220,
+        97,
+        203,
+        45,
+        57
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "વિદ્યાર્થી",
+      "ids": [
+        97,
+        49,
+        282,
+        57,
+        36,
+        135
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "મિત્ર",
+      "ids": [
+        58,
+        44,
+        215
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ઑ",
+      "ids": [
+        16
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ઍ",
+      "ids": [
+        13
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ં",
+      "ids": [
+        346,
+        3
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ઃ",
+      "ids": [
+        346,
+        4
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ઁ",
+      "ids": [
+        346,
+        2
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ૃ",
+      "ids": [
+        346,
+        62
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ર્કિ્",
+      "ids": [
+        106,
+        19,
+        70,
+        347
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ક્ક્ષિ",
+      "ids": [
+        58,
+        165,
+        240
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ર્ક્યિ",
+      "ids": [
+        111,
+        239,
+        347
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ક્્ક",
+      "ids": [
+        19,
+        70,
+        346,
+        70,
+        19
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "િ્",
+      "ids": [
+        58,
+        346,
+        70
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ા્",
+      "ids": [
+        346,
+        57,
+        70
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "૧",
+      "ids": [
+        77
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "ૐ",
+      "ids": [
+        71
+      ]
+    },
+    {
+      "family": "SCAD Gujarati Serif Fixture",
+      "text": "૱",
+      "ids": [
+        87
+      ]
+    }
+  ]
+}

@@ -92,7 +92,7 @@ export function* layoutText(parameters: TextParameters, font: OpenTypeFont, step
   const rightToLeft = !vertical && (script === 0x61726162 || script === 0x68656272);
   if ((parameters.direction === "rtl") !== rightToLeft || parameters.direction === "btt") {
     const clusters: string[] = [];
-    if (rightToLeft || script === 0x64657661 || script === 0x62656e67 || script === 0x74686169 || script === 0x6c616f20) for (const character of characters) {
+    if (rightToLeft || script === 0x64657661 || script === 0x62656e67 || script === 0x67756a72 || script === 0x74686169 || script === 0x6c616f20) for (const character of characters) {
       if (step()) yield; allocate(1);
       if ((markCharacter.test(character) || character === "\u200d") && clusters.length) clusters[clusters.length - 1] += character;
       else clusters.push(character);
@@ -146,7 +146,7 @@ export function* layoutText(parameters: TextParameters, font: OpenTypeFont, step
     if (step()) yield;
     const code = character.codePointAt(0)!, id = font.glyphId(code);
     const glyph: GlyphPosition = { id, x: 0, y: 0, advanceX: 0, advanceY: 0 };
-    if (script === 0x64657661 || script === 0x62656e67) { allocate(3); glyph.indic = { code, spacing: spacingMarkCharacter.test(character) }; }
+    if (script === 0x64657661 || script === 0x62656e67 || script === 0x67756a72) { allocate(3); glyph.indic = { code, spacing: spacingMarkCharacter.test(character) }; }
     // Missing glyphs have no font mark class; retain the character's semantics.
     if (!id && markCharacter.test(character)) glyph.mark = true;
     if (code === 0x200c || code === 0x200d) glyph.joinControl = code;

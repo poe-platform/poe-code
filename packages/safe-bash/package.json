@@ -3543,23 +3543,23 @@
           "portable": true
         },
         "safe-bash-command-falstad": {
-          "version": "0.0.2",
+          "version": "0.0.4",
           "dependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.1109.tgz",
-            "safe-bash-circuit-engine": "npm:@poe-platform/safe-bash-circuit-engine@0.0.7",
+            "safe-bash-circuit-engine": "npm:@poe-platform/safe-bash-circuit-engine@0.0.8",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.80"
           },
           "devDependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.1109.tgz",
             "@poe-platform/safe-bash": "https://registry.npmjs.org/@poe-platform/safe-bash/-/safe-bash-1.0.1109.tgz",
             "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.1109.tgz",
-            "safe-bash-circuit-engine": "npm:@poe-platform/safe-bash-circuit-engine@0.0.7",
+            "safe-bash-circuit-engine": "npm:@poe-platform/safe-bash-circuit-engine@0.0.8",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.80"
           },
           "portable": true
         },
         "safe-bash-circuit-engine": {
-          "version": "0.0.7",
+          "version": "0.0.8",
           "dependencies": {
             "@poe-code/xml-ast": "npm:@poe-platform/xml-ast@0.0.1"
           },
@@ -5257,8 +5257,8 @@
     "safe-bash-command-openscad": "npm:@poe-platform/safe-bash-command-openscad@0.0.181",
     "openscad-engine": "npm:@poe-platform/openscad-engine@0.0.286",
     "diagram-style": "npm:@poe-platform/diagram-style@0.0.9",
-    "safe-bash-command-falstad": "npm:@poe-platform/safe-bash-command-falstad@0.0.2",
-    "safe-bash-circuit-engine": "npm:@poe-platform/safe-bash-circuit-engine@0.0.7",
+    "safe-bash-command-falstad": "npm:@poe-platform/safe-bash-command-falstad@0.0.4",
+    "safe-bash-circuit-engine": "npm:@poe-platform/safe-bash-circuit-engine@0.0.8",
     "safe-bash-command-vega": "npm:@poe-platform/safe-bash-command-vega@0.0.3",
     "vega-engine": "npm:@poe-platform/vega-engine@0.0.6"
   },

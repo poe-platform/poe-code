@@ -44,6 +44,8 @@ test("root import cannot statically evaluate optional spreadsheet, PDF, media, G
       ![
         "openscad-engine/",
         "safe-bash-command-openscad/",
+        "vega-engine/",
+        "safe-bash-command-vega/",
         "spreadsheet-engine/",
         "graphviz-ast/",
         "safe-bash-command-svgo/",

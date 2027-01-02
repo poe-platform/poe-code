@@ -150,6 +150,10 @@ test("explicit command and family selection; full profile retains the optional i
     lazy.createOptionalCommands({ profile: "full" }).map((command) => command.name),
     [
       "openscad",
+      "vega",
+      "vg2svg",
+      "vg2png",
+      "vg2pdf",
       "ffmpeg",
       "ffprobe",
       "git",

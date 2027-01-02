@@ -10,7 +10,7 @@ const directory = fileURLToPath(new URL("../packages/safe-bash/", import.meta.ur
 
 it("typechecks command consumers using the built package and installed dependencies", () => {
   const consumers = new Map<string, string>([
-    ...["find", "xq", "html-to-markdown", "sed", "csvcut"].map(name => [
+    ...["find", "xq", "html-to-markdown", "sed", "csvcut", "vega"].map(name => [
       path.join(directory, `${name}-consumer.mts`),
       readFileSync(new URL(`./fixtures/safe-packages-${name}-types.mts`, import.meta.url), "utf8")
     ] as [string, string]),
@@ -45,7 +45,7 @@ it("executes wget through the built portable package", async () => {
 });
 
 it("executes standalone command consumers through the built portable package without Buffer", async () => {
-  const commands = ["private-command", "sed", "expr", "html-to-markdown", "find", "xq"];
+  const commands = ["private-command", "sed", "expr", "html-to-markdown", "find", "xq", "vega"];
   const consumer = await build({
     entryPoints: commands.map(command => `./safe-packages-${command}.mjs`),
     outdir: "/memory/consumers",

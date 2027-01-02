@@ -258,3 +258,4 @@ export * from "./commands/zmore/index.js";
 
 
 export { createOpenScadCommand, createOpenScadCommands, openScadCommands, type OpenScadCommandsOptions, type OpenScadLimits } from "./lazy-optional.js";
+export { createVegaCommand, createVegaCommands, vegaCommands, type VegaCommandsOptions, type VegaLimits } from "./lazy-optional.js";

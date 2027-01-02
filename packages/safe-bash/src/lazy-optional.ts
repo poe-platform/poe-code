@@ -35,6 +35,23 @@ export const openScadCommands: openScadModule["openScadCommands"] = (options = {
   lazyCommandPlugin("openscad-commands", createOpenScadCommands(options), options.replace ?? false);
 export type { OpenScadCommandsOptions, OpenScadLimits } from "./commands/openscad/index.js";
 
+type vegaModule = typeof import("./commands/vega/index.js");
+const loadVega = /* @__PURE__ */ createLazyCommandLoader(() => import("./commands/vega/index.js"));
+const vegaMetadata = ["vega", "vg2svg", "vg2png", "vg2pdf"].map(name => ({
+  name, description: "Render Vega charts as SVG, PNG, PDF or offline HTML"
+}));
+export const createVegaCommands: vegaModule["createVegaCommands"] = (options = {}) => {
+  const captured = { ...options, ...(options.limits === undefined ? {} : { limits: { ...options.limits } }) };
+  return createLazyCommands(vegaMetadata, async () => {
+    const module = await loadVega();
+    return () => module.createVegaCommands(captured);
+  }, captured);
+};
+export const createVegaCommand: vegaModule["createVegaCommand"] = options => createVegaCommands(options)[0]!;
+export const vegaCommands: vegaModule["vegaCommands"] = (options = {}) =>
+  lazyCommandPlugin("vega-commands", createVegaCommands(options), options.replace ?? false);
+export type { VegaCommandsOptions, VegaLimits } from "./commands/vega/index.js";
+
 type exiftoolModule = typeof import("./commands/exiftool/index.js");
 const loadExiftool = /* @__PURE__ */ createLazyCommandLoader(() => import("./commands/exiftool/index.js"));
 export const createExiftoolCommands: exiftoolModule["createExiftoolCommands"] = (options = {}) => {
@@ -694,6 +711,7 @@ export type { LazyCommandMetadata, LazyCommandFactory } from "./plugins/lazy-com
 
 export interface OptionalCommandConfiguration {
   readonly openscad?: Parameters<openScadModule["createOpenScadCommands"]>[0];
+  readonly vega?: Parameters<vegaModule["createVegaCommands"]>[0];
   readonly gh?: Parameters<typeof createGhCommands>[0];
   readonly ffmpeg?: Parameters<ffmpegModule["createFfmpegCommands"]>[0];
   readonly git?: Parameters<gitModule["createGitCommands"]>[0];
@@ -725,6 +743,10 @@ const optionalFamilies = {
   openscad: {
     metadata: openScadMetadata,
     create: (options: OptionalCommandConfiguration) => createOpenScadCommands(options.openscad)
+  },
+  vega: {
+    metadata: vegaMetadata,
+    create: (options: OptionalCommandConfiguration) => createVegaCommands(options.vega)
   },
   ffmpeg: {
     metadata: ffmpegMetadata,

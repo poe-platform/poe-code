@@ -23,7 +23,7 @@ export function createPortableAgentCommands(hasCommand?: (name: string) => boole
     ...createOptionalCommands({ families: [
       "ssconvert", "pdfinfo", "pdftotext",
       "pdfimages", "pdftoppm", "pdftk", "qpdf", "sips", "imagemagick",
-      "wkhtmltopdf", "csvkit", "openscad",
+      "wkhtmltopdf", "csvkit", "openscad", "vega",
     ] }),
     // Dedicated CSV implementations take precedence over CSVKit fallbacks.
     ...createCsvcutCommands(),

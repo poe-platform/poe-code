@@ -19,7 +19,7 @@ export const expectedAgentCommandNames = Object.freeze([
   "csvjson", "csvlook", "csvpy", "csvsort", "csvsql", "csvstack", "csvstat", "dd", "df", "diff3", "envsubst",
   "exiftool", "fd", "ffmpeg", "ffprobe", "getconf", "gpg", "hostname", "htmlq", "id", "identify", "in2csv",
   "less", "libreoffice", "locale", "magick", "mmdc", "mogrify", "montage", "more", "ncal", "nproc", "op",
-  "openscad", "openssl", "pandoc", "pathchk", "pdfdetach", "pdffonts", "pdfimages", "pdfinfo", "pdfseparate", "pdftk",
+  "openscad", "vega", "vg2svg", "vg2png", "vg2pdf", "openssl", "pandoc", "pathchk", "pdfdetach", "pdffonts", "pdfimages", "pdfinfo", "pdfseparate", "pdftk",
   "pdftocairo", "pdftohtml", "pdftoppm", "pdftotext", "pdfunite", "qpdf", "sips", "soffice", "sponge",
   "sql2csv", "ssconvert", "ssh", "ssh-keygen", "uname", "unrtf", "whoami", "wkhtmltopdf", "xan", "yes", "yq",
   "lzma", "unlzma", "lzcat",

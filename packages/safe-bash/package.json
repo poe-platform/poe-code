@@ -3565,6 +3565,25 @@
           },
           "devDependencies": {},
           "portable": true
+        },
+        "safe-bash-command-vega": {
+          "version": "0.0.2",
+          "dependencies": {
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.80",
+            "vega-engine": "npm:@poe-platform/vega-engine@0.0.3"
+          },
+          "devDependencies": {
+            "typescript": "https://registry.npmjs.org/@typescript/typescript6/-/typescript6-6.0.2.tgz",
+            "vitest": "https://registry.npmjs.org/vitest/-/vitest-4.1.11.tgz",
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.920.tgz"
+          },
+          "portable": true
+        },
+        "vega-engine": {
+          "version": "0.0.3",
+          "dependencies": {},
+          "devDependencies": {},
+          "portable": true
         }
       },
       "peerProfile": "checkout-root"
@@ -4931,6 +4950,11 @@
       "workerd": "./dist/commands/falstad/browser.js",
       "browser": "./dist/commands/falstad/browser.js",
       "import": "./dist/commands/falstad/browser.js"
+    },
+    "./commands/vega": {
+      "types": "./dist/commands/vega/index.d.ts",
+      "browser": "./dist/commands/vega/index.js",
+      "import": "./dist/commands/vega/index.js"
     }
   },
   "sideEffects": [
@@ -5234,7 +5258,9 @@
     "openscad-engine": "npm:@poe-platform/openscad-engine@0.0.275",
     "diagram-style": "npm:@poe-platform/diagram-style@0.0.9",
     "safe-bash-command-falstad": "npm:@poe-platform/safe-bash-command-falstad@0.0.2",
-    "safe-bash-circuit-engine": "npm:@poe-platform/safe-bash-circuit-engine@0.0.7"
+    "safe-bash-circuit-engine": "npm:@poe-platform/safe-bash-circuit-engine@0.0.7",
+    "safe-bash-command-vega": "npm:@poe-platform/safe-bash-command-vega@0.0.2",
+    "vega-engine": "npm:@poe-platform/vega-engine@0.0.3"
   },
   "main": "./dist/index.js",
   "imports": {

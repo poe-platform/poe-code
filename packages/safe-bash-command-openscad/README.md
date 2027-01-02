@@ -145,6 +145,12 @@ wins when both flags are supplied. The SDK exposes `preview`; CLI flags
 override it. Planar previews use shaded faces, while rendered planar images
 use unshaded colors. Explicit `--render=VALUE` forms also select rendering,
 including `--render=false`, matching native OpenSCAD's presence-based switch.
+Use `--preview=throwntogether` or SDK `preview: "throwntogether"` to inspect
+complete Boolean operands in PNG or HTML. Cutters use the palette's cut color,
+explicit object colors take precedence, and reversed faces appear magenta.
+Highlights, backgrounds, transformed planar slabs and `render()` blocks are
+retained. The command normalizes the debug view within the geometry budgets;
+solid outputs in the same invocation still export the evaluated model.
 Source assignments and plugin `defines`
 override the mode default, and `-D` assignments take precedence over both.
 When echo and solid outputs are combined, each keeps its own evaluation mode.

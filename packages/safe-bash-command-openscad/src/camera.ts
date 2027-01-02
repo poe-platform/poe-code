@@ -1,7 +1,7 @@
-import { meshBounds, type Camera, type Geometry, type Vec3 } from "openscad-engine";
+import { meshBounds, type Camera, type Geometry, type PreviewGeometry, type Vec3 } from "openscad-engine";
 import type { Arguments } from "./arguments.js";
 
-export function imageCamera(geometry: Geometry, args: Arguments, initial?: Camera): Camera {
+export function imageCamera(geometry: Geometry | PreviewGeometry, args: Arguments, initial?: Camera): Camera {
   const automatic = !args.camera && !initial;
   const values = args.camera ?? (automatic ? [0, 0, 0, 55, 0, 25, 140] : undefined);
   let camera: Camera;
@@ -27,7 +27,7 @@ export function imageCamera(geometry: Geometry, args: Arguments, initial?: Camer
   } else camera = initial!;
   if (automatic || args.viewAll) {
     const bounds = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
-    for (const layer of [geometry.preview?.mesh ?? geometry, ...geometry.preview?.backgrounds ?? [], ...geometry.preview?.highlights ?? []]) {
+    for (const layer of ["vertices" in geometry || "contours" in geometry ? geometry.preview?.mesh ?? geometry : geometry.preview.mesh, ...geometry.preview?.backgrounds ?? [], ...geometry.preview?.highlights ?? []]) {
       const next = layer.dimension === 3 ? meshBounds(layer) : { min: [Infinity, Infinity, 0], max: [-Infinity, -Infinity, 0] };
       if (layer.dimension === 2) for (const contour of layer.contours) for (const point of contour) for (const axis of [0, 1]) {
         next.min[axis] = Math.min(next.min[axis]!, point[axis]!); next.max[axis] = Math.max(next.max[axis]!, point[axis]!);

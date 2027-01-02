@@ -1,6 +1,6 @@
 import {
   buildGeometry, decodeScadSource, encodePng, evaluateScad, exportCsg, exportGeometry, exportHtml, extractParameters, renderImage, ScadEvaluationError,
-  type Diagnostic, type Geometry, type ScadValue, type PdfOptions, type SvgOptions, type Camera
+  type Diagnostic, type Geometry, type PreviewGeometry, type ScadValue, type PdfOptions, type SvgOptions, type Camera
 } from "openscad-engine";
 import {
   collectBytes, commandRuntimeIdentity, getCommandArguments, InputByteBudget, pathOf,
@@ -41,7 +41,7 @@ export interface OpenScadCommandsOptions {
   readonly svg?: SvgOptions;
   readonly camera?: Camera;
   readonly colorScheme?: string;
-  readonly preview?: boolean;
+  readonly preview?: boolean | "throwntogether";
   readonly viewAll?: boolean;
   readonly autoCenter?: boolean;
   readonly edges?: boolean;
@@ -55,7 +55,7 @@ export interface OpenScadCommandsOptions {
 
 export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): CommandDefinition {
   imageColors(options.colorScheme, 3, false);
-  if (options.preview !== undefined && typeof options.preview !== "boolean") throw new TypeError("preview must be a boolean");
+  if (options.preview !== undefined && options.preview !== "throwntogether" && typeof options.preview !== "boolean") throw new TypeError('preview must be a boolean or "throwntogether"');
   if (options.edges !== undefined && typeof options.edges !== "boolean") throw new TypeError("edges must be a boolean");
   if (options.animationFrames !== undefined && (!Number.isSafeInteger(options.animationFrames) || options.animationFrames < 0)) throw new RangeError("animationFrames must be a nonnegative safe integer");
   if (options.axes !== undefined && typeof options.axes !== "boolean") throw new TypeError("axes must be a boolean");
@@ -128,9 +128,10 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
               filename = filename.slice(0, extension) + String(frame).padStart(5, "0") + filename.slice(extension);
             }
             return { ...output, filename, preview: ["echo", "csg", "param", "png", "html"].includes(output.format)
-              ? args.preview ?? options.preview ?? true : false };
+              ? (args.preview ?? options.preview ?? true) !== false : false };
           });
-          const modes = new Map<boolean, { geometry: Geometry | undefined; echoes: string; csg: string; parameters: string }>();
+          const thrownTogether = (args.preview ?? options.preview) === "throwntogether";
+          const modes = new Map<boolean, { previewGeometry: PreviewGeometry | undefined; geometry: Geometry | undefined; echoes: string; csg: string; parameters: string }>();
           let ast = "";
           const hardWarning = new Error("stopped because --hardwarnings is enabled");
           try {
@@ -193,7 +194,7 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
             }
             // Evaluate at most once per mode, sharing input reads and output accounting.
             for (const preview of new Set(outputs.filter(output => output.format !== "ast").map(output => output.preview))) {
-              let geometry: Geometry | undefined, echoes = "", csg = "", parameters = "";
+              let geometry: Geometry | undefined, previewGeometry: PreviewGeometry | undefined, echoes = "", csg = "", parameters = "";
               const pendingDiagnostics: Uint8Array[] = [];
               let diagnosticBytes = 0;
               const queueDiagnostic = (text: string): void => {
@@ -241,13 +242,13 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
                 csg = await exportCsg(evaluation!.scene, { ...limits, filename, maxOutputBytes: limits.maxOutputBytes - outputBytes, signal: context.signal });
               if (outputs.some(output => output.preview === preview && output.format !== "echo" && output.format !== "csg" && output.format !== "param" && output.format !== "ast")) {
                 try {
-                  geometry = await buildGeometry(evaluation!.scene, { ...limits, preview, maxAssetBytes: limits.maxInputBytes, maxAssetFiles: limits.maxFiles, fonts: evaluation!.fonts, readFile, signal: context.signal,
-                    onDiagnostic
-                  });
+                  const geometryOptions = { ...limits, preview, maxAssetBytes: limits.maxInputBytes, maxAssetFiles: limits.maxFiles, fonts: evaluation!.fonts, readFile, signal: context.signal, onDiagnostic };
+                  if (preview && thrownTogether) previewGeometry = await buildGeometry(evaluation!.scene, { ...geometryOptions, preview: "throwntogether" });
+                  else geometry = await buildGeometry(evaluation!.scene, geometryOptions);
                 } finally { await flushDiagnostics(); }
-                geometry ??= { dimension: 3, vertices: [], faces: [] };
+                if (!previewGeometry) geometry ??= { dimension: 3, vertices: [], faces: [] };
               }
-              modes.set(preview, { geometry, echoes, csg, parameters });
+              modes.set(preview, { previewGeometry, geometry, echoes, csg, parameters });
             }
           } catch (error) {
             context.signal.throwIfAborted(); if (hostFailure) throw hostFailure.reason;
@@ -265,7 +266,8 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
               }
               continue;
             }
-            const { geometry, echoes, csg, parameters } = modes.get(output.preview)!;
+            const { geometry, previewGeometry, echoes, csg, parameters } = modes.get(output.preview)!;
+            const model = previewGeometry ?? geometry;
             let bytes: Uint8Array;
             let camera: Camera | undefined;
             try {
@@ -277,12 +279,12 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
               }
               const controls = { ...limits, maxOutputBytes: limits.maxOutputBytes - outputBytes, signal: context.signal };
               if (output.format === "png" || output.format === "pov" || output.format === "html" && (args.camera || args.projection || options.camera || args.viewAll || options.viewAll))
-                camera = imageCamera(geometry!, { ...args, viewAll: args.viewAll ?? options.viewAll ?? false, autoCenter: args.autoCenter ?? options.autoCenter ?? false }, options.camera);
+                camera = imageCamera(model!, { ...args, viewAll: args.viewAll ?? options.viewAll ?? false, autoCenter: args.autoCenter ?? options.autoCenter ?? false }, options.camera);
               if (output.format === "echo") bytes = new TextEncoder().encode(echoes);
               else if (output.format === "param") bytes = new TextEncoder().encode(parameters);
               else if (output.format === "csg") bytes = new TextEncoder().encode(csg);
-              else if (output.format === "png") bytes = encodePng(await renderImage(geometry!, { ...controls, edges: args.edges ?? options.edges ?? false, axes: args.axes ?? options.axes ?? false, scales: args.scales ?? options.scales ?? false, lighting: output.preview || geometry!.dimension === 3, width: args.width, height: args.height, ...imageColors(args.colorScheme ?? options.colorScheme, geometry!.dimension, output.preview), ...(camera ? { camera } : {}) }), controls.maxOutputBytes);
-              else if (output.format === "html") bytes = new TextEncoder().encode(await exportHtml(geometry!, { ...controls, edges: args.edges ?? options.edges ?? false, axes: args.axes ?? options.axes ?? false, scales: args.scales ?? options.scales ?? false, lighting: output.preview || geometry!.dimension === 3, ...imageColors(args.colorScheme ?? options.colorScheme, geometry!.dimension, output.preview), ...(camera ? { camera } : {}), ...(args.title !== undefined ? { title: args.title } : {}) }));
+              else if (output.format === "png") bytes = encodePng(await renderImage(model!, { ...controls, edges: args.edges ?? options.edges ?? false, axes: args.axes ?? options.axes ?? false, scales: args.scales ?? options.scales ?? false, lighting: output.preview || model!.dimension === 3, width: args.width, height: args.height, ...imageColors(args.colorScheme ?? options.colorScheme, model!.dimension, output.preview), ...(camera ? { camera } : {}) }), controls.maxOutputBytes);
+              else if (output.format === "html") bytes = new TextEncoder().encode(await exportHtml(model!, { ...controls, edges: args.edges ?? options.edges ?? false, axes: args.axes ?? options.axes ?? false, scales: args.scales ?? options.scales ?? false, lighting: output.preview || model!.dimension === 3, ...imageColors(args.colorScheme ?? options.colorScheme, model!.dimension, output.preview), ...(camera ? { camera } : {}), ...(args.title !== undefined ? { title: args.title } : {}) }));
               else bytes = await exportGeometry(geometry!, { ...controls, format: output.format, ...(camera ? { camera } : {}), ...(args.title !== undefined ? { title: args.title } : {}), pdf: {
                 filename: args.input === "-" ? "stdin.scad" : args.input.split("/").at(-1)!, ...options.pdf,
                 ...(args.title !== undefined ? { title: args.title } : {}), ...args.pdf
@@ -294,13 +296,13 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
               return { exitCode: 1 };
             }
             await write(bytes, output.filename, context.stdout, output.format === "echo" && frame > firstFrame);
-            if (geometry && !["echo", "csg", "param"].includes(output.format) && (summaryFile || summaryFields.length && !args.quiet)) {
+            if (model && !["echo", "csg", "param"].includes(output.format) && (summaryFile || summaryFields.length && !args.quiet)) {
               try {
                 check();
                 if (!camera && output.format !== "html") {
                   const settings = { ...args, viewAll: false, autoCenter: false };
                   if (!args.camera && !options.camera) settings.camera = [0, 0, 0, 55, 0, 25, 140];
-                  camera = imageCamera(geometry, settings, options.camera);
+                  camera = imageCamera(model, settings, options.camera);
                 }
                 const rotation = args.camera?.length === 7 ? args.camera.slice(3, 6) : !args.camera && !options.camera ? [55, 0, 25] : undefined;
                 const summary = await createSummary(output.preview ? undefined : geometry, summaryFields, { ...limits, signal: context.signal, started,

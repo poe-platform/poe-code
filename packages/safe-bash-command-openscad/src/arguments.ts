@@ -25,7 +25,7 @@ export interface Arguments {
   animationSharding?: readonly [number, number];
   quiet: boolean;
   hardwarnings: boolean;
-  preview?: boolean;
+  preview?: boolean | "throwntogether";
   help: boolean;
   version: boolean;
   helpExport: boolean;
@@ -53,7 +53,7 @@ export const help = `Usage: openscad [options] input.scad
   -d FILE                  Write Makefile dependencies
   --summary CATEGORY       Repeat for geometry, bounding-box, time, camera, cache, all
   --summary-file FILE      Write summary JSON; - writes stdout
-  --render --preview       Select rendered or preview images
+  --render --preview[=throwntogether]  Select rendered or preview images
   --hardwarnings           Stop when evaluation reports a warning
   -q, --quiet              Suppress echo messages and warnings
   --help --version
@@ -208,7 +208,11 @@ export function parseArguments(args: readonly string[]): Arguments {
     else if (!end && (arg === "--quiet" || arg === "-q")) result.quiet = true;
     else if (!end && arg === "--hardwarnings") result.hardwarnings = true;
     else if (!end && name === "--render") result.preview ??= false;
-    else if (!end && arg === "--preview") result.preview = true;
+    else if (!end && name === "--preview") {
+      const mode = equal >= 0 ? value() : args[i + 1] && !args[i + 1]!.startsWith("-") ? value() : undefined;
+      if (mode === "") throw new Error("--preview requires a value after =");
+      result.preview = mode === "throwntogether" ? mode : true;
+    }
     else if (!end && arg === "--viewall") result.viewAll = true;
     else if (!end && arg === "--autocenter") result.autoCenter = true;
     else if (!end && (arg === "--help" || arg === "-h")) result.help = true;

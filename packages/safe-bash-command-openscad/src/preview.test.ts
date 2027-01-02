@@ -134,3 +134,55 @@ for (const format of ["png", "html"]) test.each([
 test("rejects invalid SDK preview values", () => {
   expect(() => createOpenScadCommand({ preview: "true" as unknown as boolean })).toThrow("preview must be a boolean");
 });
+
+test.each([
+  { flags: ["--preview=throwntogether"], options: {} },
+  { flags: ["--preview", "throwntogether"], options: {} },
+  { flags: ["--render", "--preview=throwntogether"], options: {} },
+  { flags: [], options: { preview: "throwntogether" as const } },
+])("renders Thrown Together through CLI and SDK while exporting the evaluated solid: $flags $options", async ({ flags, options }) => {
+  const source = 'echo($preview);difference(){cube(6,center=true);translate([2,0,0])cube(6,center=true);}';
+  const result = await run(["model.scad", "-o", "out.png", "-o", "out.html", "-o", "out.off", "--imgsize=32,24", ...flags], source, options);
+  expect(result.exitCode, result.stderr).toBe(0);
+  const html = new TextDecoder().decode(await readFuseFile(result.fs, "/out.html"));
+  expect(html).toContain('"thrownTogether":true');
+  expect(html).not.toContain('<script src=');
+  const regular = await run(["model.scad", "-o", "out.png", "-o", "out.off", "--imgsize=32,24"], source);
+  expect(await readFuseFile(result.fs, "/out.png")).not.toEqual(await readFuseFile(regular.fs, "/out.png"));
+  expect(await readFuseFile(result.fs, "/out.off")).toEqual(await readFuseFile(regular.fs, "/out.off"));
+  expect(result.stderr).toBe('ECHO: true\nECHO: false\n');
+});
+
+test("explicit normal preview overrides an SDK Thrown Together default", async () => {
+  const result = await run(["model.scad", "-o", "out.html", "--preview"], "cube();", { preview: "throwntogether" });
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(new TextDecoder().decode(await readFuseFile(result.fs, "/out.html"))).toContain('"thrownTogether":false');
+});
+
+test.each(["foo", "false", "ThrownTogether"])("accepts the native normal preview value %s", async value => {
+  const result = await run(["model.scad", "-o", "out.html", `--preview=${value}`], "cube();");
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(new TextDecoder().decode(await readFuseFile(result.fs, "/out.html"))).toContain('"thrownTogether":false');
+});
+
+test("rejects an empty explicit preview value", async () => {
+  const result = await run(["model.scad", "-o", "out.png", "--preview="], "cube();");
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain("--preview requires a value");
+});
+
+test("keeps summary geometry out of debug previews and bounds normalized operands", async () => {
+  const result = await run(["model.scad", "-o", "out.html", "--preview=throwntogether", "--summary=all", "--summary-file=-"], "cube();");
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(JSON.parse(new TextDecoder().decode(result.stdout))).not.toHaveProperty("geometry");
+  const bounded = await run(["model.scad", "-o", "out.html", "--preview=throwntogether"], "cube();", { limits: { maxVertices: 1 } });
+  expect(bounded.exitCode).toBe(1);
+  expect(bounded.stderr).toContain("vertex limit");
+});
+
+
+test("accepts a separated native preview value after the source filename", async () => {
+  const result = await run(["model.scad", "-o", "out.html", "--preview", "false"], "cube();");
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(new TextDecoder().decode(await readFuseFile(result.fs, "/out.html"))).toContain('"thrownTogether":false');
+});

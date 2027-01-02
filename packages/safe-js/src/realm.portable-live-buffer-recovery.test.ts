@@ -13,17 +13,21 @@ it.each([false, true])("captures live storage at a requested checkpoint with sta
     const native = shared ? new SharedArrayBuffer(4) : new ArrayBuffer(4);
     new Uint8Array(native)[0] = cycle + 10;
     let reference!: GuestReference;
-    const finish = Promise.withResolvers<void>();
+    const entered = Promise.withResolvers<void>(), finish = Promise.withResolvers<void>();
     const read = vi.fn(() => reference);
     const extension = defineExtension({manifest: {version: 1, name: "scheduled", globals: ["read"], capabilities: ["array-buffer:share"]}, setup(context) {
       reference = context.createArrayBufferReference(native); return {globals: {read}};
     }});
     const task = run("var view = new Uint8Array(read()); await wait(); return view[0];", {
       snapshot, extensions: [extension], grants: ["array-buffer:share"],
-      bindings: {wait: declareHostOperation(() => finish.promise, "re-issue")},
+      bindings: {wait: declareHostOperation(() => {entered.resolve(); return finish.promise;}, "re-issue")},
       hostInputIdentity: {id: () => "buffer", resolve: () => reference}
     });
-    try {snapshot = JSON.parse(await dump(task));}
+    try {
+      await Promise.race([entered.promise, task]);
+      expect(read).toHaveBeenCalledTimes(cycle === 0 ? 1 : 0);
+      snapshot = JSON.parse(await dump(task));
+    }
     finally {finish.resolve();}
     expect(await task).toMatchObject({ok: true, returnValue: cycle + 10});
     expect(read).toHaveBeenCalledTimes(cycle === 0 ? 1 : 0);

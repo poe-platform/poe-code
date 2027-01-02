@@ -35,7 +35,7 @@ afterEach(() => {
 
 describe("independent ordered PPR2 fresh writer continuations", () => {
   describe.each(originalScenarios)("$id", (scenario) => {
-    let prepared: { captures: string[]; receipts: HostCallRecord[] };
+    let prepared: { captures: string[]; receipts: HostCallRecord[]; completedOperations: Map<string, number> };
     beforeAll(async () => {
       const host = makeFixture(scenario.id, true, scenario.policy);
       const execution = run(scenario.source, {
@@ -81,7 +81,7 @@ describe("independent ordered PPR2 fresh writer continuations", () => {
       expect(original.returnValue).toEqual(scenario.expected);
       expect(host.calls).toEqual(scenario.calls);
       captures.push(await dump(execution));
-      prepared = { captures, receipts: original.snapshot.hostCalls ?? [] };
+      prepared = { captures, receipts: original.snapshot.hostCalls ?? [], completedOperations: host.completedOperations };
     });
     describe.each([0, 1, 2] as const)("checkpoint %i", (index) => {
       let recapturedBytes: string;
@@ -95,14 +95,14 @@ describe("independent ordered PPR2 fresh writer continuations", () => {
         const rebound = makeFixture(scenario.id, holdReplay, scenario.policy);
         const requests: HostCallResumeRequest[] = [];
         const receiptGate = deferred<void>();
-        const provideReceipt = receiptsProvider(prepared.receipts, requests);
+        const provideReceipt = receiptsProvider(prepared.receipts, prepared.completedOperations, requests);
         const resumedExecution = run(scenario.source, {
           snapshot,
           bindings: rebound.bindings,
           budget: new Budget({ maxSteps: 150_000 }),
-          hostCallResumeProvider: async (request) => {
+          hostCallResumeProvider: async (request, context) => {
             if (holdReplay) await receiptGate.promise;
-            return provideReceipt(request);
+            return provideReceipt(request, context);
           }
         });
         try {
@@ -146,12 +146,15 @@ describe("independent ordered PPR2 fresh writer continuations", () => {
         'const first = await lookup(2); const final = await checkpoint("hold"); return { first, final };';
       const gate = deferred<number>();
       const entered = deferred<void>();
+      const completedOperations = new Map<string, number>();
       const execution = run(source, {
         bindings: {
           lookup: declareHostOperation(async (value: number) => value * 10, "re-issue"),
-          checkpoint: declareHostOperation(() => {
+          checkpoint: declareHostOperation(async (label: string) => {
             entered.resolve();
-            return gate.promise;
+            const value = await gate.promise;
+            completedOperations.set(JSON.stringify([label]), value);
+            return value;
           }, policy)
         }
       });
@@ -175,7 +178,7 @@ describe("independent ordered PPR2 fresh writer continuations", () => {
       const resumed = await run(source, {
         snapshot,
         bindings,
-        hostCallResumeProvider: receiptsProvider(original.snapshot.hostCalls ?? [], requests)
+        hostCallResumeProvider: receiptsProvider(original.snapshot.hostCalls ?? [], completedOperations, requests)
       });
       expect(resumed).toMatchObject({ ok: true, returnValue: { first: 20, final: 13 } });
       expect(lookup).not.toHaveBeenCalled();

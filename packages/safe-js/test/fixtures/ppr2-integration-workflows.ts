@@ -2,6 +2,7 @@ import { expect } from "vitest";
 import {
   declareHostOperation,
   type HostCallRecord,
+  type HostCallResumeContext,
   type HostCallResumeRequest
 } from "../../src/index.js";
 
@@ -245,6 +246,7 @@ export function makeFixture(
   const gate = deferred<void>();
   const entered = deferred<void>();
   const calls: unknown[][] = [];
+  const completedOperations = new Map<string, number>();
   let held = false;
   const bindings = {
     payload: {
@@ -298,12 +300,15 @@ export function makeFixture(
       }
       await Promise.resolve();
       if (id === "b" && attempt === 1) throw Error("transient:b");
-      return value * 10 + attempt;
+      const result = value * 10 + attempt;
+      completedOperations.set(JSON.stringify([id, attempt, value]), result);
+      return result;
     }, policy)
   };
   return {
     bindings,
     calls,
+    completedOperations,
     entered: entered.promise,
     isHeld: () => held,
     release: () => {
@@ -313,11 +318,13 @@ export function makeFixture(
   };
 }
 
-export function receiptsProvider(receipts: HostCallRecord[], requests: HostCallResumeRequest[]) {
-  return async (request: HostCallResumeRequest) => {
+export function receiptsProvider(receipts: HostCallRecord[], completedOperations: Map<string, number>, requests: HostCallResumeRequest[]) {
+  return async (request: HostCallResumeRequest, context?: HostCallResumeContext) => {
     requests.push(request);
     const receipt = receipts.find((entry) => entry.id === request.callId);
-    if (receipt?.outcome === undefined) throw new Error("No completed observed receipt");
+    if (receipt === undefined) throw new Error("No observed call identity");
+    const value = completedOperations.get(JSON.stringify(context?.arguments));
+    if (value === undefined) throw new Error("No completed host operation");
     for (const key of ["sourceHash", "moduleId", "operation", "argumentDigest"] as const) {
       expect(receipt[key]).toBe(request[key]);
     }
@@ -327,7 +334,7 @@ export function receiptsProvider(receipts: HostCallRecord[], requests: HostCallR
       moduleId: receipt.moduleId,
       operation: receipt.operation,
       argumentDigest: receipt.argumentDigest,
-      outcome: receipt.outcome
+      outcome: {status: "fulfilled" as const, value}
     };
   };
 }

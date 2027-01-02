@@ -1917,10 +1917,11 @@ impl Renderer<'_> {
                     self.budget,
                 )?;
             }
-            // Scene item arrays retain authored sort order. zindex only changes paint order.
-            if items
-                .iter()
-                .any(|(_, properties, _)| properties.contains_key("zindex"))
+            // Connected geometry uses scene order; zindex only orders separate items.
+            if !matches!(kind.as_str(), "line" | "area" | "trail")
+                && items
+                    .iter()
+                    .any(|(_, properties, _)| properties.contains_key("zindex"))
             {
                 self.budget.charge(
                     items
@@ -1928,10 +1929,18 @@ impl Renderer<'_> {
                         .saturating_mul(items.len().max(1).ilog2() as usize + 1),
                 )?;
                 items.sort_by(|(_, a, _), (_, b, _)| {
-                    a.get("zindex")
-                        .map(E::number)
-                        .unwrap_or(0.)
-                        .total_cmp(&b.get("zindex").map(E::number).unwrap_or(0.))
+                    match (
+                        a.get("zindex").filter(|value| value.truthy()),
+                        b.get("zindex").filter(|value| value.truthy()),
+                    ) {
+                        (None, None) => std::cmp::Ordering::Equal,
+                        (None, Some(_)) => std::cmp::Ordering::Less,
+                        (Some(_), None) => std::cmp::Ordering::Greater,
+                        (Some(a), Some(b)) => a
+                            .number()
+                            .partial_cmp(&b.number())
+                            .unwrap_or(std::cmp::Ordering::Equal),
+                    }
                 });
             }
             if matches!(kind.as_str(), "line" | "area" | "trail") {
@@ -14258,6 +14267,141 @@ mod tests {
                     row.field(if vertical { "x" } else { "y" }),
                     E::Number(7. * sign)
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn zindex_matches_recorded_painting_without_reordering_scene_items() {
+        fn painted(node: &svg_renderer_rust::xml::Element, found: &mut Vec<(String, String)>) {
+            if matches!(
+                node.attribute("fill"),
+                Some("steelblue" | "orange" | "seagreen" | "purple" | "red" | "blue" | "green")
+            ) || node.attribute("stroke") == Some("steelblue")
+            {
+                found.push((
+                    node.attribute("fill").unwrap_or("none").into(),
+                    node.attribute("d").unwrap_or("").into(),
+                ));
+            }
+            for child in &node.children {
+                if let svg_renderer_rust::xml::Node::Element(child) = child {
+                    painted(child, found);
+                }
+            }
+        }
+        fn coordinates(path: &str) -> Vec<f64> {
+            use svg_renderer_rust::PathSegment;
+            let mut values = Vec::new();
+            svg_renderer_rust::visit_path(path, &mut 100_000, |segment, _| {
+                match segment {
+                    PathSegment::Move((x, y)) => values.extend([0., x, y]),
+                    PathSegment::Line(points) => {
+                        values.push(1.);
+                        for (x, y) in points {
+                            values.extend([x, y]);
+                        }
+                    }
+                    PathSegment::Arc(points, (rx, ry), angle, flags) => {
+                        values.extend([
+                            2.,
+                            rx,
+                            ry,
+                            angle,
+                            f64::from(flags[0]),
+                            f64::from(flags[1]),
+                        ]);
+                        for (x, y) in points {
+                            values.extend([x, y]);
+                        }
+                    }
+                    PathSegment::Close => values.push(3.),
+                    _ => panic!("unexpected curve in recorded zindex controls"),
+                }
+                Ok(())
+            })
+            .unwrap();
+            values
+        }
+        let fixture = spec(include_str!("../test/zindex-reference.json"));
+        for family in ["static", "retained"] {
+            let Value::Array(cases) = fixture.get(family).unwrap() else {
+                panic!()
+            };
+            for case in cases {
+                let source = case.get("spec").unwrap();
+                let mut budget = Budget::new(1_000_000, 10_000);
+                let mut context =
+                    crate::prepare::prepare(source, &Value::Null, &BTreeMap::new(), &mut budget)
+                        .unwrap();
+                let mut first = None;
+                let states = if let Some(Value::Array(states)) = case.get("states") {
+                    states.clone()
+                } else {
+                    vec![case.clone(), case.clone()]
+                };
+                for (step, expected) in states.iter().enumerate() {
+                    if let Some(levels) = expected.get("levels").filter(|v| **v != Value::Null) {
+                        context
+                            .signals
+                            .insert("levels".into(), runtime(levels.clone()));
+                    }
+                    let output = render(source, &mut context, &mut budget).unwrap();
+                    let rows = context.data("tracked").unwrap();
+                    let children = rows[0].field("mark.items");
+                    let items = children.as_array().unwrap();
+                    let keys = Value::Array(
+                        items
+                            .iter()
+                            .map(|item| literal(&item.field("datum.k").text()))
+                            .collect(),
+                    );
+                    assert_eq!(&keys, expected.get("scene").unwrap());
+                    if let Some(first) = &first {
+                        assert_eq!(&items.to_vec(), first);
+                    } else {
+                        first = Some(items.to_vec());
+                    }
+                    if family == "retained" {
+                        assert!(items.iter().all(|item| item.field("self") == *item));
+                        let counts = Value::Array(
+                            rows.iter()
+                                .map(|row| Value::Number(row.field("count").number()))
+                                .collect(),
+                        );
+                        assert_eq!(&counts, expected.get("count").unwrap());
+                    }
+                    let mut actual = Vec::new();
+                    painted(
+                        &svg_renderer_rust::xml::parse(&output).unwrap(),
+                        &mut actual,
+                    );
+                    let paints =
+                        Value::Array(actual.iter().map(|(paint, _)| literal(paint)).collect());
+                    assert_eq!(
+                        &paints,
+                        expected.get("paint").unwrap(),
+                        "{family} {:?} sorted {:?} step {step}",
+                        case.get("kind"),
+                        case.get("sorted")
+                    );
+                    if let Some(Value::Array(paths)) = expected.get("paths") {
+                        for ((_, actual), expected) in actual.iter().zip(paths) {
+                            let actual = coordinates(actual);
+                            let expected = coordinates(&text(expected));
+                            assert_eq!(actual.len(), expected.len());
+                            assert!(
+                                actual
+                                    .iter()
+                                    .zip(expected)
+                                    .all(|(a, b)| (a - b).abs() < 1e-10),
+                                "{family} {:?} sorted {:?}: {output}",
+                                case.get("kind"),
+                                case.get("sorted")
+                            );
+                        }
+                    }
+                }
             }
         }
     }

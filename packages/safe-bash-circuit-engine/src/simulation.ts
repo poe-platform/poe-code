@@ -1240,8 +1240,10 @@ export class CircuitSimulation {
     const channelVoltages = !hasFet ? [] : this.solverCircuit.elements.map((e, i) => (e.kind === "mosfet" || e.kind === "jfet")
       ? this.nodes[i]!.map((node, pin) => this.steps === 1 && e.kind === "mosfet"
         ? this.resetBias && (e.flags & 32 || e.type === "IGBT") ? 0 : e.params[4 + pin] ?? 0 : node < 0 ? 0 : this.solution[node]!) : []);
+    // Imported junction history keeps its serialized sign, including PNP bias.
+    // Completed intervals use polarity-normalized junction differences.
     const bipolarVoltages = !hasBipolar ? [] : this.solverCircuit.elements.map((e, i) => e.kind === "transistor"
-      ? [1, 2].map(pin => e.params[0]! * (this.steps === 1 ? e.type === "IGBT" ? 0 : this.resetBias && (e.type === "Optocoupler" || e.type === "IGBT" || e.type === "dar" || e.type === "402") ? 0 : e.params[pin]!
+      ? [1, 2].map(pin => (this.steps === 1 ? 1 : e.params[0]!) * (this.steps === 1 ? e.type === "IGBT" ? 0 : this.resetBias && (e.type === "Optocoupler" || e.type === "IGBT" || e.type === "dar" || e.type === "402") ? 0 : e.params[pin]!
         : (this.solution[this.nodes[i]![0]!] ?? 0) - (this.solution[this.nodes[i]![pin]!] ?? 0))) : []);
     const fmCycles = new Map<number, number>();
     for (const [i, previous] of this.fmPhases) {

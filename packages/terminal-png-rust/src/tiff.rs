@@ -168,7 +168,7 @@ impl<'a> Tiff<'a> {
             325, 338, 339,
         ];
         let mut seen = 0u32;
-        for entry in entries.chunks_exact(12) {
+        for entry in entries.as_chunks::<12>().0 {
             yield_now().await;
             let tag = word(&entry[..2], little);
             let kind = word(&entry[2..4], little);
@@ -212,7 +212,9 @@ impl<'a> Tiff<'a> {
         }
         let field = |tag: usize| -> Option<Field<'a>> {
             let entry = entries
-                .chunks_exact(12)
+                .as_chunks::<12>()
+                .0
+                .iter()
                 .rev()
                 .find(|e| word(&e[..2], little) as usize == tag)?;
             let stride = match word(&entry[2..4], little) {
@@ -254,7 +256,7 @@ impl<'a> Tiff<'a> {
                 .and_then(|n| n.checked_add(132))
                 .and_then(|end| p.get(132..end))
                 .ok_or(INVALID)?;
-            for tag in table.chunks_exact(12) {
+            for tag in table.as_chunks::<12>().0 {
                 let offset = u32::from_be_bytes(tag[4..8].try_into().unwrap()) as usize;
                 let length = u32::from_be_bytes(tag[8..12].try_into().unwrap()) as usize;
                 if offset < 128

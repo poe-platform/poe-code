@@ -289,7 +289,7 @@ async fn tiff(bytes: &[u8]) -> Result<Tiff> {
                 pending.push((value.0 as usize, first_page));
             }
         }
-        for pair in payloads.chunks_exact(2) {
+        for pair in payloads.as_chunks::<2>().0 {
             let Some((offsets, items, offset_kind)) = pair[0] else {
                 if pair[1].is_some() {
                     return Err(INVALID);

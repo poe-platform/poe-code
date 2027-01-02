@@ -832,7 +832,9 @@ fn parse(bytes: &[u8]) -> Result<Element, &'static str> {
             return Err(INVALID);
         }
         let words = bytes[2..]
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|b| {
                 if little {
                     u16::from_le_bytes([b[0], b[1]])

@@ -24,7 +24,7 @@ fn nested_viewports_match_recorded_pixel_regions() {
     ] {
         let image = render(&format!("<svg width='8' height='8'>{body}</svg>")).unwrap();
         assert_eq!((image.width, image.height), (32, 32));
-        for (i, pixel) in image.rgba.chunks_exact(4).enumerate() {
+        for (i, pixel) in image.rgba.as_chunks::<4>().0.iter().enumerate() {
             let (x, y) = (i % 32, i / 32);
             let expected =
                 if (region[0]..region[2]).contains(&x) && (region[1]..region[3]).contains(&y) {
@@ -32,7 +32,7 @@ fn nested_viewports_match_recorded_pixel_regions() {
                 } else {
                     [0; 4]
                 };
-            assert_eq!(pixel, expected, "{body}, pixel ({x}, {y})");
+            assert_eq!(*pixel, expected, "{body}, pixel ({x}, {y})");
         }
     }
 }
@@ -40,7 +40,7 @@ fn nested_viewports_match_recorded_pixel_regions() {
 #[test]
 fn viewport_clips_are_scoped_and_preserve_group_opacity() {
     let image = render("<svg width='8' height='8'><svg x='4' y='4' width='2' height='2' opacity='.5'><rect width='4' height='4' fill='red'/><rect width='4' height='4' fill='red'/></svg><rect width='2' height='2' fill='blue'/><svg x='2' width='2' height='2' display='none'><rect width='8' height='8' fill='red'/></svg></svg>").unwrap();
-    for (i, pixel) in image.rgba.chunks_exact(4).enumerate() {
+    for (i, pixel) in image.rgba.as_chunks::<4>().0.iter().enumerate() {
         let (x, y) = (i % 32, i / 32);
         let expected = if x < 8 && y < 8 {
             [0, 0, 255, 255]
@@ -49,7 +49,7 @@ fn viewport_clips_are_scoped_and_preserve_group_opacity() {
         } else {
             [0; 4]
         };
-        assert_eq!(pixel, expected, "pixel ({x}, {y})");
+        assert_eq!(*pixel, expected, "pixel ({x}, {y})");
     }
 }
 
@@ -61,13 +61,13 @@ fn root_and_nested_viewports_preserve_visibility_overrides_and_display() {
     ] {
         for (root, nested) in [(property, ""), ("", property)] {
             let image = render(&format!("<svg width='8' height='8' {root}><svg x='4' y='4' width='2' height='2' {nested}><rect width='8' height='8' visibility='visible' fill='red'/></svg></svg>")).unwrap();
-            for (i, pixel) in image.rgba.chunks_exact(4).enumerate() {
+            for (i, pixel) in image.rgba.as_chunks::<4>().0.iter().enumerate() {
                 let expected = if (16..24).contains(&(i % 32)) && (16..24).contains(&(i / 32)) {
                     color
                 } else {
                     [0; 4]
                 };
-                assert_eq!(pixel, expected, "root={root}, nested={nested}, pixel {i}");
+                assert_eq!(*pixel, expected, "root={root}, nested={nested}, pixel {i}");
             }
         }
     }
@@ -138,14 +138,14 @@ fn viewport_clips_text_and_preserves_root_view_box() {
     let text = "<text x='0' y='6' font-size='6' fill='red'>OO</text>";
     let full = render(&format!("<svg width='8' height='8'>{text}</svg>")).unwrap();
     let clipped = render(&format!("<svg width='8' height='8' viewBox='0 0 4 4'><svg width='2' height='2' viewBox='0 0 4 4'>{text}</svg></svg>")).unwrap();
-    assert!(clipped.rgba.chunks_exact(4).any(|p| p[3] > 0));
-    for (i, pixel) in clipped.rgba.chunks_exact(4).enumerate() {
+    assert!(clipped.rgba.as_chunks::<4>().0.iter().any(|p| p[3] > 0));
+    for (i, pixel) in clipped.rgba.as_chunks::<4>().0.iter().enumerate() {
         let expected = if i % 32 < 16 && i / 32 < 16 {
             &full.rgba[i * 4..i * 4 + 4]
         } else {
             &[0; 4]
         };
-        assert_eq!(pixel, expected, "pixel {i}");
+        assert_eq!(*pixel, expected, "pixel {i}");
     }
 }
 

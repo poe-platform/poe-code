@@ -7,7 +7,9 @@ fn tiff_png_rejects_damaged_rgb_profile_bounds_and_headers() {
     let directory = u32::from_le_bytes(source[4..8].try_into().unwrap()) as usize;
     let count = u16::from_le_bytes(source[directory..directory + 2].try_into().unwrap()) as usize;
     let entry = source[directory + 2..directory + 2 + 12 * count]
-        .chunks_exact(12)
+        .as_chunks::<12>()
+        .0
+        .iter()
         .find(|e| u16::from_le_bytes(e[..2].try_into().unwrap()) == 34675)
         .unwrap();
     let profile = u32::from_le_bytes(entry[8..12].try_into().unwrap()) as usize;
@@ -402,7 +404,7 @@ fn dimensions_admitted_before_allocation() {
     let mut bytes = include_bytes!("fixtures/tiff/tiff-rgb-raw.tiff").to_vec();
     let off = u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize;
     let count = u16::from_le_bytes(bytes[off..off + 2].try_into().unwrap()) as usize;
-    for field in bytes[off + 2..off + 2 + count * 12].chunks_exact_mut(12) {
+    for field in bytes[off + 2..off + 2 + count * 12].as_chunks_mut::<12>().0 {
         if u16::from_le_bytes(field[..2].try_into().unwrap()) == 256 {
             field[8..12].copy_from_slice(&u32::MAX.to_le_bytes());
         }
@@ -417,7 +419,9 @@ fn field_mut(bytes: &mut [u8], tag: u16) -> &mut [u8] {
     let directory = u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize;
     let count = u16::from_le_bytes(bytes[directory..directory + 2].try_into().unwrap()) as usize;
     bytes[directory + 2..directory + 2 + count * 12]
-        .chunks_exact_mut(12)
+        .as_chunks_mut::<12>()
+        .0
+        .iter_mut()
         .find(|entry| u16::from_le_bytes(entry[..2].try_into().unwrap()) == tag)
         .unwrap()
 }

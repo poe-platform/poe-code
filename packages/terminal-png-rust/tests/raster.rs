@@ -29,8 +29,8 @@ fn css_fill_colors_match_recorded_rgba_at_four_times_zoom() {
             .unwrap();
             assert_eq!((image.width, image.height), (32, 32));
             assert_eq!(image.rgba.len(), 32 * 32 * 4);
-            for (index, pixel) in image.rgba.chunks_exact(4).enumerate() {
-                assert_eq!(pixel, expected, "{body}, pixel {index}");
+            for (index, pixel) in image.rgba.as_chunks::<4>().0.iter().enumerate() {
+                assert_eq!(*pixel, expected, "{body}, pixel {index}");
             }
         }
     }
@@ -48,8 +48,8 @@ fn lime_fill_preserves_opacity_and_display() {
             "<svg width='8' height='8'><g fill='lime' {attributes}><rect width='8' height='8'/></g></svg>"
         ))
         .unwrap();
-        for pixel in image.rgba.chunks_exact(4) {
-            assert_eq!(pixel, expected, "{attributes}");
+        for pixel in image.rgba.as_chunks::<4>().0 {
+            assert_eq!(*pixel, expected, "{attributes}");
         }
     }
 }

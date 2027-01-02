@@ -11,8 +11,15 @@ fn glyph_bitmap_preserves_baseline_holes_and_antialiasing() {
     let image = bitmap.image;
     let alpha = |x: u32, y: u32| image.rgba[((y * image.width + x) * 4 + 3) as usize];
     assert_eq!(alpha(image.width / 2, image.height / 2), 0);
-    assert!(image.rgba.chunks_exact(4).any(|p| p[3] == 255));
-    assert!(image.rgba.chunks_exact(4).any(|p| p[3] > 0 && p[3] < 255));
+    assert!(image.rgba.as_chunks::<4>().0.iter().any(|p| p[3] == 255));
+    assert!(
+        image
+            .rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .any(|p| p[3] > 0 && p[3] < 255)
+    );
     let descender = rasterize_glyph(&font, font.glyph_index('g' as u32), 32.).unwrap();
     assert!(descender.top + descender.image.height as i32 > 0);
 }

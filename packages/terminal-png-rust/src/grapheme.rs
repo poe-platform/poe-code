@@ -93,10 +93,7 @@ fn boundary(points: &[Point], i: usize, odd_regional_indicators: bool) -> bool {
             return false;
         }
     }
-    if odd_regional_indicators && right == RegionalIndicator {
-        return false;
-    }
-    true
+    !(odd_regional_indicators && right == RegionalIndicator)
 }
 pub fn segments(input: &[u16]) -> Vec<&[u16]> {
     let mut points = Vec::new();

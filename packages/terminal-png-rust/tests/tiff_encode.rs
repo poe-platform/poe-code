@@ -95,7 +95,9 @@ fn appending_rgba_directories_checks_offsets_and_preserves_existing_bytes() {
     output[next..next + 4].copy_from_slice(&(directory as u32).to_le_bytes());
     // Inspect the second page independently, including absolute offsets.
     let tags: std::collections::BTreeMap<_, _> = output[directory + 2..directory + 2 + 15 * 12]
-        .chunks_exact(12)
+        .as_chunks::<12>()
+        .0
+        .iter()
         .map(|entry| {
             (
                 u16::from_le_bytes(entry[..2].try_into().unwrap()),

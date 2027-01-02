@@ -104,7 +104,9 @@ fn tiff_payload_spans_are_checked_without_requiring_supported_color_profiles() {
         let at = u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize;
         let count = u16::from_le_bytes(bytes[at..at + 2].try_into().unwrap()) as usize;
         let entry = bytes[at + 2..at + 2 + count * 12]
-            .chunks_exact_mut(12)
+            .as_chunks_mut::<12>()
+            .0
+            .iter_mut()
             .find(|entry| u16::from_le_bytes(entry[..2].try_into().unwrap()) == tag)
             .unwrap();
         entry[2..4].copy_from_slice(&4u16.to_le_bytes());

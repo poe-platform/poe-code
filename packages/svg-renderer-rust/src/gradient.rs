@@ -133,14 +133,29 @@ impl Gradient {
             let a = delta.0 * delta.0 + delta.1 * delta.1 - dr * dr;
             let b = -2. * (q.0 * delta.0 + q.1 * delta.1 + r0 * dr);
             let c = q.0 * q.0 + q.1 * q.1 - r0 * r0;
-            if a.abs() < 1e-12 {
-                if b.abs() < 1e-12 { 0. } else { -c / b }
+            let t = if a.abs() < 1e-12 {
+                if b.abs() < 1e-12 {
+                    if c.abs() > 1e-12 {
+                        return [0; 4];
+                    }
+                    0.
+                } else {
+                    -c / b
+                }
             } else {
-                let discriminant = (b * b - 4. * a * c).max(0.).sqrt();
+                let discriminant = b * b - 4. * a * c;
+                if discriminant < 0. {
+                    return [0; 4];
+                }
+                let discriminant = discriminant.sqrt();
                 let first = (-b + discriminant) / (2. * a);
                 let second = (-b - discriminant) / (2. * a);
                 first.max(second)
+            };
+            if r0 + dr * t < 0. {
+                return [0; 4];
             }
+            t
         } else {
             let length = delta.0 * delta.0 + delta.1 * delta.1;
             if length == 0. {

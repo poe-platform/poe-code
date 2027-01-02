@@ -409,6 +409,18 @@ fn text_patterns_use_the_complete_text_box_across_glyphs_and_spans() {
 }
 
 #[test]
+fn outside_radial_cones_remain_transparent() {
+    let image=render(r#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><defs><radialGradient id="g" fx="0.25" fy="0.6" cx="0.7" cy="0.3" r="0.5"><stop offset="0" stop-color="red"/><stop offset="1" stop-color="blue"/></radialGradient></defs><rect width="100" height="100" fill="url(#g)"/></svg>"#,Options::default()).unwrap();
+    assert_eq!(pixel(&image, 0, 0), [0, 0, 0, 0]);
+    assert_eq!(pixel(&image, 0, 99), [0, 0, 0, 0]);
+    assert_eq!(pixel(&image, 10, 50), [0, 0, 0, 0]);
+    assert_eq!(pixel(&image, 20, 60), [0, 0, 0, 0]);
+    assert_eq!(pixel(&image, 30, 50), [0, 0, 255, 255]);
+    assert_eq!(pixel(&image, 70, 30), [0, 0, 255, 255]);
+    assert_eq!(pixel(&image, 90, 90), [0, 0, 255, 255]);
+}
+
+#[test]
 fn fractional_pattern_tiles_do_not_add_transparent_seams() {
     let image=render(r#"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><defs><pattern id="p" patternUnits="userSpaceOnUse" width="4.5" height="4.5" patternTransform="rotate(15)"><rect width="4.5" height="4.5" fill="red"/></pattern></defs><rect width="20" height="20" fill="url(#p)"/></svg>"#,Options::default()).unwrap();
     assert_eq!(pixel(&image, 4, 4), [255, 0, 0, 255]);

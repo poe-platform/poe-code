@@ -896,7 +896,9 @@ export class CircuitSimulation {
       state.ready = true; state.previous.fill(false); state.outputs.fill(false); state.disabled.fill(false);
     }
     this.scopeHistory.reset();
-    this.digital = [...this.initialDigital]; this.clockHigh.fill(true);
+    // Schmitt reset clears terminal voltages but keeps its hysteresis latch.
+    this.digital = this.initialDigital.map((initial, i) => this.solverCircuit.elements[i]!.kind === "schmitt" ? this.digital[i]! : initial);
+    this.clockHigh.fill(true);
     for (const [i, sweep] of this.sweeps) { sweep.phase = 0; sweep.frequency = this.solverCircuit.elements[i]!.params[0]!; sweep.direction = 1; }
   }
 
@@ -1750,7 +1752,7 @@ export class CircuitSimulation {
           conductance(this.nodes[i]![2]!, -1, (digital[i] ? .05 : 0) + 1e-10);
         }
         // Saved input bias chooses the initial rail in positive-feedback loops.
-        const difference = this.steps === 1 && iteration === 0 ? e.params[3]!
+        const difference = this.steps === 1 && iteration === 0 ? (this.resetBias && e.kind === "opamp" ? 0 : e.params[3]!)
           : (b < 0 ? 0 : solution[b]!) - (a < 0 ? 0 : solution[a]!);
         const midpoint = e.params[0]! / 2 + e.params[1]! / 2;
         const value = midpoint + e.params[2]! * difference, k = this.sourceIndices[i]!;

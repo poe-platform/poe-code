@@ -5,8 +5,9 @@ import { CircuitSimulation, parseCircuit } from "./index.js";
 test.each([{"xml": false, "saved": -2, "source": "$ 1 1e-6 10 50 5\na 100 100 200 100 0 15 -15 1000000 0 -2\ng 100 84 100 52 0\nr 100 116 200 100 0 1000\nr 100 116 100 160 0 1000\ng 100 160 100 192 0", "output": -15.000750022501126}, {"xml": false, "saved": 2, "source": "$ 1 1e-6 10 50 5\na 100 100 200 100 0 15 -15 1000000 0 2\ng 100 84 100 52 0\nr 100 116 200 100 0 1000\nr 100 116 100 160 0 1000\ng 100 160 100 192 0", "output": 15.000750022501126}, {"xml": true, "saved": -2, "source": "<cir ts=\"1e-6\"><a x=\"100 100 200 100\" vd=\"-2\"/><g x=\"100 84 100 52\"/><r x=\"100 116 200 100\" r=\"1000\"/><r x=\"100 116 100 160\" r=\"1000\"/><g x=\"100 160 100 192\"/></cir>", "output": -15.000750022501126}, {"xml": true, "saved": 2, "source": "<cir ts=\"1e-6\"><a x=\"100 100 200 100\" vd=\"2\"/><g x=\"100 84 100 52\"/><r x=\"100 116 200 100\" r=\"1000\"/><r x=\"100 116 100 160\" r=\"1000\"/><g x=\"100 160 100 192\"/></cir>", "output": 15.000750022501126}])("saved op-amp input selects the initial feedback rail (XML $xml, input $saved)", ({ source, output }) => {
   const sim = new CircuitSimulation(parseCircuit(source));
   for (let step = 0; step < 4; step++) expect(sim.step().elements[0]!.voltage).toBeCloseTo(output, 10);
+  // Actual Reset clears saved input bias; the unbiased loop selects the positive rail.
   sim.reset();
-  expect(sim.step().elements[0]!.voltage).toBeCloseTo(output, 10);
+  expect(sim.step().elements[0]!.voltage).toBeCloseTo(15.000750022501126, 10);
 });
 
 const relaxation = "$ 1 0.000015625 0.8031194996067259 61 10 50\na 304 368 432 368 0 15 -15 1000000 -1.5681323209337186 -7.500296600717604\nw 304 352 304 304 0\nr 304 304 432 304 0 10000\nw 432 304 432 368 0\nw 432 368 432 432 0\nr 432 432 304 432 0 100000\nw 304 384 304 432 0\nr 304 432 208 432 0 100000\ng 208 432 208 464 0\nc 304 304 208 304 0 4e-7 -1.5681323209337186\ng 208 304 208 336 0\n211 432 368 512 368 0 1 8000 1\no 9 8 0 2083 10 0.0125 0 -1 0\no 11 16 0 2090 20 0.00009765625 1 -1 0\n";

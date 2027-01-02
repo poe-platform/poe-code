@@ -14,6 +14,19 @@ async function run(args: string[], source = "cube([2,3,4]);", options: OpenScadC
   return { ...result, fs, stdout: new Uint8Array(stdout.flatMap(x => [...x])), stderr: new TextDecoder().decode(new Uint8Array(stderr.flatMap(x => [...x]))) };
 }
 
+test("exports roof solids, images, and standalone HTML", async () => {
+  const result = await run(["model.scad", "-o", "roof.stl", "-o", "roof.png", "-o", "roof.html", "--imgsize=32,24"], 'roof()square(4);');
+  expect(result.exitCode, result.stderr).toBe(0);
+  const { scene } = await evaluateScad('import("/roof.stl");');
+  const mesh = await buildGeometry(scene, { readFile: filename => readFuseFile(result.fs, filename) });
+  if (mesh?.dimension !== 3) throw new Error("Expected a roof solid");
+  expect(meshVolume(mesh)).toBeCloseTo(64 / 6, 6);
+  expect([...(await readFuseFile(result.fs, "/roof.png")).subarray(0, 8)]).toEqual([137,80,78,71,13,10,26,10]);
+  const html = new TextDecoder().decode(await readFuseFile(result.fs, "/roof.html"));
+  expect(html).toContain('id="model"');
+  expect(html).not.toContain('<script src=');
+});
+
 test.each([
   { args: ["model.scad", "-o", "out.ast"] },
   { args: ["-", "-o", "-", "--export-format=ast"] }

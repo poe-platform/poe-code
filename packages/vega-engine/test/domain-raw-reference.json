@@ -1,0 +1,684 @@
+{
+  "reference": "Vega6.5.0; typed domainRaw signal-returned arrays",
+  "inputs": [
+    {
+      "id": "undefined",
+      "expression": "({}).missing"
+    },
+    {
+      "id": "null",
+      "expression": "null"
+    },
+    {
+      "id": "string",
+      "expression": "'2'"
+    },
+    {
+      "id": "array",
+      "expression": "[2]"
+    },
+    {
+      "id": "boolean",
+      "expression": "true"
+    },
+    {
+      "id": "date",
+      "expression": "datetime(2)"
+    },
+    {
+      "id": "object",
+      "expression": "{}"
+    },
+    {
+      "id": "regex",
+      "expression": "regexp('2')"
+    },
+    {
+      "id": "nested-undefined",
+      "expression": "[({}).missing]"
+    },
+    {
+      "id": "number",
+      "expression": "2"
+    }
+  ],
+  "cases": [
+    {
+      "kind": "linear",
+      "expected": [
+        {
+          "domain": [
+            "NaN",
+            8
+          ],
+          "mapped": "NaN",
+          "warnings": []
+        },
+        {
+          "domain": [
+            0,
+            8
+          ],
+          "mapped": 50,
+          "warnings": []
+        },
+        {
+          "domain": [
+            2,
+            8
+          ],
+          "mapped": 33.33333333333333,
+          "warnings": []
+        },
+        {
+          "domain": [
+            2,
+            8
+          ],
+          "mapped": 33.33333333333333,
+          "warnings": []
+        },
+        {
+          "domain": [
+            1,
+            8
+          ],
+          "mapped": 42.857142857142854,
+          "warnings": []
+        },
+        {
+          "domain": [
+            2,
+            8
+          ],
+          "mapped": 33.33333333333333,
+          "warnings": []
+        },
+        {
+          "domain": [
+            "NaN",
+            8
+          ],
+          "mapped": "NaN",
+          "warnings": []
+        },
+        {
+          "domain": [
+            "NaN",
+            8
+          ],
+          "mapped": "NaN",
+          "warnings": []
+        },
+        {
+          "domain": [
+            0,
+            8
+          ],
+          "mapped": 50,
+          "warnings": []
+        },
+        {
+          "domain": [
+            2,
+            8
+          ],
+          "mapped": 33.33333333333333,
+          "warnings": []
+        }
+      ]
+    },
+    {
+      "kind": "log",
+      "expected": [
+        {
+          "domain": [
+            "NaN",
+            8
+          ],
+          "mapped": "NaN",
+          "warnings": [
+            {
+              "level": "warn",
+              "message": [
+                "Log scale domain includes zero: [,8]"
+              ]
+            }
+          ]
+        },
+        {
+          "domain": [
+            0,
+            8
+          ],
+          "mapped": "NaN",
+          "warnings": [
+            {
+              "level": "warn",
+              "message": [
+                "Log scale domain includes zero: [null,8]"
+              ]
+            }
+          ]
+        },
+        {
+          "domain": [
+            2,
+            8
+          ],
+          "mapped": 50.000000000000014,
+          "warnings": []
+        },
+        {
+          "domain": [
+            2,
+            8
+          ],
+          "mapped": 50.000000000000014,
+          "warnings": []
+        },
+        {
+          "domain": [
+            1,
+            8
+          ],
+          "mapped": 66.66666666666667,
+          "warnings": []
+        },
+        {
+          "domain": [
+            2,
+            8
+          ],
+          "mapped": 50.000000000000014,
+          "warnings": []
+        },
+        {
+          "domain": [
+            "NaN",
+            8
+          ],
+          "mapped": "NaN",
+          "warnings": [
+            {
+              "level": "warn",
+              "message": [
+                "Log scale domain includes zero: [{},8]"
+              ]
+            }
+          ]
+        },
+        {
+          "domain": [
+            "NaN",
+            8
+          ],
+          "mapped": "NaN",
+          "warnings": [
+            {
+              "level": "warn",
+              "message": [
+                "Log scale domain includes zero: [{},8]"
+              ]
+            }
+          ]
+        },
+        {
+          "domain": [
+            0,
+            8
+          ],
+          "mapped": "NaN",
+          "warnings": [
+            {
+              "level": "warn",
+              "message": [
+                "Log scale domain includes zero: [[],8]"
+              ]
+            }
+          ]
+        },
+        {
+          "domain": [
+            2,
+            8
+          ],
+          "mapped": 50.000000000000014,
+          "warnings": []
+        }
+      ]
+    },
+    {
+      "kind": "pow",
+      "expected": [
+        {
+          "domain": [
+            "NaN",
+            8
+          ],
+          "mapped": "NaN",
+          "warnings": []
+        },
+        {
+          "domain": [
+            0,
+            8
+          ],
+          "mapped": 25,
+          "warnings": []
+        },
+        {
+          "domain": [
+            2,
+            8
+          ],
+          "mapped": 20,
+          "warnings": []
+        },
+        {
+          "domain": [
+            2,
+            8
+          ],
+          "mapped": 20,
+          "warnings": []
+        },
+        {
+          "domain": [
+            1,
+            8
+          ],
+          "mapped": 23.809523809523807,
+          "warnings": []
+        },
+        {
+          "domain": [
+            2,
+            8
+          ],
+          "mapped": 20,
+          "warnings": []
+        },
+        {
+          "domain": [
+            "NaN",
+            8
+          ],
+          "mapped": "NaN",
+          "warnings": []
+        },
+        {
+          "domain": [
+            "NaN",
+            8
+          ],
+          "mapped": "NaN",
+          "warnings": []
+        },
+        {
+          "domain": [
+            0,
+            8
+          ],
+          "mapped": 25,
+          "warnings": []
+        },
+        {
+          "domain": [
+            2,
+            8
+          ],
+          "mapped": 20,
+          "warnings": []
+        }
+      ]
+    },
+    {
+      "kind": "sqrt",
+      "expected": [
+        {
+          "domain": [
+            "NaN",
+            8
+          ],
+          "mapped": "NaN",
+          "warnings": []
+        },
+        {
+          "domain": [
+            0,
+            8
+          ],
+          "mapped": 70.71067811865474,
+          "warnings": []
+        },
+        {
+          "domain": [
+            2,
+            8
+          ],
+          "mapped": 41.421356237309496,
+          "warnings": []
+        },
+        {
+          "domain": [
+            2,
+            8
+          ],
+          "mapped": 41.421356237309496,
+          "warnings": []
+        },
+        {
+          "domain": [
+            1,
+            8
+          ],
+          "mapped": 54.69181606780271,
+          "warnings": []
+        },
+        {
+          "domain": [
+            2,
+            8
+          ],
+          "mapped": 41.421356237309496,
+          "warnings": []
+        },
+        {
+          "domain": [
+            "NaN",
+            8
+          ],
+          "mapped": "NaN",
+          "warnings": []
+        },
+        {
+          "domain": [
+            "NaN",
+            8
+          ],
+          "mapped": "NaN",
+          "warnings": []
+        },
+        {
+          "domain": [
+            0,
+            8
+          ],
+          "mapped": 70.71067811865474,
+          "warnings": []
+        },
+        {
+          "domain": [
+            2,
+            8
+          ],
+          "mapped": 41.421356237309496,
+          "warnings": []
+        }
+      ]
+    },
+    {
+      "kind": "symlog",
+      "expected": [
+        {
+          "domain": [
+            "NaN",
+            8
+          ],
+          "mapped": "NaN",
+          "warnings": []
+        },
+        {
+          "domain": [
+            0,
+            8
+          ],
+          "mapped": 73.24867603589634,
+          "warnings": []
+        },
+        {
+          "domain": [
+            2,
+            8
+          ],
+          "mapped": 46.497352071792704,
+          "warnings": []
+        },
+        {
+          "domain": [
+            2,
+            8
+          ],
+          "mapped": 46.497352071792704,
+          "warnings": []
+        },
+        {
+          "domain": [
+            1,
+            8
+          ],
+          "mapped": 60.92045089156072,
+          "warnings": []
+        },
+        {
+          "domain": [
+            2,
+            8
+          ],
+          "mapped": 46.497352071792704,
+          "warnings": []
+        },
+        {
+          "domain": [
+            "NaN",
+            8
+          ],
+          "mapped": "NaN",
+          "warnings": []
+        },
+        {
+          "domain": [
+            "NaN",
+            8
+          ],
+          "mapped": "NaN",
+          "warnings": []
+        },
+        {
+          "domain": [
+            0,
+            8
+          ],
+          "mapped": 73.24867603589634,
+          "warnings": []
+        },
+        {
+          "domain": [
+            2,
+            8
+          ],
+          "mapped": 46.497352071792704,
+          "warnings": []
+        }
+      ]
+    },
+    {
+      "kind": "time",
+      "expected": [
+        {
+          "domain": [
+            "NaN",
+            8
+          ],
+          "mapped": "NaN",
+          "warnings": []
+        },
+        {
+          "domain": [
+            0,
+            8
+          ],
+          "mapped": 50,
+          "warnings": []
+        },
+        {
+          "domain": [
+            2,
+            8
+          ],
+          "mapped": 33.33333333333333,
+          "warnings": []
+        },
+        {
+          "domain": [
+            2,
+            8
+          ],
+          "mapped": 33.33333333333333,
+          "warnings": []
+        },
+        {
+          "domain": [
+            1,
+            8
+          ],
+          "mapped": 42.857142857142854,
+          "warnings": []
+        },
+        {
+          "domain": [
+            2,
+            8
+          ],
+          "mapped": 33.33333333333333,
+          "warnings": []
+        },
+        {
+          "domain": [
+            "NaN",
+            8
+          ],
+          "mapped": "NaN",
+          "warnings": []
+        },
+        {
+          "domain": [
+            "NaN",
+            8
+          ],
+          "mapped": "NaN",
+          "warnings": []
+        },
+        {
+          "domain": [
+            0,
+            8
+          ],
+          "mapped": 50,
+          "warnings": []
+        },
+        {
+          "domain": [
+            2,
+            8
+          ],
+          "mapped": 33.33333333333333,
+          "warnings": []
+        }
+      ]
+    },
+    {
+      "kind": "utc",
+      "expected": [
+        {
+          "domain": [
+            "NaN",
+            8
+          ],
+          "mapped": "NaN",
+          "warnings": []
+        },
+        {
+          "domain": [
+            0,
+            8
+          ],
+          "mapped": 50,
+          "warnings": []
+        },
+        {
+          "domain": [
+            2,
+            8
+          ],
+          "mapped": 33.33333333333333,
+          "warnings": []
+        },
+        {
+          "domain": [
+            2,
+            8
+          ],
+          "mapped": 33.33333333333333,
+          "warnings": []
+        },
+        {
+          "domain": [
+            1,
+            8
+          ],
+          "mapped": 42.857142857142854,
+          "warnings": []
+        },
+        {
+          "domain": [
+            2,
+            8
+          ],
+          "mapped": 33.33333333333333,
+          "warnings": []
+        },
+        {
+          "domain": [
+            "NaN",
+            8
+          ],
+          "mapped": "NaN",
+          "warnings": []
+        },
+        {
+          "domain": [
+            "NaN",
+            8
+          ],
+          "mapped": "NaN",
+          "warnings": []
+        },
+        {
+          "domain": [
+            0,
+            8
+          ],
+          "mapped": 50,
+          "warnings": []
+        },
+        {
+          "domain": [
+            2,
+            8
+          ],
+          "mapped": 33.33333333333333,
+          "warnings": []
+        }
+      ]
+    }
+  ],
+  "exclusions": [
+    "Temporal Date getter return types and millisecond rounding are separate.",
+    "Min/max/mid original-value ordering and warnings are unchanged; raw arrays bypass those adjustments.",
+    "Literal domainRaw arrays are upstream parser errors, excluded from supported controls.",
+    "Non-admitted scale kinds and existing nonarray/falsy raw behavior remain unchanged.",
+    "Log cyclic-object diagnostics serialize the original value upstream and remain a separate warning/error boundary."
+  ]
+}

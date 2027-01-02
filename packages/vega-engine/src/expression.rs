@@ -483,7 +483,9 @@ impl RuntimeValue {
             Self::Accessor(_) => "function f() { [native code] }".into(),
             Self::Color(c) => c.borrow().css(),
             Self::Regex(p) => format!("/{}/{}", p.source, p.flags),
-            Self::Array(_) => array_text(self, None, true).expect("unbounded array text traversal"),
+            Self::Array(_) => String::from_utf16_lossy(
+                &array_text(self, None, true).expect("unbounded array text traversal"),
+            ),
         }
     }
     pub(crate) fn coercion_work(&self, budget: &mut Budget) -> Result<()> {
@@ -526,6 +528,7 @@ impl RuntimeValue {
     fn units(&self) -> Vec<u16> {
         match self {
             Self::String(v) => v.clone(),
+            Self::Array(_) => array_text(self, None, true).expect("unbounded array text traversal"),
             _ => self.text().encode_utf16().collect(),
         }
     }
@@ -773,7 +776,11 @@ fn constant(name: &str) -> Option<f64> {
         _ => return None,
     })
 }
-fn array_text(root: &RuntimeValue, mut budget: Option<&mut Budget>, emit: bool) -> Result<String> {
+fn array_text(
+    root: &RuntimeValue,
+    mut budget: Option<&mut Budget>,
+    emit: bool,
+) -> Result<Vec<u16>> {
     enum Step {
         Value(RuntimeValue),
         Leave(usize),
@@ -781,7 +788,7 @@ fn array_text(root: &RuntimeValue, mut budget: Option<&mut Budget>, emit: bool) 
     }
     let mut pending = vec![Step::Value(root.clone())];
     let mut active = std::collections::BTreeSet::new();
-    let mut output = String::new();
+    let mut output = Vec::new();
     while let Some(step) = pending.pop() {
         if let Some(budget) = budget.as_deref_mut() {
             budget.charge(1)?;
@@ -792,7 +799,7 @@ fn array_text(root: &RuntimeValue, mut budget: Option<&mut Budget>, emit: bool) 
             }
             Step::Comma => {
                 if emit {
-                    output.push(',');
+                    output.push(u16::from(b','));
                 }
             }
             Step::Value(RuntimeValue::Array(values)) => {
@@ -829,7 +836,7 @@ fn array_text(root: &RuntimeValue, mut budget: Option<&mut Budget>, emit: bool) 
                     })?;
                 }
                 if emit {
-                    output.push_str(&value.text());
+                    output.extend(value.units());
                 }
             }
         }
@@ -2137,6 +2144,67 @@ mod function_dependencies_tests {
 mod cyclic_coercion_tests {
     use super::RuntimeValue as R;
     use super::*;
+
+    #[test]
+    fn array_string_coercion_preserves_recorded_utf16_units() {
+        let fixture = mcp_protocol_rust::json::parse(
+            include_bytes!("../test/array-utf16-reference.json"),
+            Default::default(),
+        )
+        .unwrap();
+        let Value::Array(cases) = fixture.get("cases").unwrap() else {
+            panic!()
+        };
+        let mut failures = Vec::new();
+        for case in cases {
+            let source = crate::value::text(case.get("expression").unwrap());
+            let actual =
+                evaluate(&source, &BTreeMap::new(), &mut Budget::new(100_000, 10_000)).unwrap();
+            let expected = case.get("expected").unwrap();
+            if &actual != expected {
+                failures.push(format!("{source}: {actual:?} != {expected:?}"));
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn array_utf16_aliases_cycles_and_coercion_limits_are_preserved() {
+        let child = R::array(vec![R::String(vec![0xd800])]);
+        let shared = R::array(vec![child.clone(), child.clone()]);
+        assert_eq!(shared.units(), vec![0xd800, 44, 0xd800]);
+        assert_eq!(shared.get("0"), Some(child.clone()));
+        assert_eq!(shared.get("1"), Some(child));
+        let mut setup = Budget::new(10000, 1000);
+        let mut first = R::array(vec![R::String(vec![0xd800]), R::Null]);
+        let mut second = R::array(vec![R::String(vec![0xdfff]), first.clone()]);
+        first.set_field("1", second.clone(), &mut setup).unwrap();
+        assert_eq!(first.units(), vec![0xd800, 44, 0xdfff, 44]);
+        first.set_field("1", R::Null, &mut setup).unwrap();
+        second.set_field("1", R::Null, &mut setup).unwrap();
+        let mut sparse = R::array(vec![R::String(vec![0xd800])]);
+        sparse.set_field("3", R::Undefined, &mut setup).unwrap();
+        assert_eq!(sparse.units(), vec![0xd800, 44, 44, 44]);
+        assert_eq!(sparse.get("1"), None);
+        assert_eq!(sparse.get("3"), Some(R::Undefined));
+        let mut budget = Budget::new(1000, 1000);
+        shared.coercion_work(&mut budget).unwrap();
+        let used = 1000 - budget.remaining;
+        shared.coercion_work(&mut Budget::new(used, 1000)).unwrap();
+        assert!(
+            shared
+                .coercion_work(&mut Budget::new(used - 1, 1000))
+                .unwrap_err()
+                .contains("operation limit")
+        );
+        assert!(
+            shared
+                .coercion_work(&mut Budget::new(1000, 2))
+                .unwrap_err()
+                .contains("item limit")
+        );
+        assert_eq!(shared.units(), vec![0xd800, 44, 0xd800]);
+    }
     #[test]
     fn compiled_regex_literals_create_fresh_state_on_each_evaluation() {
         let mut budget = Budget::new(10000, 1000);

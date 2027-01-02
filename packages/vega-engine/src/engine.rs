@@ -2103,6 +2103,66 @@ mod presentation_tests {
             .unwrap()
     }
     #[test]
+    fn presentation_values_remain_typed_through_paint_projection() {
+        for kind in ["text", "rect"] {
+            let mut payload = R::object([
+                (
+                    "z".into(),
+                    R::Date(std::rc::Rc::new(std::cell::Cell::new(1577934245000.))),
+                ),
+                (
+                    "a".into(),
+                    R::array(vec![R::Null, R::array(vec![R::Number(2.)])]),
+                ),
+            ]);
+            let mut tail = R::object([]);
+            tail.set_field("self", payload.clone(), &mut Budget::new(1000, 100))
+                .unwrap();
+            payload
+                .set_field("tail", tail, &mut Budget::new(1000, 100))
+                .unwrap();
+            let signals = crate::expression::transport::encode(
+                &R::object([("$".into(), R::object([("payload".into(), payload)]))]),
+                &mut Budget::new(10000, 1000),
+            )
+            .unwrap();
+            let spec = json(format!(r#"{{"signals":[{{"name":"payload","value":null}}],"marks":[{{"type":"{kind}","encode":{{"update":{{"text":{{"value":"<safe>"}},"width":{{"value":20}},"height":{{"value":10}},"tooltip":{{"signal":"payload"}},"cursor":{{"value":"pointer"}}}}}}}}]}}"#).as_bytes());
+            let request = object([
+                ("spec".into(), spec),
+                (
+                    "options".into(),
+                    object([
+                        ("format".into(), string("view")),
+                        ("interactive".into(), Value::Bool(true)),
+                        ("state".into(), object([("signalsGraph".into(), signals)])),
+                    ]),
+                ),
+            ]);
+            let mut view = View::default();
+            let output = view
+                .render_request(mcp_protocol_rust::json::stringify(&request).as_bytes())
+                .unwrap();
+            let svg = text(json(&output).get("svg").unwrap());
+            assert!(!svg.contains("<title>") && !svg.contains(" cursor=\""));
+            let raw = view
+                .context
+                .as_ref()
+                .unwrap()
+                .scene
+                .borrow()
+                .get("$/0:0")
+                .unwrap()
+                .field("tooltip");
+            assert_eq!(raw.field("tail.self"), raw);
+            assert!(matches!(raw.get("z"), Some(R::Date(v)) if v.get() == 1577934245000.));
+            let display = read(&mut view);
+            assert_eq!(display.field("0.tail").text(), "{…}");
+            assert_eq!(display.field("0.a.1").text(), "[…]");
+            assert!(matches!(display.field("0.z"), R::Date(v) if v.get() == 1577934245000.));
+            assert_eq!(display.field("1").text(), "pointer");
+        }
+    }
+    #[test]
     fn presentation_reads_current_item_before_pulse_and_after_encoder_failure() {
         let fixture = json(include_bytes!("../test/tooltip-reference.json"));
         let request = object([

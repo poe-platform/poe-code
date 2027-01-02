@@ -78,8 +78,6 @@ fn paint_properties(
                 | "strokeJoin"
                 | "strokeMiterLimit"
                 | "blend"
-                | "cursor"
-                | "tooltip"
                 | "zindex"
                 | "description"
                 | "aria"

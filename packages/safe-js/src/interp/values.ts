@@ -357,6 +357,7 @@ type CopyState<TValue> = {
   promiseReplacements?: WeakMap<SandboxPromise, SandboxPromise>;
   importedPropertyCopies?: Map<SandboxPromise, SandboxValue>;
   nativePromises?: WeakMap<object, SandboxPromise>;
+  exportedPromises?: WeakMap<SandboxPromise, Promise<unknown>>;
   float32Buffers?: WeakMap<ArrayBufferLike, ArrayBufferLike>;
   sharedBufferSnapshots?: WeakMap<object, SharedArrayBuffer>;
   seen: WeakMap<object, TValue>;
@@ -3693,7 +3694,9 @@ function* copyFromSandboxNode(
   }
 
   if (isSandboxPromise(value)) {
-    const existing = state.seen.get(value);
+    // Settlement data is copied anew, but its promises share this export's wrappers.
+    const promises = state.exportedPromises ??= new WeakMap<SandboxPromise, Promise<unknown>>();
+    const existing = promises.get(value);
     if (existing !== undefined) return existing;
     observeSandboxPromise(value, options.representedPromises);
     const copySettlement = (settled: SandboxValue): unknown => {
@@ -3701,7 +3704,7 @@ function* copyFromSandboxNode(
       const operation = owner?.budget.acquireCompileOwner(false, owner);
       const compilation = new CompileScope(operation?.owner);
       try {
-        return copyFromSandbox(settled, { seen: new WeakMap() }, "<root>", {
+        return copyFromSandbox(settled, { seen: new WeakMap(), exportedPromises: promises }, "<root>", {
           ...options,
           compilation
         });
@@ -3713,7 +3716,7 @@ function* copyFromSandboxNode(
     const copy = value.promise.then(copySettlement, (reason: SandboxValue) =>
       Promise.reject(reason instanceof SandboxError ? reason : copySettlement(reason))
     );
-    state.seen.set(value, copy);
+    promises.set(value, copy);
     const properties = getPromiseProperties(value);
     for (const key of Reflect.ownKeys(properties)) {
       const descriptor = Object.getOwnPropertyDescriptor(properties, key)!;
